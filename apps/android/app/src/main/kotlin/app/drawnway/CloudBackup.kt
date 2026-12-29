@@ -2,15 +2,19 @@ package app.drawnway
 
 import android.content.Context
 import android.util.Log
+import androidx.work.WorkManager
 import app.drawnway.nav.DavFolder
+import app.drawnway.nav.DavLook
 import app.drawnway.nav.DavService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -24,7 +28,14 @@ private const val KEY_SERVER = "server"
 private const val KEY_USER = "user"
 private const val KEY_PASSWORD = "password"
 private const val KEY_SENT_AT = "sent_at"
+private const val KEY_AUTO = "auto"
+private const val KEY_PRINT = "print"
+private const val KEY_MARK = "mark"
+private const val KEY_PROBLEM = "problem"
 private const val MAX_FIELD = 256
+
+/** The app and the worker write the same store: a send that ends late must not write after a forget. */
+private val keeping = Any()
 
 /** Why a backup did not go to the driver's own server, or did not come from it. */
 enum class CloudProblem {
@@ -40,6 +51,9 @@ enum class CloudProblem {
 
     /** The backup itself could not be written or read. */
     Backup,
+
+    /** The file there is not the one this phone knows, so it was not written over. */
+    Changed,
 }
 
 /** What the screen shows of the driver's own server. */
@@ -52,6 +66,10 @@ data class CloudState(
     /** What the last backup or restore came to. */
     val note: Note? = null,
     val problem: CloudProblem? = null,
+    /** Changes are sent by themselves. */
+    val auto: Boolean = false,
+    /** Why the last send by itself did not end well. */
+    val autoProblem: CloudProblem? = null,
 )
 
 /** What the screen can ask of the driver's own server. */
@@ -65,6 +83,10 @@ class CloudActions(
     val delete: () -> Unit,
     /** Wipes the address, the user and the password from the phone. The backup stays on the server. */
     val forget: () -> Unit,
+    /** Turns sending by itself after changes on or off. */
+    val turnAuto: (Boolean) -> Unit,
+    /** Reads again what the last send, made with the app closed perhaps, came to. */
+    val refresh: () -> Unit,
 )
 
 /** The folder of the driver. Only the password is secret, and it is encrypted. */
@@ -105,10 +127,36 @@ internal class CloudVault(
     /** Keeps when a backup was sent, or that none is there any more. */
     fun sent(at: Long?) = disk.write(mapOf(KEY_SENT_AT to at?.toString().orEmpty()))
 
-    fun forget() {
-        disk.clear()
-        box.destroy()
-    }
+    var auto: Boolean
+        get() = disk.read(KEY_AUTO) == true.toString()
+        set(value) = disk.write(mapOf(KEY_AUTO to value.toString()))
+
+    /** What the routes and choices added up to when the last copy to send was made. */
+    var print: String?
+        get() = disk.read(KEY_PRINT)
+        set(value) = disk.write(mapOf(KEY_PRINT to value.orEmpty()))
+
+    /** What the server said of the file this phone last sent or restored. */
+    var mark: String?
+        get() = disk.read(KEY_MARK)?.takeIf { it.isNotEmpty() }
+        set(value) = disk.write(mapOf(KEY_MARK to value.orEmpty()))
+
+    /** Of the sends made by themselves only. */
+    var problem: CloudProblem?
+        get() = disk.read(KEY_PROBLEM)?.let { kept -> CloudProblem.entries.firstOrNull { it.name == kept } }
+        set(value) = disk.write(mapOf(KEY_PROBLEM to value?.name.orEmpty()))
+
+    /** Writes only while sending by itself is still on. */
+    fun whileAuto(write: CloudVault.() -> Unit) =
+        synchronized(keeping) {
+            if (auto) write()
+        }
+
+    fun forget() =
+        synchronized(keeping) {
+            disk.clear()
+            box.destroy()
+        }
 }
 
 /** Writes a backup to a file and brings one back from it. */
@@ -120,23 +168,46 @@ internal class BackupFiles(
 )
 
 /**
- * One backup on the driver's own WebDAV server, sent and brought back only at a tap. The calls
- * come from the main thread.
+ * One backup on the driver's own WebDAV server, sent and brought back at a tap, and sent by
+ * [CloudAutoSend] when the driver asked for that. The calls come from the main thread.
  */
 internal class CloudBackup(
     private val vault: CloudVault,
     private val service: DavService,
     private val files: BackupFiles,
+    private val auto: CloudAutoSend,
     private val scope: CoroutineScope,
     /** One lane for the vault, so that forgetting always comes after a save already under way. */
     private val lane: CoroutineDispatcher,
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val log: (String) -> Unit = { Log.w(TAG, it) },
 ) {
-    private val state = MutableStateFlow(CloudState(server = vault.server(), sentAt = vault.sentAt()))
+    private val state =
+        MutableStateFlow(CloudState(server = vault.server(), sentAt = vault.sentAt(), auto = vault.auto, autoProblem = vault.problem))
     private var job: Job? = null
 
-    val actions = CloudActions(state.asStateFlow(), ::connect, ::save, ::restore, ::delete, ::forget)
+    val actions = CloudActions(state.asStateFlow(), ::connect, ::save, ::restore, ::delete, ::forget, ::turnAuto, ::refresh)
+
+    init {
+        // The worker leaves in the vault when it sent, or why it did not.
+        scope.launch { auto.runs.collect { refresh() } }
+    }
+
+    private fun turnAuto(on: Boolean) {
+        if (state.value.server == null) return
+        state.update { it.copy(auto = on, autoProblem = null) }
+        scope.launch {
+            auto.turn(on)
+            refresh()
+        }
+    }
+
+    private fun refresh() {
+        scope.launch {
+            val kept = withContext(lane) { CloudState(sentAt = vault.sentAt(), auto = vault.auto, autoProblem = vault.problem) }
+            state.update { it.copy(sentAt = kept.sentAt, auto = kept.auto, autoProblem = kept.autoProblem) }
+        }
+    }
 
     private fun connect(
         address: String,
@@ -157,18 +228,45 @@ internal class CloudBackup(
 
     private fun save() =
         transfer { folder, file ->
+            // One that waits is older than this one, and would be sent over it.
+            auto.drop()
             val note = files.save(file)
-            service.put(folder, file)?.let { Outcome(problem = it) } ?: Outcome(note).also { keepSent(nowMs()) }
+            val problem = service.put(folder, file)
+            if (problem != null) {
+                auto.again()
+                Outcome(problem = problem)
+            } else {
+                auto.sent()
+                know((service.look(folder) as? DavLook.There)?.mark)
+                keepSent(nowMs())
+                Outcome(note)
+            }
         }
 
     private fun delete() =
         ask {
             val folder = withContext(lane) { vault.folder() }
+            // Else a copy that waits would put the backup back.
+            auto.drop()
             val problem = if (folder == null) CloudProblem.Storage else service.delete(folder)
             // One that is not there is no longer kept as sent either.
-            if (problem == null || problem == CloudProblem.NoBackup) keepSent(null)
+            if (problem == null || problem == CloudProblem.NoBackup) {
+                know(null)
+                keepSent(null)
+            } else {
+                auto.again()
+            }
             state.value.copy(note = Note.CloudCopyDeleted.takeIf { problem == null }, problem = problem)
         }
+
+    /** The file there is now the one marked [mark], so what was wrong with sending by itself is over. */
+    private suspend fun know(mark: String?) {
+        withContext(lane) {
+            vault.mark = mark
+            vault.problem = null
+        }
+        state.update { it.copy(autoProblem = null) }
+    }
 
     private suspend fun keepSent(at: Long?) {
         withContext(lane) { vault.sent(at) }
@@ -176,7 +274,23 @@ internal class CloudBackup(
     }
 
     private fun restore() =
-        transfer { folder, file -> service.get(folder, file)?.let { Outcome(problem = it) } ?: Outcome(files.restore(file)) }
+        transfer { folder, file ->
+            when (val got = service.get(folder, file)) {
+                is DavLook.Failed -> {
+                    Outcome(problem = got.problem)
+                }
+
+                DavLook.Missing -> {
+                    Outcome(problem = CloudProblem.NoBackup)
+                }
+
+                is DavLook.There -> {
+                    val note = auto.restoring { files.restore(file) }
+                    know(got.mark)
+                    Outcome(note)
+                }
+            }
+        }
 
     private class Outcome(
         val note: Note? = null,
@@ -218,7 +332,10 @@ internal class CloudBackup(
     private fun forget() {
         job?.cancel()
         state.value = CloudState()
-        scope.launch(lane) { vault.forget() }
+        scope.launch(lane) {
+            vault.forget()
+            auto.drop()
+        }
     }
 
     /** One request at a time: a second tap while one is out does nothing. */
@@ -229,25 +346,30 @@ internal class CloudBackup(
     }
 }
 
-/** The cloud backup of the app, with what was set up before. */
+internal fun cloudVault(context: Context): CloudVault = CloudVault(PreferencesDisk(context, STORE), KeystoreBox(KEY_ALIAS))
+
+internal fun davService(io: CoroutineDispatcher): DavService =
+    DavService(agent = "Drawnway/${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})", io = io)
+
+/** The cloud backup of the app, with what was set up before, sent by itself after [changes]. */
 internal fun cloudBackupFor(
     context: Context,
     backups: Backups,
+    changes: Flow<Int>,
     scope: CoroutineScope,
     io: CoroutineDispatcher,
 ): CloudBackup {
     val sealing = folderCopyVault(context)
+    val vault = cloudVault(context)
+    val lane = io.limitedParallelism(1)
+    // Encrypted like the copies in a folder, when the driver chose that for those.
+    val save: suspend (File) -> Note = { file -> backups.saveTo(file).also { withContext(io) { sealing.sealInPlace(file) } } }
     return CloudBackup(
-        vault = CloudVault(PreferencesDisk(context, STORE), KeystoreBox(KEY_ALIAS)),
-        service = DavService(agent = "Drawnway/${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})", io = io),
-        // Encrypted like the copies in a folder, when the driver chose that for those.
-        files =
-            BackupFiles(
-                context.cacheDir,
-                save = { file -> backups.saveTo(file).also { withContext(io) { sealing.sealInPlace(file) } } },
-                restore = backups::restoreFrom,
-            ),
+        vault = vault,
+        service = davService(io),
+        files = BackupFiles(context.cacheDir, save = save, restore = backups::restoreFrom),
+        auto = CloudAutoSend(vault, WorkSendQueue(WorkManager.getInstance(context)), waitingCloud(context), save, changes, scope, lane),
         scope = scope,
-        lane = io.limitedParallelism(1),
+        lane = lane,
     )
 }

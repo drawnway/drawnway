@@ -40,13 +40,13 @@
     <string name="howto_note">Deixar um lembrete falado no caminho</string>
     <string name="howto_note_text">1. Abra uma rota. Segure o dedo em um ponto da linha no mapa. Ou toque em \"%4$s\", depois em \"%3$s\", e escolha o ponto na barra.\n2. Toque em \"%1$s\". Depois escreva, por exemplo, \"Tia Rosa, portão azul\", ou toque em \"%2$s\" e fale, em até 10 segundos.\n3. Quando você chega perto, a voz lê o texto ou toca a sua gravação.\n4. A gravação faz parte do arquivo da rota: quem receber o arquivo e abrir no Drawnway também ouve. Um link não leva as notas.</string>
     <string name="howto_ways">Escolher entre o caminho confortável e o curto</string>
-    <string name="howto_ways_text">1. Toque em \"%1$s\" e escolha um lugar, depois \"%2$s\".\n2. Cada caminho diz por que está ali: mais rápido, mais curto, menos conversões, menos cruzamentos sem semáforo. Toque no que você quiser.\n3. Em \"%3$s\" você define o estilo usado primeiro e se quer evitar pedágio, rodovia, balsa e estrada de terra.</string>
+    <string name="howto_ways_text">1. Toque em \"%1$s\" e escolha um lugar, depois \"%2$s\".\n2. Cada caminho diz por que está ali: mais rápido, mais curto, menos conversões, menos cruzamentos sem semáforo. Toque no que você quiser. O app aprende o tipo que você mais usa e mostra primeiro.\n3. Em \"%3$s\" você define o estilo usado primeiro e se quer evitar pedágio, rodovia, balsa e estrada de terra.</string>
     <string name="howto_lights">Cruzar avenidas só no semáforo</string>
     <string name="howto_lights_text">1. Em \"%1$s\", ligue \"%2$s\" e escolha quanto o caminho pode demorar a mais.\n2. Peça uma rota até um lugar. O app procura um caminho com menos cruzamentos sem semáforo.\nDepende dos semáforos que o mapa conhece. Quando não há esse caminho, ele diz quantos cruzamentos sobraram.</string>
     <string name="howto_closed">A rua à frente está fechada</string>
     <string name="howto_closed_text">1. Na viagem, toque no botão \"%1$s\" e confirme.\n2. O app procura um desvio e traz você de volta à sua rota.\nA marca vale até o fim desta viagem, só no seu celular.</string>
     <string name="howto_nearby">Achar posto, comida ou estacionamento no caminho</string>
-    <string name="howto_nearby_text">1. Com uma rota aberta, toque em \"%1$s\" sobre o mapa.\n2. Escolha o que precisa. A lista diz a que distância cada um está e quanto sai da rota.\n3. Toque em um para ver ou ir até lá.</string>
+    <string name="howto_nearby_text">1. Com uma rota aberta, toque em \"%1$s\" sobre o mapa.\n2. Escolha o que precisa. A lista diz a que distância cada um está e quanto sai da rota.\n3. Toque em um, na lista ou no mapa, para ver ou ir até lá.</string>
     <string name="howto_speed">Saber o limite e ser avisado</string>
     <string name="howto_speed_text">1. Na viagem, o limite da via aparece ao lado da sua velocidade. Quando é estimativa, ele vem marcado.\n2. Em \"%1$s\", \"%4$s\" avisa quando você passa do limite da placa. Escolha ali a partir de quanto acima avisar, e ligue \"%2$s\" para uma velocidade sua.\n3. Sem rota, toque em \"%3$s\": o limite aparece também.\nVale a placa da via.</string>
     <string name="howto_large">Dirigir caminhão ou motorhome</string>
@@ -54,7 +54,7 @@
     <string name="howto_myvoice">Ouvir as instruções na sua própria voz</string>
     <string name="howto_myvoice_text">1. Em \"%1$s\", toque em \"%2$s\" e leia cada frase em voz alta.\n2. Salve e escolha na lista. O que você não gravou é dito pela voz do celular.\n3. Recebeu um arquivo de voz? Use \"%3$s\".</string>
     <string name="howto_backup">Trocar de celular sem perder nada</string>
-    <string name="howto_backup_text">1. No fim do menu, toque em \"%1$s\" e guarde o arquivo onde quiser.\n2. No celular novo, toque em \"%2$s\" e escolha esse arquivo. Rotas, lugares e escolhas voltam.\n3. Tem Nextcloud ou outro servidor WebDAV? Use \"%3$s\". A cópia fica lá.\n4. \"%4$s\" grava uma cópia sozinho em uma pasta deste celular ou de um app de nuvem.</string>
+    <string name="howto_backup_text">1. No fim do menu, toque em \"%1$s\" e guarde o arquivo onde quiser.\n2. No celular novo, toque em \"%2$s\" e escolha esse arquivo. Rotas, lugares e escolhas voltam.\n3. Tem Nextcloud ou outro servidor WebDAV? Use \"%3$s\". A cópia fica lá. Uma chave ali envia sozinho depois de mudanças.\n4. \"%4$s\" grava uma cópia sozinho em uma pasta deste celular ou de um app de nuvem.</string>
     <string name="hint_guide">Novo por aqui? \"%1$s\", no topo do menu, mostra como fazer cada coisa.</string>
     <string name="hint_details">Toque em \"%1$s\" para ver pedágios, subidas e os cruzamentos difíceis antes de sair.</string>
     <string name="hint_press_map">Segure o dedo no mapa para evitar um lugar ou deixar um lembrete falado ali.</string>

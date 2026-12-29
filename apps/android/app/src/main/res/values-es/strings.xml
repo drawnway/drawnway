@@ -286,6 +286,10 @@
     <string name="why_way_here">Aquí dibujas el tuyo.</string>
     <string name="why_swap_others">Cambian tu ruta en pleno viaje.</string>
     <string name="why_swap_here">Aquí tu línea nunca se cambia por otra más rápida.</string>
+    <string name="why_wider_others">Pueden llevarte en zigzag por calles pequeñas.</string>
+    <string name="why_wider_here">Aquí puedes ir por calles más anchas, aunque sea más largo.</string>
+    <string name="why_more_others">Muestran solo unos pocos caminos.</string>
+    <string name="why_more_here">Aquí tienes hasta 7 caminos para elegir.</string>
     <string name="why_streets_others">Te llevan por cualquier calle.</string>
     <string name="why_streets_here">Aquí marcas las calles que quieres evitar.</string>
     <string name="why_ads_others">Muestran anuncios y piden registrarte.</string>

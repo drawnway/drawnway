@@ -25,6 +25,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.drawnway.Preferences
 import app.drawnway.R
 import app.drawnway.WayBackChoice
+import app.drawnway.learningTaken
 
 /** What can be wiped on its own, each asked about first. */
 private enum class Wipe(
@@ -78,6 +79,7 @@ internal fun PrivacyDialog(
                     Wipe.Learned -> {
                         actions.forgetLearned()
                         actions.forgetMissed()
+                        actions.change { it.copy(takenFor = emptyList()) }
                     }
 
                     // The system stops the app and leaves it as it was on the day it was installed.
@@ -108,6 +110,7 @@ private fun Flows(
     Note(stringResource(R.string.privacy_on_tap))
     GroupTitle(stringResource(R.string.privacy_learns))
     SwitchRow(stringResource(R.string.learned_trips_offer), preferences.learnTrips) { on -> change { it.copy(learnTrips = on) } }
+    SwitchRow(stringResource(R.string.usual_first), preferences.usualFirst) { on -> change { it.learningTaken(on) } }
     SwitchRow(stringResource(R.string.missed_turns_earlier), preferences.missedTurns) { on -> change { it.copy(missedTurns = on) } }
 }
 

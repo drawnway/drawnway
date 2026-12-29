@@ -2,6 +2,8 @@ package app.drawnway.ui
 
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -42,7 +44,10 @@ internal fun RoadClosedButton(
     AlertDialog(
         onDismissRequest = { asking = false },
         title = { Text(stringResource(R.string.closed_ask)) },
-        text = { Text(stringResource(if (ownRoute) R.string.closed_own_route else R.string.closed_calculated)) },
+        text = {
+            val told = stringResource(if (ownRoute) R.string.closed_own_route else R.string.closed_calculated)
+            Text(told, Modifier.verticalScroll(rememberScrollState()))
+        },
         confirmButton = {
             val confirm = {
                 asking = false

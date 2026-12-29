@@ -33,6 +33,20 @@ internal class DavFolder(
     val password: String,
 )
 
+/** What the server answered when asked about the backup there. */
+internal sealed interface DavLook {
+    /** [mark] changes when the file does. Null when the server gives none. */
+    data class There(
+        val mark: String?,
+    ) : DavLook
+
+    data object Missing : DavLook
+
+    data class Failed(
+        val problem: CloudProblem,
+    ) : DavLook
+}
+
 /** A redirect is not followed: the password goes to the server the driver typed and nowhere else. */
 private fun davClient(): OkHttpClient =
     OkHttpClient
@@ -58,11 +72,12 @@ internal class DavService(
     suspend fun put(
         folder: DavFolder,
         backup: File,
+        stop: suspend () -> CloudProblem? = { null },
     ): CloudProblem? =
-        send(folder.request(PART_NAME).put(backup.asRequestBody("application/zip".toMediaType()))) {
+        stop() ?: send(folder.request(PART_NAME).put(backup.asRequestBody("application/zip".toMediaType()))) {
             // Only here: asked to delete, a server that answers so may still have the backup.
             if (it.code == HTTP_CONFLICT) CloudProblem.NoFolder else it.problem(missing = CloudProblem.NoFolder)
-        } ?: send(
+        } ?: stop() ?: send(
             folder
                 .request(PART_NAME)
                 .header("Destination", folder.child(FILE_NAME).toString())
@@ -70,13 +85,58 @@ internal class DavService(
                 .method("MOVE", null),
         ) { it.problem(missing = CloudProblem.BadAnswer) }
 
+    /**
+     * As [put], only while there is no file or it is still the one marked [known]. Asked again after
+     * the upload, which takes long. A server that gives no mark is written to.
+     */
+    suspend fun putOver(
+        folder: DavFolder,
+        backup: File,
+        known: String?,
+    ): CloudProblem? =
+        put(folder, backup) {
+            when (val there = look(folder)) {
+                is DavLook.There -> CloudProblem.Changed.takeIf { there.mark != null && there.mark != known }
+                DavLook.Missing -> null
+                is DavLook.Failed -> there.problem
+            }
+        }
+
+    suspend fun look(folder: DavFolder): DavLook {
+        var mark: String? = null
+        val problem =
+            send(folder.request(FILE_NAME).head()) {
+                mark = it.mark()
+                it.problem(missing = CloudProblem.NoBackup)
+            }
+        return looked(problem, mark)
+    }
+
     suspend fun get(
         folder: DavFolder,
         target: File,
-    ): CloudProblem? =
-        send(folder.request(FILE_NAME).get()) { response ->
-            response.problem(missing = CloudProblem.NoBackup) ?: response.saveTo(target)
+    ): DavLook {
+        var mark: String? = null
+        val problem =
+            send(folder.request(FILE_NAME).get()) { response ->
+                mark = response.mark()
+                response.problem(missing = CloudProblem.NoBackup) ?: response.saveTo(target)
+            }
+        return looked(problem, mark)
+    }
+
+    private fun looked(
+        problem: CloudProblem?,
+        mark: String?,
+    ): DavLook =
+        when (problem) {
+            null -> DavLook.There(mark)
+            CloudProblem.NoBackup -> DavLook.Missing
+            else -> DavLook.Failed(problem)
         }
+
+    // A server may call the same file weak right after it was written, and strong later.
+    private fun Response.mark(): String? = header("ETag")?.removePrefix("W/") ?: header("Last-Modified")
 
     suspend fun delete(folder: DavFolder): CloudProblem? =
         send(folder.request(FILE_NAME).delete()) { it.problem(missing = CloudProblem.NoBackup) }

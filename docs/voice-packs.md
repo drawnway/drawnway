@@ -103,7 +103,7 @@ may hold different words in different languages, as word order differs.
 
 ### English (`en`)
 
-112 clips in metric, 117 in imperial, 160 with both.
+121 clips in metric, 126 in imperial, 169 with both.
 
 #### Sentences
 
@@ -143,6 +143,9 @@ may hold different words in different languages, as word order differs.
 | `status-kept-refused` | A place you avoid is ahead |
 | `status-charge-short` | The battery may not last to the end of the route. Charge on the way |
 | `status-sun-glare` | Low sun ahead, it may dazzle you |
+| `weather-heavy-rain-now` | Heavy rain here. Slow down |
+| `weather-storm-now` | Thunderstorm here. Slow down |
+| `weather-ice-now` | Freezing rain here. The road may be icy, slow down |
 | `action-continue` | Continue straight |
 | `action-u-turn` | Make a U-turn |
 | `action-sharp-left` | Turn sharp left |
@@ -178,6 +181,12 @@ may hold different words in different languages, as word order differs.
 | `place-behind-after` | behind you |
 | `place-left-before` | the place is |
 | `place-left-after` | away, to your left |
+| `weather-heavy-rain-before` | heavy rain in about |
+| `weather-heavy-rain-after` | Slow down |
+| `weather-storm-before` | thunderstorm in about |
+| `weather-storm-after` | Slow down |
+| `weather-ice-before` | freezing rain in about |
+| `weather-ice-after` | The road may be icy, slow down |
 
 #### Metric distances
 
@@ -282,7 +291,7 @@ may hold different words in different languages, as word order differs.
 
 ### Portuguese (Brazil) (`pt-BR`)
 
-112 clips in metric, 117 in imperial, 160 with both.
+121 clips in metric, 126 in imperial, 169 with both.
 
 #### Sentences
 
@@ -322,6 +331,9 @@ may hold different words in different languages, as word order differs.
 | `status-kept-refused` | Um lugar que você evita está à frente |
 | `status-charge-short` | A bateria pode não chegar ao fim da rota. Recarregue no caminho |
 | `status-sun-glare` | Sol baixo à frente, pode ofuscar a visão |
+| `weather-heavy-rain-now` | Chuva forte neste trecho. Reduza a velocidade |
+| `weather-storm-now` | Temporal neste trecho. Reduza a velocidade |
+| `weather-ice-now` | Chuva congelante neste trecho. Pode haver gelo na pista, reduza a velocidade |
 | `action-continue` | Siga em frente |
 | `action-u-turn` | Faça o retorno |
 | `action-sharp-left` | Faça a curva fechada à esquerda |
@@ -357,6 +369,12 @@ may hold different words in different languages, as word order differs.
 | `place-behind-after` | atrás de você |
 | `place-left-before` | o lugar está a |
 | `place-left-after` | à sua esquerda |
+| `weather-heavy-rain-before` | chuva forte daqui a cerca de |
+| `weather-heavy-rain-after` | Reduza a velocidade |
+| `weather-storm-before` | temporal daqui a cerca de |
+| `weather-storm-after` | Reduza a velocidade |
+| `weather-ice-before` | chuva congelante daqui a cerca de |
+| `weather-ice-after` | Pode haver gelo na pista, reduza a velocidade |
 
 #### Metric distances
 
@@ -461,7 +479,7 @@ may hold different words in different languages, as word order differs.
 
 ### Spanish (`es`)
 
-112 clips in metric, 117 in imperial, 160 with both.
+121 clips in metric, 126 in imperial, 169 with both.
 
 #### Sentences
 
@@ -501,6 +519,9 @@ may hold different words in different languages, as word order differs.
 | `status-kept-refused` | Un lugar que evitas está más adelante |
 | `status-charge-short` | Puede que la batería no llegue al final de la ruta. Carga por el camino |
 | `status-sun-glare` | Sol bajo de frente, puede deslumbrar |
+| `weather-heavy-rain-now` | Lluvia fuerte en este tramo. Reduce la velocidad |
+| `weather-storm-now` | Tormenta eléctrica en este tramo. Reduce la velocidad |
+| `weather-ice-now` | Lluvia helada en este tramo. Puede haber hielo en la calzada, reduce la velocidad |
 | `action-continue` | Continúa recto |
 | `action-u-turn` | Haz un cambio de sentido |
 | `action-sharp-left` | Haz un giro cerrado a la izquierda |
@@ -536,6 +557,12 @@ may hold different words in different languages, as word order differs.
 | `place-behind-after` | detrás de ti |
 | `place-left-before` | el lugar está a |
 | `place-left-after` | a tu izquierda |
+| `weather-heavy-rain-before` | lluvia fuerte en aproximadamente |
+| `weather-heavy-rain-after` | Reduce la velocidad |
+| `weather-storm-before` | tormenta eléctrica en aproximadamente |
+| `weather-storm-after` | Reduce la velocidad |
+| `weather-ice-before` | lluvia helada en aproximadamente |
+| `weather-ice-after` | Puede haber hielo en la calzada, reduce la velocidad |
 
 #### Metric distances
 
@@ -640,7 +667,7 @@ may hold different words in different languages, as word order differs.
 
 ### Chinese (Simplified) (`zh-CN`)
 
-109 clips in metric, 114 in imperial, 157 with both.
+118 clips in metric, 123 in imperial, 166 with both.
 
 #### Sentences
 
@@ -680,6 +707,9 @@ may hold different words in different languages, as word order differs.
 | `status-kept-refused` | 前方是您要避开的地点 |
 | `status-charge-short` | 电量可能不够跑完路线，请中途充电 |
 | `status-sun-glare` | 前方太阳较低，小心眩光 |
+| `weather-heavy-rain-now` | 您正处于强降雨路段，请减速慢行 |
+| `weather-storm-now` | 您正处于雷暴路段，请减速慢行 |
+| `weather-ice-now` | 您正处于冻雨路段，路面可能结冰，请减速慢行 |
 | `action-continue` | 继续直行 |
 | `action-u-turn` | 掉头 |
 | `action-sharp-left` | 向左急转 |
@@ -712,6 +742,12 @@ may hold different words in different languages, as word order differs.
 | `place-right-before` | 地点在您右侧 |
 | `place-behind-before` | 地点在您后方 |
 | `place-left-before` | 地点在您左侧 |
+| `weather-heavy-rain-before` | 约 |
+| `weather-heavy-rain-after` | 后有强降雨，请您减速慢行 |
+| `weather-storm-before` | 约 |
+| `weather-storm-after` | 后有雷暴，请您减速慢行 |
+| `weather-ice-before` | 约 |
+| `weather-ice-after` | 后有冻雨，路面可能结冰，请您减速慢行 |
 
 #### Metric distances
 

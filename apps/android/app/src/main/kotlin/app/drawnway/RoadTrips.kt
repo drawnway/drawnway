@@ -89,6 +89,7 @@ internal class RoadTrips(
     leaving: (String) -> String = { it },
     /** Why there is no position to leave from. */
     whyNowhere: () -> Problem = { Problem.NoPosition },
+    private val habits: Habits = Habits(),
 ) {
     private val lights = LitChoices(state, scope, service)
     private val streets = Streets(service)
@@ -127,7 +128,11 @@ internal class RoadTrips(
     val actions =
         RoadActions(
             select = { index -> state.update { it.copy(plan = it.plan.picking(index)) } },
-            go = { openChosen(state.value.plan) },
+            go = {
+                val plan = state.value.plan
+                if (plan.toOpen != null) choose { it.taking(plan, habits) }
+                openChosen(plan)
+            },
             cancel = {
                 val given = state.value.plan
                 giveUp()
@@ -198,6 +203,8 @@ internal class RoadTrips(
                                 .orEmpty()
                     now.copy(lifted = lifted, plan = now.plan.unblocked(index, lifted), problem = null)
                 }
+                // With the street let through there are other ways, and what they are like is not known yet.
+                counts.count(state.value.plan) { shown -> if (shown.choices.size > 1) lights.ask(state.value.plan) }
             },
             answerEnds = { allowed ->
                 state.update { if (allowed) it.endsAllowed() else it.endsKept() }
@@ -450,7 +457,12 @@ internal class RoadTrips(
         val now = state.value.plan
         // The driver may be looking for a place to add meanwhile.
         if (!now.choosing || now.adding) return
-        if (shown.choices.size > 1) lights.ask(now) else openIfAlone()
+        if (shown.choices.size > 1) {
+            state.update { it.usualFirst(habits) }
+            lights.ask(state.value.plan)
+        } else {
+            openIfAlone()
+        }
     }
 
     private fun openChosen(plan: RoadPlan) {
@@ -522,6 +534,7 @@ internal class RoadTrips(
                                     selected = 0,
                                     unlit = emptyList(),
                                     lanes = emptyList(),
+                                    usual = null,
                                     byDriver = false,
                                     improving = false,
                                     entered = answer.entered,

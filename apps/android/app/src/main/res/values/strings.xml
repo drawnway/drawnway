@@ -287,6 +287,10 @@
     <string name="why_way_here">Here you draw your own.</string>
     <string name="why_swap_others">They swap your route during the trip.</string>
     <string name="why_swap_here">Here your line is never swapped for a faster one.</string>
+    <string name="why_wider_others">They may zigzag you through small streets.</string>
+    <string name="why_wider_here">Here you can go by wider streets, even if longer.</string>
+    <string name="why_more_others">They show only a few ways.</string>
+    <string name="why_more_here">Here you get up to 7 ways to choose from.</string>
     <string name="why_streets_others">They send you down any street.</string>
     <string name="why_streets_here">Here you mark the streets to avoid.</string>
     <string name="why_ads_others">They show ads and ask for an account.</string>

@@ -63,6 +63,8 @@ internal enum class Difference(
 ) {
     Way(R.string.why_way_others, R.string.why_way_here),
     Swap(R.string.why_swap_others, R.string.why_swap_here),
+    Wider(R.string.why_wider_others, R.string.why_wider_here),
+    MoreWays(R.string.why_more_others, R.string.why_more_here),
     Streets(R.string.why_streets_others, R.string.why_streets_here),
     Ads(R.string.why_ads_others, R.string.why_ads_here),
 }

@@ -97,3 +97,11 @@ money-pln = { $n }兹罗提
 money-sek = { $n }克朗
 money-usd = { $n }美元
 money-zar = { $n }兰特
+
+# Dangerous weather on the way. "-now" is said when the driver is in it already.
+weather-heavy-rain = 约{ $distance }后有强降雨，请您减速慢行
+weather-heavy-rain-now = 您正处于强降雨路段，请减速慢行
+weather-storm = 约{ $distance }后有雷暴，请您减速慢行
+weather-storm-now = 您正处于雷暴路段，请减速慢行
+weather-ice = 约{ $distance }后有冻雨，路面可能结冰，请您减速慢行
+weather-ice-now = 您正处于冻雨路段，路面可能结冰，请减速慢行

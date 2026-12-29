@@ -153,7 +153,9 @@ pub use provider::{
     road_tiles, road_tiles_around, road_tiles_in_box,
 };
 pub use reach::{Reach, reach_from};
-pub use reasons::{ChoiceFacts, ChoiceReason, choice_reasons, telling_roads};
+pub use reasons::{
+    ChoiceFacts, ChoiceReason, TAKEN_KEPT, choice_reasons, telling_roads, usual_choice,
+};
 pub use refused::{
     MAX_REFUSED_AREAS, MAX_REFUSED_SPOTS, Refused, RefusedEntry, RefusedError, RefusedHours,
     RefusedPlace, RefusedStreet, check_route,

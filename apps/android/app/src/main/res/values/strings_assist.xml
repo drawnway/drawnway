@@ -17,6 +17,8 @@
     <string name="low_emission_alerts">Warn of low emission zones</string>
     <string name="school_alerts">Warn of school zones</string>
     <string name="sun_glare_alerts">Warn of low sun ahead</string>
+    <string name="usual_first">Put the kind of route I usually take first</string>
+    <string name="reason_usual">Your usual choice</string>
     <string name="lit_streets">Point out better lit routes at night</string>
     <string name="prefer_lit">Choose the better lit route by itself</string>
     <string name="local_names">Say street names only in the language of the voice</string>

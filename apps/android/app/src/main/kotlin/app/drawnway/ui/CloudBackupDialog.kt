@@ -18,6 +18,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +58,7 @@ private fun CloudBackupDialog(
     onDismiss: () -> Unit,
 ) {
     val state by actions.state.collectAsStateWithLifecycle()
+    LaunchedEffect(actions) { actions.refresh() }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.cloud_title)) },
@@ -119,6 +121,7 @@ private fun CloudFolder(
     Button(onClick = actions.save, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = TARGET)) {
         Text(stringResource(R.string.cloud_save))
     }
+    SwitchRow(stringResource(R.string.cloud_auto), state.auto, actions.turnAuto)
     var asking by rememberSaveable { mutableStateOf(false) }
     if (asking) CloudQuestion(R.string.cloud_restore, R.string.cloud_restore_ask, onDismiss = { asking = false }, actions.restore)
     OutlinedButton(onClick = { asking = true }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = TARGET)) {
@@ -162,7 +165,7 @@ private fun CloudQuestion(
 
 @Composable
 private fun CloudNews(state: CloudState) {
-    val problem = state.problem
+    val problem = state.problem ?: state.autoProblem
     val news =
         when {
             state.busy -> R.string.cloud_busy
@@ -187,6 +190,7 @@ private fun CloudProblem.text(): Int =
         CloudProblem.BadAnswer -> R.string.cloud_bad_answer
         CloudProblem.Storage -> R.string.cloud_storage
         CloudProblem.Backup -> R.string.error_backup
+        CloudProblem.Changed -> R.string.cloud_changed
     }
 
 /** A moment as the device writes a date and a time. */

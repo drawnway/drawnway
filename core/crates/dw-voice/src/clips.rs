@@ -7,8 +7,10 @@
 
 use fluent_bundle::FluentArgs;
 
-use crate::catalog::{action_key, capitalized, place_key, status_key};
-use crate::{Action, Catalog, Locale, Prompt, SpokenDistance, Status, Units, Whereabouts};
+use crate::catalog::{action_key, capitalized, place_key, status_key, weather_key};
+use crate::{
+    Action, Catalog, Locale, Prompt, SpokenDistance, Status, Units, WeatherDanger, Whereabouts,
+};
 
 /// One clip a complete voice pack holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -101,6 +103,12 @@ const WHEREABOUTS: [Whereabouts; 4] = [
     Whereabouts::Left,
 ];
 
+const DANGERS: [WeatherDanger; 3] = [
+    WeatherDanger::HeavyRain,
+    WeatherDanger::Storm,
+    WeatherDanger::Ice,
+];
+
 /// One piece of a sentence that has places to fill.
 enum Part {
     Words(Clip),
@@ -118,6 +126,9 @@ impl Catalog {
         for status in STATUSES {
             self.add(&mut clips, locale, status_key(status).to_owned());
         }
+        for danger in DANGERS {
+            self.add(&mut clips, locale, weather_key(danger, false).to_owned());
+        }
         for action in ACTIONS {
             self.add(&mut clips, locale, action_key(action).to_owned());
         }
@@ -130,7 +141,9 @@ impl Catalog {
             }
         }
         let leads = ["announce-ahead", "announce-then", "camera-ahead"];
-        for key in leads.into_iter().chain(WHEREABOUTS.map(place_key)) {
+        let weather = DANGERS.map(|danger| weather_key(danger, true));
+        let places = WHEREABOUTS.map(place_key);
+        for key in leads.into_iter().chain(places).chain(weather) {
             let words = self.parts(locale, key).into_iter().flatten();
             clips.extend(words.filter_map(|part| match part {
                 Part::Words(clip) => Some(clip),
@@ -159,6 +172,10 @@ impl Catalog {
             }
             Prompt::TollPrice(_) => (status_key(Status::Toll), None, None, None),
             Prompt::Camera { distance } => ("camera-ahead", Some(*distance), None, None),
+            Prompt::Weather { danger, distance } => {
+                let key = weather_key(*danger, distance.is_some());
+                (key, *distance, None, None)
+            }
             Prompt::Place {
                 distance,
                 whereabouts,
@@ -386,6 +403,26 @@ mod tests {
     }
 
     #[test]
+    fn weather_is_played_from_clips_and_left_to_the_engine_past_the_recorded_distances() {
+        let weather = |distance| Prompt::Weather {
+            danger: WeatherDanger::Storm,
+            distance,
+        };
+        let five = Some(SpokenDistance::KilometerTenths(50));
+        assert_eq!(
+            sequence(&weather(five), Locale::En),
+            [
+                "weather-storm-before",
+                "kilometers-5",
+                "weather-storm-after"
+            ]
+        );
+        assert_eq!(sequence(&weather(None), Locale::En), ["weather-storm-now"]);
+        let ten = weather(Some(SpokenDistance::KilometerTenths(100)));
+        assert_eq!(catalog().clip_sequence(&ten, Locale::En), None);
+    }
+
+    #[test]
     fn a_street_name_does_not_keep_the_clips_from_being_played() {
         let named = ahead(
             Action::Left,
@@ -467,11 +504,11 @@ mod tests {
     fn the_size_of_a_pack_is_known_for_each_language() {
         let catalog = catalog();
         let size = |locale, units| catalog.clips(locale, units).len();
-        assert_eq!(size(Locale::En, Units::Metric), 112);
-        assert_eq!(size(Locale::PtBr, Units::Metric), 112);
-        assert_eq!(size(Locale::Es, Units::Metric), 112);
-        assert_eq!(size(Locale::ZhCn, Units::Metric), 109);
-        assert_eq!(size(Locale::En, Units::Imperial), 117);
+        assert_eq!(size(Locale::En, Units::Metric), 121);
+        assert_eq!(size(Locale::PtBr, Units::Metric), 121);
+        assert_eq!(size(Locale::Es, Units::Metric), 121);
+        assert_eq!(size(Locale::ZhCn, Units::Metric), 118);
+        assert_eq!(size(Locale::En, Units::Imperial), 126);
     }
 
     #[test]

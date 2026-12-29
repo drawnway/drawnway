@@ -7,6 +7,7 @@
     <string name="cloud_password">Contraseña</string>
     <string name="cloud_connect">Conectar</string>
     <string name="cloud_save">Enviar una copia ahora</string>
+    <string name="cloud_auto">Enviar sola tras los cambios</string>
     <string name="cloud_sent_at">Último envío: %1$s</string>
     <string name="cloud_restore">Restaurar la copia</string>
     <string name="cloud_restore_ask">Los ajustes de este teléfono se sustituyen por los de la copia. Sus rutas y lugares se suman a los tuyos.</string>
@@ -22,4 +23,5 @@
     <string name="cloud_no_backup">Todavía no hay ninguna copia en la carpeta</string>
     <string name="cloud_bad_answer">El servidor dio una respuesta inesperada. Revisa la dirección</string>
     <string name="cloud_storage">Este teléfono no puede guardar la contraseña de forma segura, así que no se guardó</string>
+    <string name="cloud_changed">La copia del servidor no es la que este teléfono envió o restauró por última vez. Restáurala o envía esta a mano</string>
 </resources>

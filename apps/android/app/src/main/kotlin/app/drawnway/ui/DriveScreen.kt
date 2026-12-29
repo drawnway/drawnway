@@ -30,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -109,8 +110,7 @@ fun DriveScreen(
     val savedShown = rememberSaveable { mutableStateOf(false) }
     val saved = LocalSavedPlaces provides savedPlacesHandle(state.places.size, savedShown, drawer)
     val always = LocalAlwaysAvoided provides rememberAlwaysAvoided(state.keptAvoided, state.keptStreets, places.roads)
-    val near = LocalNearby provides state.nearby.of(state.route)
-    val shown = arrayOf(LocalUnits provides units, near, signs, state.providedPlates(), own, saved, always)
+    val shown = arrayOf(LocalUnits provides units, *providedNearby(state, nearby), signs, state.providedPlates(), own, saved, always)
     CompositionLocalProvider(
         *shown,
         LocalWayBack provides trip.wayBack.shown,
@@ -332,7 +332,7 @@ private fun MapWithPanel(
                 val seenHeight = maxHeight - covered
                 val banner = bannerFrame(maxWidth, shown = state.phase == Phase.Driving && !state.paused)
                 val junction = remember { JunctionState() }
-                val showJunction = state.showsJunction(seenHeight, banner.place.atStart)
+                val showJunction = state.showsJunction(seenHeight, banner.place.atStart, LocalDensity.current.fontScale)
                 MapPane(
                     styleUrl = styleUrl,
                     line = state.shownLine(),
@@ -343,10 +343,7 @@ private fun MapWithPanel(
                     junction = junction.takeIf { showJunction },
                     drive = drive,
                     blind = state.signalLost,
-                    onArea = {
-                        picking.area = it
-                        panel.menu.mapMoved(it)
-                    },
+                    onArea = { area -> panel.menu.mapMoved(area.also { picking.area = it }) },
                     look = state.preferences.look,
                     modifier = Modifier.fillMaxSize(),
                     saving = saving,
@@ -377,6 +374,8 @@ private fun MapWithPanel(
         panel = { room -> Panel(state, drive, panel, picking, sheet, room) },
         keepMap = state.phase == Phase.Ready,
         leastMap = state.mapRoom(),
+        underTrip = state.phase == Phase.Driving || state.phase == Phase.Arrived,
+        pinsStart = state.phase == Phase.Ready && !picking.on && state.showsReadyPanel(),
         sheet = sheet,
     )
 }

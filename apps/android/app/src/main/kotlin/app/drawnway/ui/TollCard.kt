@@ -27,7 +27,8 @@ internal fun TollCard(
     val title = if (price == null) stringResource(R.string.toll_ahead) else stringResource(R.string.toll_ahead_price, price)
     val month = rememberMonthText(toll.asOf)
     val source = stringResource(tollSource(toll.tag, month), month.orEmpty())
-    NoticeCard(R.drawable.ic_map_toll, listOf(title, distance, source).joinToString(", "), onClose) {
+    val spoken = listOf(title, distance, source).joinToString(", ")
+    NoticeCard(R.drawable.ic_map_toll, spoken, onClose, announced = rememberSpokenAlert(title, toll.distanceM)) {
         Column {
             DistanceAndName(distance, title)
             Text(source, fontSize = 12.sp, color = LocalHudColors.current.secondary)

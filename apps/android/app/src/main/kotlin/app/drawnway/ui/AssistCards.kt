@@ -76,7 +76,8 @@ private fun LowEmissionCard(
     val distance = if (inside) null else rememberDistanceText(zone.distanceM)
     val title = stringResource(if (inside) R.string.low_emission_inside else R.string.low_emission_ahead)
     val spoken = listOfNotNull(title, distance, zone.name).joinToString(", ")
-    NoticeCard(R.drawable.ic_map_low_emission, spoken, onClose) { DistanceAndName(distance, title) }
+    val announced = rememberSpokenAlert(title, zone.distanceM)
+    NoticeCard(R.drawable.ic_map_low_emission, spoken, onClose, announced) { DistanceAndName(distance, title) }
 }
 
 @Composable
@@ -87,7 +88,8 @@ private fun SchoolCard(
     val distance = if (distanceM <= 0.0) null else rememberDistanceText(distanceM)
     val title = stringResource(R.string.school_zone)
     val spoken = listOfNotNull(title, distance).joinToString(", ")
-    NoticeCard(R.drawable.ic_map_school, spoken, onClose) { DistanceAndName(distance, title) }
+    val announced = rememberSpokenAlert(title, distanceM)
+    NoticeCard(R.drawable.ic_map_school, spoken, onClose, announced) { DistanceAndName(distance, title) }
 }
 
 /** Told for the first stretch of the lane only, so it goes by itself. The signs on the road decide. */

@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +39,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toBitmap
 import app.drawnway.R
+import app.drawnway.core.Point
 import kotlinx.coroutines.delay
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
@@ -67,10 +69,10 @@ internal enum class MapSign(
     Light(R.drawable.ic_map_signal, R.string.sign_light, "dw-signals-layer"),
     Own(R.drawable.ic_map_own, R.string.sign_own, "dw-own-layer"),
     Avoided(R.drawable.ic_map_avoid, R.string.sign_avoided, "dw-avoided"),
-    Fuel(R.drawable.ic_map_fuel, R.string.nearby_fuel, "dw-nearby-layer", "dw-nearby-FUEL"),
-    Charging(R.drawable.ic_map_charging, R.string.nearby_charging, "dw-nearby-layer", "dw-nearby-CHARGING"),
-    Parking(R.drawable.ic_map_parking, R.string.nearby_parking, "dw-nearby-layer", "dw-nearby-PARKING"),
-    Food(R.drawable.ic_map_food, R.string.nearby_food, "dw-nearby-layer", "dw-nearby-FOOD"),
+    Fuel(R.drawable.ic_map_fuel, R.string.nearby_fuel, NEARBY_LAYER, "dw-nearby-FUEL"),
+    Charging(R.drawable.ic_map_charging, R.string.nearby_charging, NEARBY_LAYER, "dw-nearby-CHARGING"),
+    Parking(R.drawable.ic_map_parking, R.string.nearby_parking, NEARBY_LAYER, "dw-nearby-PARKING"),
+    Food(R.drawable.ic_map_food, R.string.nearby_food, NEARBY_LAYER, "dw-nearby-FOOD"),
 }
 
 /** The sign of a tapped feature: by the [image] it carries where one layer has several. */
@@ -92,12 +94,17 @@ internal fun SignNames(
 ) {
     var named by remember(style) { mutableStateOf<Named?>(null) }
     val reach = with(LocalDensity.current) { REACH.toPx() }
+    val nearby by rememberUpdatedState(LocalNearby.current)
+    val pick by rememberUpdatedState(LocalNearbyPick.current)
     DisposableEffect(map, style) {
         val tap =
             MapLibreMap.OnMapClickListener { at ->
                 val spot = map?.projection?.toScreenLocation(at)
                 val found = spot?.let { map.signNear(it, reach) }
-                named = found
+                // A place of the list opens as from its row. Any other sign only says what it is.
+                val place = found?.takeIf { it.sign.layer == NEARBY_LAYER }?.let { nearby.places.signedAt(it.at.point()) }
+                named = found.takeIf { place == null }
+                place?.let(pick)
                 found != null
             }
         map?.addOnMapClickListener(tap)
@@ -131,6 +138,8 @@ internal fun SignNames(
         named = null
     }
 }
+
+private fun GeoPoint.point() = Point(latitude(), longitude())
 
 /** The sign nearest the finger, of those within its [reach]: signs often stand side by side. */
 private fun MapLibreMap.signNear(
@@ -200,6 +209,6 @@ private const val ICON = "icon"
 /** Clear of the sign itself, in the map's own points. */
 private const val ABOVE = 18f
 private const val NAMED_MS = 4_000L
-private val REACH = 18.dp
+private val REACH = 24.dp
 private val NAME_SIZE = 16.sp
 private val NAME_ROOM = 12.dp

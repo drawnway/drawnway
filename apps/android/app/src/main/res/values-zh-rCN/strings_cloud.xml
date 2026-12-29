@@ -7,6 +7,7 @@
     <string name="cloud_password">密码</string>
     <string name="cloud_connect">连接</string>
     <string name="cloud_save">立即发送备份</string>
+    <string name="cloud_auto">更改后自动发送</string>
     <string name="cloud_sent_at">上次发送：%1$s</string>
     <string name="cloud_restore">恢复备份</string>
     <string name="cloud_restore_ask">此手机上的设置将被备份中的设置替换，备份中的路线和地点会添加到现有内容中。</string>
@@ -22,4 +23,5 @@
     <string name="cloud_no_backup">文件夹中还没有备份</string>
     <string name="cloud_bad_answer">服务器返回了其他内容，请检查地址</string>
     <string name="cloud_storage">此手机无法安全保存密码，因此未保存</string>
+    <string name="cloud_changed">服务器上的备份不是此手机最后一次发送或恢复的那个。请您恢复它，或手动发送当前备份</string>
 </resources>

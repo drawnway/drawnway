@@ -1,6 +1,7 @@
 package app.drawnway
 
 import app.drawnway.core.AlertSound
+import app.drawnway.core.ChoiceReason
 
 private const val KEY_NEARBY_CAMERAS = "nearby_camera_alerts"
 private const val KEY_CAMERAS_ONLY_OVER = "cameras_only_over"
@@ -20,6 +21,9 @@ private const val KEY_QUIET_ALERTS = "quiet_alerts"
 private const val KEY_TOLL_PRICES_SAID = "toll_prices_said"
 private const val KEY_CLOSED_ALERTS = "closed_alerts"
 private const val KEY_LEAVING_SAID = "leaving_said"
+private const val KEY_WEATHER_AHEAD = "weather_ahead_alerts"
+private const val KEY_USUAL_FIRST = "usual_first"
+private const val KEY_TAKEN_FOR = "taken_for"
 
 internal val ASSIST_KEYS =
     listOf(
@@ -41,6 +45,9 @@ internal val ASSIST_KEYS =
         KEY_TOLL_PRICES_SAID,
         KEY_CLOSED_ALERTS,
         KEY_LEAVING_SAID,
+        KEY_WEATHER_AHEAD,
+        KEY_USUAL_FIRST,
+        KEY_TAKEN_FOR,
     )
 
 internal fun Preferences.assistValues(): Map<String, String> =
@@ -63,6 +70,9 @@ internal fun Preferences.assistValues(): Map<String, String> =
         KEY_TOLL_PRICES_SAID to tollPricesSaid.toString(),
         KEY_CLOSED_ALERTS to closedAlerts.toString(),
         KEY_LEAVING_SAID to leavingSaid.toString(),
+        KEY_WEATHER_AHEAD to weatherAhead.toString(),
+        KEY_USUAL_FIRST to usualFirst.toString(),
+        KEY_TAKEN_FOR to takenFor.joinToString(",") { it.name },
     )
 
 internal fun Preferences.withAssist(
@@ -88,8 +98,15 @@ internal fun Preferences.withAssist(
         tollPricesSaid = values.switch(KEY_TOLL_PRICES_SAID, kept.tollPricesSaid),
         closedAlerts = values.switch(KEY_CLOSED_ALERTS, kept.closedAlerts),
         leavingSaid = values.switch(KEY_LEAVING_SAID, kept.leavingSaid),
+        weatherAhead = values.switch(KEY_WEATHER_AHEAD, kept.weatherAhead),
+        usualFirst = values.switch(KEY_USUAL_FIRST, kept.usualFirst),
+        takenFor = values[KEY_TAKEN_FOR]?.let(::takenForOf) ?: kept.takenFor,
     )
 
 /** The kinds written in [names]. One this version does not know is left out. */
 private fun quietAlertsOf(names: String): Set<AlertSound> =
     names.split(',').mapNotNullTo(mutableSetOf()) { name -> AlertSound.entries.firstOrNull { it.name == name } }
+
+/** The reasons written in [names]. One this version does not know is left out. */
+private fun takenForOf(names: String): List<ChoiceReason> =
+    names.split(',').mapNotNull { name -> ChoiceReason.entries.firstOrNull { it.name == name } }

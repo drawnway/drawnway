@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -25,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -40,13 +42,12 @@ import app.drawnway.RoadPlan
 import app.drawnway.RouteChoice
 import app.drawnway.WayCost
 import app.drawnway.cheapest
-import app.drawnway.core.ChoiceFacts
 import app.drawnway.core.ChoiceReason
 import app.drawnway.core.RoadChoice
 import app.drawnway.core.TollSum
 import app.drawnway.core.choiceReasons
 import app.drawnway.costs
-import app.drawnway.factsOf
+import app.drawnway.facts
 import app.drawnway.moneyText
 import app.drawnway.roadNames
 
@@ -115,7 +116,7 @@ internal fun ChoiceList(
         plan.choices.forEachIndexed { index, choice ->
             val unlit = plan.unlit.getOrNull(index).takeIf { countUnlit }
             val why =
-                whyOf(reasons.getOrNull(index), lit = choice === plan.wellLit, cheapest = index == cheapest)
+                whyOf(reasons.getOrNull(index), lit = choice === plan.wellLit, cheapest = index == cheapest, usual = choice === plan.usual)
             val via = names.getOrNull(index)
             val told = toldBy(why, via, stringResource(R.string.reason_other), alone = plan.choices.size == 1)
             ChoiceRow(choice, told, unlit, costs.getOrNull(index), selected = plan.lookedAt == null && index == plan.selected) {
@@ -124,10 +125,6 @@ internal fun ChoiceList(
         }
     }
 }
-
-/** What the core compares the routes by. */
-internal fun RoadPlan.facts(): List<ChoiceFacts> =
-    choices.mapIndexed { index, choice -> factsOf(choice, unlit.getOrNull(index), lanes.getOrNull(index)) }
 
 @StringRes
 private fun ChoiceReason.text(): Int =
@@ -144,17 +141,19 @@ private fun ChoiceReason.text(): Int =
         ChoiceReason.CURVIEST -> R.string.reason_curviest
     }
 
-/** The reason to take a route and, at night, that it is the better lit one. Empty with neither. */
+/** The reason to take a route and what else speaks for it. Empty with nothing. */
 @Composable
 private fun whyOf(
     reason: ChoiceReason?,
     lit: Boolean,
     cheapest: Boolean,
+    usual: Boolean,
 ): String =
     listOfNotNull(
         reason?.let { stringResource(it.text()) },
         if (lit) stringResource(R.string.reason_better_lit) else null,
         if (cheapest) stringResource(R.string.reason_cheapest) else null,
+        if (usual) stringResource(R.string.reason_usual) else null,
     ).joinToString(" · ")
 
 /** What a route of the list is called, and the road told under it. */
@@ -200,22 +199,31 @@ private fun ChoiceRow(
         color = if (selected) routeTint() else colors.surface,
         modifier = Modifier.fillMaxWidth().selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
     ) {
-        Row(Modifier.heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                main,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = if (selected) routeColor() else colors.onSurface,
-                modifier = Modifier.weight(MAIN_SHARE).padding(end = 12.dp),
-            )
-            Column(Modifier.weight(1f)) {
-                if (told.title.isNotEmpty()) Text(told.title, style = MaterialTheme.typography.titleMedium)
-                if (rest.isNotEmpty()) Text(rest, style = MaterialTheme.typography.bodyMedium)
-                if (uses.isNotEmpty()) Text(uses, style = MaterialTheme.typography.bodySmall)
+        BoxWithConstraints {
+            // With no width for two columns, the time goes over what is told of the way.
+            val stacked = stacks(maxWidth.value, LocalDensity.current.fontScale)
+            val time = @Composable { modifier: Modifier ->
+                Text(
+                    main,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (selected) routeColor() else colors.onSurface,
+                    modifier = modifier,
+                )
             }
-            // Its room is kept when not selected, so the columns of the rows line up.
-            Box(Modifier.padding(start = 8.dp).size(24.dp)) {
-                if (selected) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = routeColor())
+            val inside = Modifier.heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 10.dp)
+            Row(inside, verticalAlignment = Alignment.CenterVertically) {
+                if (!stacked) time(Modifier.weight(MAIN_SHARE).padding(end = 12.dp))
+                Column(Modifier.weight(1f)) {
+                    if (stacked) time(Modifier)
+                    if (told.title.isNotEmpty()) Text(told.title, style = MaterialTheme.typography.titleMedium)
+                    if (rest.isNotEmpty()) Text(rest, style = MaterialTheme.typography.bodyMedium)
+                    if (uses.isNotEmpty()) Text(uses, style = MaterialTheme.typography.bodySmall)
+                }
+                // Its room is kept when not selected, so the columns of the rows line up.
+                Box(Modifier.padding(start = 8.dp).size(24.dp)) {
+                    if (selected) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = routeColor())
+                }
             }
         }
     }

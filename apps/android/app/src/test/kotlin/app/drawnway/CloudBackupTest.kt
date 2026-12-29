@@ -3,6 +3,7 @@ package app.drawnway
 import app.drawnway.nav.DavService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.emptyFlow
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -21,6 +22,14 @@ import java.io.IOException
 
 private const val FOLDER = "https://cloud.example/dav/files/me"
 private const val PASSWORD = "not-a-real-password"
+
+private object NoQueue : SendQueue {
+    override val runs = emptyFlow<Any>()
+
+    override fun send(now: Boolean) = Unit
+
+    override fun cancel() = Unit
+}
 
 class CloudBackupTest {
     @get:Rule
@@ -84,6 +93,15 @@ class CloudBackupTest {
                     Note.BackupRestored
                 },
             ),
+            CloudAutoSend(
+                CloudVault(disk, box),
+                NoQueue,
+                temporary.newFolder("waiting"),
+                { Note.BackupSaved },
+                emptyFlow(),
+                CoroutineScope(Dispatchers.Unconfined),
+                Dispatchers.Unconfined,
+            ),
             CoroutineScope(Dispatchers.Unconfined),
             Dispatchers.Unconfined,
             nowMs = { 1_000L },
@@ -110,11 +128,19 @@ class CloudBackupTest {
         connect()
         asked.clear()
         cloud.actions.save()
-        assertEquals(listOf("PUT", "MOVE"), asked.map { it.method })
+        // The last one asks how the server marks the file just sent.
+        assertEquals(listOf("PUT", "MOVE", "HEAD"), asked.map { it.method })
         assertEquals("$FOLDER/drawnway-backup.zip.part", asked.first().url.toString())
-        assertEquals("$FOLDER/drawnway-backup.zip", asked.last().header("Destination"))
+        assertEquals("$FOLDER/drawnway-backup.zip", asked[1].header("Destination"))
         assertEquals(Note.BackupSaved, shown.note)
-        assertEquals("nothing is left in the cache", 0, temporary.root.list()?.size)
+        assertEquals(
+            "nothing is left in the cache",
+            emptyList<String>(),
+            temporary.root
+                .list()
+                .orEmpty()
+                .filter { it.endsWith(".zip") },
+        )
 
         asked.clear()
         codes["PUT"] = 507

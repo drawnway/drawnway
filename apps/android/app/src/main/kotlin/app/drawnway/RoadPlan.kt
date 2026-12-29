@@ -51,6 +51,8 @@ data class RoadPlan(
     val byDriver: Boolean = false,
     /** The one of [choices] with clearly more street lights, found out at night only. */
     val wellLit: RoadChoice? = null,
+    /** The one of [choices] of the kind the driver usually takes. */
+    val usual: RoadChoice? = null,
     /** For each of [choices], the refused places it still enters. */
     val entered: List<List<Entered>> = emptyList(),
     /** The route there would be with nothing of the list kept off. Null while it is not known. */

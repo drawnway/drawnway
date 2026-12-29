@@ -39,8 +39,6 @@ import app.drawnway.R
 import app.drawnway.core.NextTurn
 import app.drawnway.core.Sign
 
-private val SIGN_SIZE = 64.dp
-
 /** More signs than this after the first are not taken in at a glance. */
 private const val MOST_THEN = 2
 
@@ -58,6 +56,10 @@ internal data class Signpost(
 )
 
 internal fun NextTurn.signpost(): Signpost = Signpost(roundaboutExit?.toInt(), exitNumber, toward)
+
+@Composable
+private fun Distance(text: String) =
+    Text(text, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, autoSize = distanceAutoSize())
 
 /**
  * The next maneuver: a sign, how far it is, and where it leads. It takes plain values, so it
@@ -93,7 +95,6 @@ internal fun TurnBanner(
     val back = backToRoute?.takeIf { offRoute && offRouteBy != null }
     val text = bannerText(sign, distanceText, leadsTo(street, signpost), OffRoute(offRouteBy, back).takeIf { offRoute })
     val follow = if (offRoute) emptyList() else then.take(MOST_THEN)
-    // Beside a distance in large text there is no room for a second sign.
     // With large letters or in a narrow banner what follows would squeeze the distance.
     val thenBelow = LocalPanelBeside.current || LocalDensity.current.fontScale >= LARGE_TEXT
     val spoken = (listOf(text.spoken) + follow.map { thenText(it) } + listOfNotNull(lanes.spoken())).joinToString(", ")
@@ -129,10 +130,10 @@ internal fun TurnBanner(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
                 ) {
-                    val icon = Modifier.size(SIGN_SIZE)
+                    val icon = Modifier.size(bannerSignSize())
                     if (back != null) TowardArrow(back.arrowDeg, foreground, icon) else SignIcon(sign, foreground, icon)
                     Column(Modifier.weight(1f)) {
-                        Text(text.large, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        Distance(text.large)
                         if (where != null) {
                             Text(where, fontSize = 20.sp, color = secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }

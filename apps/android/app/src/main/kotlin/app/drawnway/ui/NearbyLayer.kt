@@ -8,7 +8,10 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import app.drawnway.NearbyState
 import app.drawnway.R
+import app.drawnway.UiState
 import app.drawnway.core.NearbyKind
+import app.drawnway.core.NearbyPlace
+import app.drawnway.core.Point
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.PropertyFactory
@@ -16,9 +19,11 @@ import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
+import kotlin.math.hypot
 import org.maplibre.geojson.Point as GeoPoint
 
 private const val SOURCE = "dw-nearby"
+internal const val NEARBY_LAYER = "dw-nearby-layer"
 private const val ICON = "icon"
 
 private const val SIZE = "size"
@@ -26,8 +31,26 @@ private const val SIZE = "size"
 /** How much larger the place picked is drawn than the others. */
 private const val PICKED_SIZE = 1.6f
 
+/** Some hundred meters. The tap is on a sign already: this only tells it from a list that has changed since. */
+private const val SAME_PLACE_DEG = 0.001
+
 /** The open list and the place picked from it. Handed to the map this way, past a function that can take no more. */
 internal val LocalNearby = compositionLocalOf { NearbyState() }
+
+/** What a tap on the sign of one of them does: the same as on its row in the list. */
+internal val LocalNearbyPick = compositionLocalOf<(NearbyPlace) -> Unit> { {} }
+
+/** The places on the map of [state] and what a tap on one does. */
+internal fun providedNearby(
+    state: UiState,
+    nearby: NearbyActions,
+) = arrayOf(LocalNearby provides state.nearby.of(state.route), LocalNearbyPick provides nearby.focus)
+
+/** The one of these places whose sign is at [at]: a tile keeps a position a little rounded. */
+internal fun List<NearbyPlace>.signedAt(at: Point): NearbyPlace? {
+    fun NearbyPlace.off(): Double = hypot(position.lat - at.lat, position.lng - at.lng)
+    return minByOrNull { it.off() }?.takeIf { it.off() < SAME_PLACE_DEG }
+}
 
 @Composable
 internal fun NearbyLayer(
@@ -45,7 +68,7 @@ internal fun NearbyLayer(
             }
             loaded.addSource(GeoJsonSource(SOURCE))
             loaded.addLayer(
-                SymbolLayer("dw-nearby-layer", SOURCE).withProperties(
+                SymbolLayer(NEARBY_LAYER, SOURCE).withProperties(
                     PropertyFactory.iconImage(Expression.get(ICON)),
                     PropertyFactory.iconSize(Expression.get(SIZE)),
                     PropertyFactory.symbolSortKey(Expression.get(SIZE)),

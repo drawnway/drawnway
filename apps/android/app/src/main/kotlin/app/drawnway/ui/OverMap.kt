@@ -72,6 +72,12 @@ internal fun OverMap(
                 )
             }
         }
+        // Apart from the chips: it was asked for, so it takes what room is left and scrolls in it.
+        RankedItem(MapRank.Picked, Alignment.End, scrolls = true) {
+            AskingToEndTrip(driving, panel.trip.stop) {
+                NearbyPicked(state, drive, panel.nearby, panel.places, panel.library.close)
+            }
+        }
     }
 }
 
@@ -79,9 +85,19 @@ internal fun OverMap(
 internal fun UiState.showsJunction(
     mapHeight: Dp,
     beside: Boolean,
+    fontScale: Float = 1f,
 ): Boolean {
     if (phase != Phase.Driving || paused || !preferences.junctionView) return false
-    return roomOverMap(mapHeight, beside, buttons = false) >= if (beside) SIDE_JUNCTION_ROOM else JUNCTION_ROOM
+    return roomOverMap(mapHeight, beside, buttons = false) >= junctionRoom(beside, fontScale)
+}
+
+/** The words over and under the picture grow with the letters, past those the room was measured with. */
+internal fun junctionRoom(
+    beside: Boolean,
+    fontScale: Float,
+): Dp {
+    val grown = (fontScale - JUNCTION_FONT_SCALE).coerceAtLeast(0f)
+    return if (beside) SIDE_JUNCTION_ROOM + SIDE_JUNCTION_WORDS * grown else JUNCTION_ROOM + JUNCTION_WORDS * grown
 }
 
 /** The least height for the turn, the picture of a junction under it and one notice. */
@@ -89,6 +105,11 @@ private val JUNCTION_ROOM = 390.dp
 
 /** The same beside the vehicle, where the picture is lower and the notices wait. */
 private val SIDE_JUNCTION_ROOM = 240.dp
+
+/** What of those is words, and the letter size up to which they fit as they are. */
+private val JUNCTION_WORDS = 240.dp
+private val SIDE_JUNCTION_WORDS = 130.dp
+private const val JUNCTION_FONT_SCALE = 1.3f
 
 /** What the menu button takes in the low corner of the map during a trip, under a banner at the side. */
 private val LOW_MENU_ROOM = MAP_CREDIT_ROOM + 12.dp + 56.dp

@@ -38,4 +38,10 @@ class RankedColumnTest {
         assertEquals(listOf(0, 4), shown(listOf(100, 0, 0, 0, 50), room = 160))
         assertEquals(emptyList<Int>(), shown(listOf(0, 0, 0, 0, 0), room = 160))
     }
+
+    @Test
+    fun `the place the driver picked comes before the chips`() {
+        val picked = listOf(MapRank.Nearby, MapRank.Picked)
+        assertEquals(setOf(1), fitting(listOf(100, 96), picked, room = 150, gap = 10))
+    }
 }

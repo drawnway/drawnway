@@ -235,6 +235,10 @@ internal fun MapAndPanel(
     leastMap: Dp = 0.dp,
     /** The panel under the map when it is one to pull up, over a map that keeps its size. */
     sheet: HomeSheet? = null,
+    /** A trip under way or just ended: in a low window or with large letters the panel leaves the map some room. */
+    underTrip: Boolean = false,
+    /** The panel has Start under what scrolls: beside the map it is held there too, where there is height for it. */
+    pinsStart: Boolean = false,
 ) {
     // Turning the phone moves the two from one arrangement to the other. They move as they
     // are: the map is not built again, and a dialog open in the panel stays open.
@@ -248,13 +252,16 @@ internal fun MapAndPanel(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val beside = panelBeside(maxWidth.value, maxHeight.value)
         val held = if (keepMap) pinnedPanelDp(maxHeight.value, beside) else null
-        val pinned = pinsButtons(held, LocalDensity.current.fontScale)
-        val most = held?.dp ?: (maxHeight - leastMapDp(maxHeight.value, leastMap.value).dp)
+        val fontScale = LocalDensity.current.fontScale
+        val pinned = pinsButtons(held, fontScale)
+        val pinnedBeside = pinsStart && keepsPinned(maxHeight.value, fontScale)
+        val wanted = if (underTrip) tripMapRoomDp(maxHeight.value, fontScale) else leastMap.value
+        val most = held?.dp ?: (maxHeight - leastMapDp(maxHeight.value, wanted).dp)
         val panelWidth = panelWidthDp(maxWidth.value).dp
         if (beside) {
             Row(Modifier.fillMaxSize()) {
                 movingMap(Modifier.weight(1f).fillMaxHeight(), true)
-                movingPanel(Modifier.width(panelWidth).fillMaxHeight(), true, false)
+                movingPanel(Modifier.width(panelWidth).fillMaxHeight(), true, pinnedBeside)
             }
         } else {
             val rest = minOf(most, SHEET_REST, maxHeight * SHEET_REST_SHARE)

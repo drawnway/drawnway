@@ -2,6 +2,7 @@ package app.drawnway.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -26,6 +27,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -103,11 +106,17 @@ internal fun ColumnScope.RoadPlanning(
     val back = if (state.plan.choosing) places.roads.cancel else places.roads.backToRoute
     BackHandler(onBack = if (state.plan.looked != null) ({ places.roads.look(null) }) else back)
     if (state.findingRoad) Working(stringResource(R.string.road_finding))
+    val window = LocalConfiguration.current.screenHeightDp.toFloat()
+    val panel = if (LocalPanelBeside.current) window else window - leastMapDp(window, state.mapRoom().value)
+    // Where they would leave nothing of the list to see, the buttons scroll with it.
+    val held = keepsPinned(panel, LocalDensity.current.fontScale)
+    val go = @Composable { GoButtons(state, places.roads, onStart, onPark) }
     // The buttons after it are measured first, so a long list scrolls and never pushes them out.
     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
         if (state.plan.choosing) RoadPreview(state, places.roads) else StopList(state.plan, state.findingRoad, places.roads)
+        if (state.plan.choosing && !held) go()
     }
-    if (state.plan.choosing) GoButtons(state, places.roads, onStart, onPark)
+    if (state.plan.choosing && held) go()
     if (state.plan.adding) PrimaryButton(stringResource(R.string.place_find), onSearch)
 }
 
@@ -212,19 +221,35 @@ private fun StopRow(
     actions: RoadActions,
 ) {
     val name = stop.name ?: placeText(stop.point)
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    val title = @Composable { modifier: Modifier ->
         Text(
             text = "${index + 1}. $name",
             style = MaterialTheme.typography.bodyLarge,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).semantics(mergeDescendants = true) {},
+            modifier = modifier.semantics(mergeDescendants = true) {},
         )
+    }
+    val buttons = @Composable {
         StopButton(R.drawable.ic_up, stringResource(R.string.stop_move_up, name), !busy && index > 0) { actions.moveStop(index, -1) }
         StopButton(R.drawable.ic_down, stringResource(R.string.stop_move_down, name), !busy && index < last) {
             actions.moveStop(index, 1)
         }
         StopButton(R.drawable.ic_remove, stringResource(R.string.stop_remove, name), !busy) { actions.removeStop(index) }
+    }
+    // With no width for the name beside the three buttons, they go under it.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (stacks(maxWidth.value, LocalDensity.current.fontScale)) {
+            Column {
+                title(Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) { buttons() }
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                title(Modifier.weight(1f))
+                buttons()
+            }
+        }
     }
 }
 

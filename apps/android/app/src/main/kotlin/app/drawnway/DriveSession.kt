@@ -435,7 +435,7 @@ internal class DriveSession(
             dispatchers.compute,
             charge.heights::ask,
             charge,
-            tollsOf({ query -> roadService.beside(query).bytes }, dispatchers.compute) { state.value.preferences.ownTolls },
+            tollsOf({ query -> roadService.beside(query, byTap = true).bytes }, dispatchers.compute) { state.value.preferences.ownTolls },
             manyRoutes::openEachTrack,
             weatherOf(roadService, dispatchers.compute),
             noteVoices,

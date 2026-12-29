@@ -183,7 +183,7 @@ internal fun routeToolsOf(
     compute: CoroutineDispatcher,
     state: StateFlow<UiState>,
 ): RouteTools {
-    val tolls = tollsOf({ query -> roads.beside(query).bytes }, compute) { state.value.preferences.ownTolls }
+    val tolls = tollsOf({ query -> roads.beside(query, byTap = true).bytes }, compute) { state.value.preferences.ownTolls }
     return RouteTools(shelf, loader, manyRoutes, RouteLookups(roads, compute, heights, tolls), compute) {
         state.value.saved.mapTo(HashSet()) { it.id }
     }

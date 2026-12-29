@@ -268,15 +268,7 @@ internal class ElectricDrive(
     fun around(
         core: WayBackCore,
         choices: () -> WayBackChoices,
-    ): WayBackCore =
-        WayBackCore(
-            request = { core.request()?.let { instead(it, choices) } },
-            take = core.take,
-            asked = core.asked,
-            failed = core.failed,
-            entered = core.entered,
-            detouring = { detouring },
-        )
+    ): WayBackCore = core.goingTo({ detouring }) { instead(it, choices) }
 
     private fun instead(
         back: WayBackRequest,

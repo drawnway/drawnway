@@ -11,6 +11,7 @@ import app.drawnway.core.RouteOptions
 import app.drawnway.core.Update
 import app.drawnway.core.WayBackMode
 import app.drawnway.core.roadLeg
+import app.drawnway.core.wayBackSparesALoop
 import app.drawnway.nav.RoadAnswer
 import app.drawnway.nav.RoadProblem
 import kotlinx.coroutines.CoroutineDispatcher
@@ -22,8 +23,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val TAG = "WayBack"
+
+/** How long a second request may take, the pause between two requests included. */
+private const val SECOND_ASK_MS = 4_000L
 
 /** What is done when the driver leaves the route. */
 enum class WayBackChoice(
@@ -79,10 +84,14 @@ internal class WayBackRequest(
 
 /** The calls into the core, on its own thread. */
 internal class WayBackCore(
-    /** What to send, or null when the driver is not off a route. */
-    val request: suspend () -> WayBackRequest?,
+    /** What to send, or null when the driver is not off a route. Given a place of [loops], the line is joined past it. */
+    val request: suspend (Double?) -> WayBackRequest?,
     /** The path to draw, empty when it is no longer wanted. */
     val take: suspend (ByteArray) -> List<Point>,
+    /** How far along the line an answer meets it, when it then drives a loop to join it from behind. */
+    val loops: suspend (ByteArray) -> Double? = { null },
+    /** Whether the second answer is shorter by a loop. */
+    val spares: suspend (ByteArray, ByteArray) -> Boolean = { _, _ -> false },
     /** Tells that a request starts. The core counts them, and says when the next is due. */
     val asked: suspend () -> Unit = {},
     /** Tells that it gave nothing. */
@@ -92,6 +101,25 @@ internal class WayBackCore(
     /** The driver is headed somewhere else for now: a calculated route is not asked for again. */
     val detouring: () -> Boolean = { false },
 )
+
+/** The same, with each request made [instead], as to a charger while [detouring] there. */
+internal fun WayBackCore.goingTo(
+    detouring: () -> Boolean,
+    instead: suspend (WayBackRequest) -> WayBackRequest?,
+): WayBackCore {
+    val line = this
+    return WayBackCore(
+        request = { past -> line.request(past)?.let { instead(it) } },
+        take = line.take,
+        // A way to somewhere else does not join the line.
+        loops = { bytes -> if (detouring()) null else line.loops(bytes) },
+        spares = line.spares,
+        asked = line.asked,
+        failed = line.failed,
+        entered = line.entered,
+        detouring = detouring,
+    )
+}
 
 /**
  * Asks for a way back, one request at a time: when the core says it is due, or on a tap. How
@@ -157,10 +185,21 @@ internal class WayBack(
         return if (closed && request.through != null) route(request.through) to true else around to false
     }
 
+    /** One that goes round the block to come to the line from behind is asked for once more, to join it where it met it. */
+    private suspend fun withNoLoop(first: Pair<RoadAnswer, Boolean>): Pair<RoadAnswer, Boolean> {
+        val bytes = first.first.bytes ?: return first
+        val past = core.loops(bytes) ?: return first
+        // The driver goes on meanwhile: the first way is worth more than a better one too late.
+        val again = withTimeoutOrNull(SECOND_ASK_MS) { core.request(past)?.let { aroundOrThrough(it) } }
+        val other = again?.first?.bytes
+        val better = other != null && core.spares(bytes, other) && core.entered(other).size <= core.entered(bytes).size
+        return if (better) again else first
+    }
+
     private suspend fun pathBack(): WayBackShown {
         // Off the route with nowhere to go back to is a failure too: asked again at once it would be the same.
-        val request = core.request() ?: return WayBackShown(problem = WayBackProblem.NoWay.takeIf { drive.value?.offRoute == true })
-        val (answer, through) = aroundOrThrough(request)
+        val request = core.request(null) ?: return WayBackShown(problem = WayBackProblem.NoWay.takeIf { drive.value?.offRoute == true })
+        val (answer, through) = withNoLoop(aroundOrThrough(request))
         val entered = answer.bytes?.let { core.entered(it) }.orEmpty()
         // Named before the core guides along the path.
         _shown.update { it.copy(entered = entered, through = through) }
@@ -171,7 +210,7 @@ internal class WayBack(
             }
 
             // Back on the route, or stopped, while the answer was on its way: nobody waits for it.
-            core.request() == null -> {
+            core.request(null) == null -> {
                 WayBackShown()
             }
 
@@ -215,9 +254,9 @@ internal fun nativeWayBackCore(
     val tell: suspend (Core.(ULong) -> Update) -> Unit = { call ->
         withContext(thread) { quietly { core()?.call(clock()) } }?.let(handOn)
     }
-    val request: () -> WayBackRequest? = {
+    val request: (Double?) -> WayBackRequest? = { past ->
         val now = choices()
-        val body = { off: KeptOff -> quietly { core()?.wayBackRequest(now.options, off) } }
+        val body = { off: KeptOff -> quietly { core()?.wayBackRequest(now.options, off, past) } }
         body(now.off)?.let { around ->
             val through = if (offRefused.keepsOff) body(KeptOff(emptyList(), emptyList())) else null
             WayBackRequest(offRefused.off(around), through)
@@ -225,7 +264,9 @@ internal fun nativeWayBackCore(
     }
     return WayBackCore(
         // In one turn of the thread of the core, so no position comes between the two.
-        request = { withContext(thread) { request() } },
+        request = { past -> withContext(thread) { request(past) } },
+        loops = { bytes -> withContext(thread) { quietly { core()?.wayBackLoops(bytes.direct()) } } },
+        spares = { bytes, other -> withContext(compute) { quietly { wayBackSparesALoop(bytes.direct(), other.direct()) } == true } },
         take = { bytes ->
             val taken = withContext(thread) { quietly { core()?.takeWayBack(bytes.direct(), clock()) } }
             taken?.let { handOn(it.update) }

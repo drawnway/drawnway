@@ -6,6 +6,7 @@ import app.drawnway.core.ProblemKind
 import app.drawnway.nav.RoadAnswer
 import app.drawnway.nav.RoadProblem
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -54,6 +55,51 @@ class WayBackAskTest {
         assertEquals(WayBackShown(problem = WayBackProblem.ServiceError), error)
         val none = shownAfter { RoadAnswer(problem = RoadProblem.NoWay) }
         assertEquals(WayBackShown(problem = WayBackProblem.NoWay), none)
+    }
+
+    /** What is asked, and which answer is taken, when the first goes round the block. */
+    private fun roundTheBlock(
+        spares: Boolean = true,
+        entered: List<Entered> = emptyList(),
+        secondTakesMs: Long = 0,
+    ): Pair<List<String>, List<String>> {
+        val sent = mutableListOf<String>()
+        val taken = mutableListOf<String>()
+        val second = "past 600.0"
+        runTest {
+            val core =
+                WayBackCore(
+                    request = { past -> WayBackRequest("past $past") },
+                    take = { bytes -> listOf(Point(1.0, 1.0)).also { taken += bytes.decodeToString() } },
+                    loops = { bytes -> 600.0.takeIf { bytes.decodeToString() == "past null" } },
+                    spares = { _, _ -> spares },
+                    entered = { bytes -> if (bytes.decodeToString() == second) entered else emptyList() },
+                )
+            val wayBack =
+                WayBack(this, StandardTestDispatcher(testScheduler), core) { body ->
+                    sent += body
+                    if (body == second) delay(secondTakesMs)
+                    RoadAnswer(bytes = body.encodeToByteArray())
+                }
+            wayBack.ask()
+            testScheduler.advanceUntilIdle()
+        }
+        return sent to taken
+    }
+
+    @Test
+    fun aWayBackRoundTheBlockIsAskedForOnceMoreAndTheOneWithNoLoopIsTaken() {
+        val both = listOf("past null", "past 600.0")
+        assertEquals(both to listOf("past 600.0"), roundTheBlock())
+        assertEquals(both to listOf("past null"), roundTheBlock(spares = false))
+    }
+
+    @Test
+    fun theFirstWayBackIsKeptWhenTheOtherEntersWhatIsRefusedOrComesTooLate() {
+        val both = listOf("past null", "past 600.0")
+        val area = Entered(ProblemKind.REFUSED_AREA, "Area 1", 1u)
+        assertEquals(both to listOf("past null"), roundTheBlock(entered = listOf(area)))
+        assertEquals(both to listOf("past null"), roundTheBlock(secondTakesMs = 12_000))
     }
 
     @Test

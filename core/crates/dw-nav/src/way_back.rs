@@ -21,6 +21,15 @@ const MAX_WINDOW_M: f64 = 20_000.0;
 const STEP_M: f64 = 50.0;
 /// Meters the driver would rather go to than leave out one meter more of the drawn line.
 const SKIP_WEIGHT: f64 = 0.5;
+/// A path runs along the line where it stays this near to it for this much of its way: a road
+/// that only crosses the line, over a bridge maybe, does not.
+const ON_LINE_M: f64 = 12.0;
+const ALONG_LINE_M: f64 = 60.0;
+const ALONG_STEP_M: f64 = 10.0;
+/// No more than this of the line is left out to spare the driver a loop, a block or two, and
+/// the way without the loop is at least this much shorter.
+const MOST_SPARED_M: f64 = 300.0;
+const LEAST_LOOP_M: f64 = 100.0;
 /// The direction of the line at the point is taken over this much to each side.
 const HEADING_HALF_M: f64 = 20.0;
 /// A path that starts further from the driver than this is not one for where they are now.
@@ -168,6 +177,12 @@ pub fn rejoin_along(
     Meters::new(best.0)
 }
 
+/// Whether `other`, asked for past where `answer` met the line, is shorter by a loop.
+#[must_use]
+pub fn spares_a_loop(answer: &Polyline, other: &Polyline) -> bool {
+    other.length().get() + LEAST_LOOP_M <= answer.length().get()
+}
+
 impl Trip {
     /// What to ask for a way back. None on the route, and on a trip with no line to go back to.
     ///
@@ -175,11 +190,23 @@ impl Trip {
     /// answers is for the pass that was asked for.
     #[must_use]
     pub fn way_back_ask(&mut self) -> Option<WayBackAsk> {
+        self.way_back_ask_past(None)
+    }
+
+    /// The same, to join the line just past the place [`Self::way_back_loops`] gave.
+    #[must_use]
+    pub fn way_back_ask_past(&mut self, past: Option<Meters>) -> Option<WayBackAsk> {
         if self.kind == RouteKind::Direct || self.arrived {
             return None;
         }
         let (from, heading) = self.away_at()?;
-        let along = self.rejoin_from(from);
+        let nearest = self.rejoin_from(from);
+        let along = past
+            .map(|past| (past.get() + STEP_M).min(self.join_limit()))
+            .filter(|past| *past > nearest.get())
+            .map_or(nearest, Meters::new);
+        // The answer to the first ask may still be the one kept.
+        self.asked_before = past.and_then(|_| self.asked_before.or(self.asked_join));
         self.asked_join = Some(along.get());
         let line = self.route.line();
         Some(WayBackAsk {
@@ -188,6 +215,55 @@ impl Trip {
             to: line.point_at(along),
             to_heading: line.bearing_around(along, Meters::new(HEADING_HALF_M)),
         })
+    }
+
+    /// The furthest a way back may join: no stop left to come is passed.
+    fn join_limit(&self) -> f64 {
+        let length = self.route.line().length().get();
+        let stop = self.stops.get(self.next_stop);
+        stop.map_or(length, |stop| stop.min(length))
+    }
+
+    /// Whether `path`, the answer to the last ask, meets the line past the place asked for and
+    /// then drives a loop to come to that place from behind. Gives where it meets the line, for
+    /// [`Self::way_back_ask_past`]: joined there, the loop is spared.
+    #[must_use]
+    pub fn way_back_loops(&self, path: Vec<LatLng>) -> Option<Meters> {
+        // A driver who was never on the line is not spared its beginning.
+        self.left_at?;
+        let asked = self.asked_join?;
+        let path = Polyline::new(path).ok()?;
+        let length = path.length().get();
+        if length > MAX_WINDOW_M {
+            return None;
+        }
+        let end = (asked + MOST_SPARED_M).min(self.join_limit());
+        let ahead = self
+            .route
+            .line()
+            .slice(Meters::new(asked), Meters::new(end))
+            .ok()?;
+        let on_line = |along: f64| {
+            let near = ahead.project(path.point_at(Meters::new(along)));
+            (near.lateral.get() <= ON_LINE_M).then(|| near.along.get())
+        };
+        let mut along = 0.0;
+        while along + ALONG_LINE_M <= length {
+            let third = ALONG_LINE_M / 3.0;
+            if let Some(met) = on_line(along)
+                && on_line(along + third).is_some()
+                && on_line(along + 2.0 * third).is_some()
+                && let Some(then) = on_line(along + ALONG_LINE_M)
+                && (then - met).abs() >= ALONG_LINE_M / 2.0
+            {
+                // Met near the end of what was looked at, joining past it leaves out too much.
+                let allowed = met + STEP_M <= ahead.length().get();
+                let spared = length - along - SKIP_WEIGHT * met;
+                return (allowed && spared >= LEAST_LOOP_M).then(|| Meters::new(asked + met));
+            }
+            along += ALONG_STEP_M;
+        }
+        None
     }
 
     /// The driver sees that the road ahead is closed. The route stays as it is: from here on a
@@ -257,9 +333,12 @@ impl Trip {
     fn joins_at(&self, end: LatLng) -> Option<f64> {
         let line = self.route.line();
         // Guessed from the end only for a path that does not end where one was asked for.
-        let about = self
-            .asked_join
-            .filter(|&at| line.point_at(Meters::new(at)).distance_to(end).get() <= JOIN_WITHIN_M)
+        let away = |at: f64| line.point_at(Meters::new(at)).distance_to(end).get();
+        let about = [self.asked_join, self.asked_before]
+            .into_iter()
+            .flatten()
+            .filter(|&at| away(at) <= JOIN_WITHIN_M)
+            .min_by(|a, b| away(*a).total_cmp(&away(*b)))
             .unwrap_or_else(|| self.rejoin_from(end).get());
         let from = (about - STEP_M).max(0.0);
         let near = line
@@ -541,6 +620,109 @@ mod tests {
         assert!(!trip.has_way_back());
         assert!(Arc::ptr_eq(trip.route(), &route));
         assert_eq!(trip.route().line().points(), line_before);
+    }
+
+    /// Asked to join at about 480 m, by a street that meets the line at `street`.
+    fn round_the_block(street: f64) -> Vec<LatLng> {
+        vec![
+            at(380.0, 80.0),
+            at(street, 80.0),
+            at(street, 0.0),
+            at(300.0, 0.0),
+            at(300.0, -100.0),
+            at(200.0, -100.0),
+            at(200.0, 0.0),
+            at(480.0, 0.0),
+        ]
+    }
+
+    #[test]
+    fn a_way_back_round_the_block_is_asked_for_again_past_where_it_meets_the_line() {
+        let (_, mut trip, _) = off_the_line();
+        let first = trip.way_back_ask().unwrap();
+        let met = trip.way_back_loops(round_the_block(600.0)).unwrap();
+        assert!((590.0..=605.0).contains(&met.get()), "{met:?}");
+
+        let second = trip.way_back_ask_past(Some(met)).unwrap();
+        assert!(second.to.distance_to(at(met.get() + 50.0, 0.0)).get() < 2.0);
+        assert!(second.to.lng() > first.to.lng());
+        let straight = vec![at(380.0, 80.0), at(600.0, 80.0), at(600.0, 0.0), second.to];
+        assert_eq!(trip.way_back_loops(straight.clone()), None);
+        assert!(trip.take_way_back(straight));
+    }
+
+    #[test]
+    fn a_way_back_that_spares_nothing_or_too_much_is_kept() {
+        let (_, mut trip, _) = off_the_line();
+        let to = trip.way_back_ask().unwrap().to;
+        // Straight to the place asked for, along the line at its end.
+        let direct = vec![at(380.0, 80.0), at(400.0, 80.0), at(400.0, 0.0), to];
+        assert_eq!(trip.way_back_loops(direct), None);
+        // Meeting it so far ahead would leave out too much of what was drawn.
+        assert_eq!(trip.way_back_loops(round_the_block(1_200.0)), None);
+        // Over the line by a bridge at a slant, and back under it.
+        let slanted = vec![
+            at(380.0, 80.0),
+            at(500.0, 80.0),
+            at(700.0, -80.0),
+            at(410.0, -300.0),
+            to,
+        ];
+        assert_eq!(trip.way_back_loops(slanted), None);
+        let bridge = vec![
+            at(380.0, 80.0),
+            at(600.0, 80.0),
+            at(600.0, -300.0),
+            at(410.0, -300.0),
+            to,
+        ];
+        assert_eq!(trip.way_back_loops(bridge), None);
+    }
+
+    #[test]
+    fn a_way_back_a_little_shorter_leaves_out_no_line_for_that() {
+        let of = |length: f64| line(&[(0.0, 0.0), (length, 0.0)]);
+        assert!(spares_a_loop(&of(1_079.0), &of(409.0)));
+        assert!(!spares_a_loop(&of(1_079.0), &of(1_000.0)));
+        assert!(!spares_a_loop(&of(409.0), &of(1_079.0)));
+    }
+
+    #[test]
+    fn the_first_answer_still_joins_where_it_was_asked_to_after_a_second_ask() {
+        // Out and back on one street. The trip is on its way back, off the line at 4,300 m.
+        let line = line(&[(0.0, 0.0), (3_000.0, 0.0), (0.0, 0.0)]);
+        let route = Arc::new(Route::new(line, Vec::new()).unwrap());
+        let mut trip = Trip::new(route, RouteKind::Drawn);
+        trip.asked_join = Some(4_400.0);
+        trip.asked_before = None;
+        trip.left_at = Some(4_300.0);
+        trip.seen_at = Some(at(1_700.0, 80.0));
+        trip.deviation = Deviation::OffRoute;
+        assert!(trip.way_back_ask_past(Some(Meters::new(4_600.0))).is_some());
+        assert_eq!(trip.asked_before, Some(4_400.0));
+        let joined = trip.joins_at(at(1_600.0, 0.0)).unwrap();
+        assert!((joined - 4_400.0).abs() < 2.0, "{joined}");
+        // The next leaving starts anew.
+        assert!(trip.way_back_ask().is_some());
+        assert_eq!(trip.asked_before, None);
+    }
+
+    #[test]
+    fn a_driver_who_was_never_on_the_line_is_not_spared_its_beginning() {
+        let (_, mut trip, _) = off_the_line();
+        assert!(trip.way_back_ask().is_some());
+        trip.left_at = None;
+        assert_eq!(trip.way_back_loops(round_the_block(600.0)), None);
+    }
+
+    #[test]
+    fn a_loop_is_not_spared_by_passing_a_stop() {
+        let (_, mut trip, _) = off_the_line();
+        trip.stops = vec![550.0];
+        assert!(trip.way_back_ask().is_some());
+        assert_eq!(trip.way_back_loops(round_the_block(600.0)), None);
+        let ask = trip.way_back_ask_past(Some(Meters::new(540.0))).unwrap();
+        assert!(ask.to.distance_to(at(550.0, 0.0)).get() < 2.0);
     }
 
     /// A trip along a loop of 12 km, begun 150 m beside its last kilometer.

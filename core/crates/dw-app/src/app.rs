@@ -842,12 +842,13 @@ impl Model {
 
     /// What to ask the road service for a way back. The point to join at is remembered, for
     /// the answer. None while paused, on the route, and with no line to go back to.
-    pub fn way_back_ask(&mut self) -> Option<WayBackAsk> {
+    /// With a place, it is joined past it: see [`Trip::way_back_loops`].
+    pub fn way_back_ask(&mut self, past: Option<Meters>) -> Option<WayBackAsk> {
         let paused = self.paused;
         self.trip
             .as_mut()
             .filter(|_| !paused)
-            .and_then(Trip::way_back_ask)
+            .and_then(|trip| trip.way_back_ask_past(past))
     }
 
     /// The driver sees that the road ahead is closed: the place, for requests to keep off it.

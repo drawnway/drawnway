@@ -191,6 +191,8 @@ pub struct Trip {
     pub(crate) way_back: Option<WayBack>,
     /// How far along the route the last way back asked for was to join it.
     pub(crate) asked_join: Option<f64>,
+    /// The one asked for before it at the same leaving, which that request was to better.
+    pub(crate) asked_before: Option<f64>,
     /// The time of the first fix the trip accepted.
     pub(crate) started_ms: Option<u64>,
     /// The time of the last fix the trip accepted. Unlike `last_fix` it is never dropped.
@@ -262,6 +264,7 @@ impl Trip {
             beginning: Beginning::Seen,
             way_back: None,
             asked_join: None,
+            asked_before: None,
             started_ms: None,
             latest_ms: None,
             driven_m: 0.0,

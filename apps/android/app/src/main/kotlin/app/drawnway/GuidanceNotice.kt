@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import app.drawnway.core.CameraKind
 import app.drawnway.core.DriveState
 import app.drawnway.core.HazardKind
+import app.drawnway.core.OwnAlertKind
 import app.drawnway.core.ShownDistance
 import app.drawnway.core.Sign
 import app.drawnway.ui.arrivalMinute
@@ -34,6 +35,7 @@ internal data class GuidanceNotice(
     val camera: CameraNotice? = null,
     /** A bump, crossing or rough stretch coming up, while no camera is. */
     val hazard: HazardNotice? = null,
+    val own: OwnAlertNotice? = null,
     /** A toll coming up. */
     val toll: TollNotice? = null,
     /** A fixed line under the title, for a state that has no distances to show. */
@@ -54,6 +56,11 @@ internal data class CameraNotice(
     val redLight: Boolean = false,
     /** Near the route, not on it. */
     val near: Boolean = false,
+)
+
+internal data class OwnAlertNotice(
+    val kind: OwnAlertKind,
+    val distance: ShownDistance,
 )
 
 internal data class HazardNotice(
@@ -78,8 +85,10 @@ internal fun alertLine(notice: GuidanceNotice): AlertLine? {
     val camera = notice.camera
     val hazard = notice.hazard
     return when {
-        // Here only when no camera on the route is nearer.
+        // One of the two at most, and only when it is what comes first on the road.
         hazard != null -> AlertLine(hazard.kind.noticeLine, hazard.distance)
+
+        notice.own != null -> AlertLine(notice.own.kind.noticeLine, notice.own.distance)
 
         camera?.distance != null -> AlertLine(cameraLine(camera), camera.distance)
 
@@ -136,7 +145,7 @@ internal fun waitingNotice(preferences: Preferences): GuidanceNotice =
 
 internal fun guidanceNotice(
     state: UiState,
-    fix: DriveState?,
+    drive: DriveState?,
     round: Rounder = ::shownFor,
     nowMillis: Long = System.currentTimeMillis(),
 ): GuidanceNotice? {
@@ -160,21 +169,21 @@ internal fun guidanceNotice(
                 GuidanceNotice(state.signalTitle() ?: R.string.signal_lost_title, note = note)
             }
 
-            fix == null -> {
+            drive == null -> {
                 waitingNotice(state.preferences)
             }
 
-            fix.pointsBack -> {
+            drive.pointsBack -> {
                 GuidanceNotice(
                     R.string.off_route,
                     R.drawable.ic_warning,
-                    distance = fix.offRouteByM?.let { round(it, state.preferences) },
+                    distance = drive.offRouteByM?.let { round(it, state.preferences) },
                     note = R.string.notice_off_route,
                 )
             }
 
             else -> {
-                onRouteNotice(state, fix, round, nowMillis)
+                onRouteNotice(state, drive, round, nowMillis)
             }
         }
     return notice.copy(muted = state.preferences.muted, overLock = state.preferences.overLockScreen)
@@ -182,26 +191,28 @@ internal fun guidanceNotice(
 
 private fun onRouteNotice(
     state: UiState,
-    fix: DriveState,
+    drive: DriveState,
     round: Rounder,
     nowMillis: Long,
 ): GuidanceNotice {
     val preferences = state.preferences
-    val turn = fix.next
+    val turn = drive.next
+    val ahead = roadAhead(drive.camera, drive.hazard, drive.own)
     return GuidanceNotice(
         title = turn?.let { signLabel(it.sign) } ?: R.string.navigation_active,
         icon = turn?.let { signDrawable(it.sign) } ?: R.drawable.ic_navigation,
         distance = turn?.let { round(it.distanceM, preferences) },
         // With no route nothing is left to drive.
-        left = round(fix.remainingM, preferences).takeUnless { state.freeDrive },
-        arrival = fix.timeLeftS?.let { arrivalMinute(nowMillis, it) },
+        left = round(drive.remainingM, preferences).takeUnless { state.freeDrive },
+        arrival = drive.timeLeftS?.let { arrivalMinute(nowMillis, it) },
         camera =
-            fix.camera?.let { camera ->
+            drive.camera?.let { camera ->
                 CameraNotice(camera.distanceM?.let { round(it, preferences) }, camera.kind == CameraKind.RED_LIGHT, camera.near)
             },
-        hazard = hazardShown(fix.camera, fix.hazard)?.let { HazardNotice(it.kind, round(it.distanceM, preferences)) },
-        toll = fix.toll?.let { TollNotice(round(it.distanceM, preferences), it.tag) },
-        progress = tripProgress(state.route?.lengthMeters?.takeIf { state.route.toPlace == null }, fix.remainingM),
+        hazard = (ahead as? RoadAhead.Hazard)?.ahead?.let { HazardNotice(it.kind, round(it.distanceM, preferences)) },
+        own = (ahead as? RoadAhead.Own)?.ahead?.let { OwnAlertNotice(it.kind, round(it.distanceM, preferences)) },
+        toll = drive.toll?.let { TollNotice(round(it.distanceM, preferences), it.tag) },
+        progress = tripProgress(state.route?.lengthMeters?.takeIf { state.route.toPlace == null }, drive.remainingM),
         clearColors = preferences.clearColors,
     )
 }
@@ -232,7 +243,7 @@ internal fun guidanceNotices(
     round: Rounder = ::shownFor,
     now: () -> Long = System::currentTimeMillis,
 ): Flow<GuidanceNotice> =
-    combine(state, drive) { ui, fix -> ui.phase to guidanceNotice(ui, fix, round, now()) }
+    combine(state, drive) { ui, current -> ui.phase to guidanceNotice(ui, current, round, now()) }
         .transformWhile { (phase, notice) ->
             notice?.let { emit(it) }
             phase == Phase.Driving

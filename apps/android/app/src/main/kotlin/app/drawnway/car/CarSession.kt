@@ -161,7 +161,7 @@ internal class CarSession :
                 launch {
                     lifecycle.currentStateFlow.collect { session.onCarScreen.value = it.isAtLeast(Lifecycle.State.STARTED) }
                 }
-                combine(session.state, session.drive) { state, fix -> carView(state, fix, setUp()) }
+                combine(session.state, session.drive) { state, current -> carView(state, current, setUp()) }
                     .distinctUntilChanged()
                     .collect { reporter.report(it, localized(session.state.value)) }
             }

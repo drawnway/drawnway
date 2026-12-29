@@ -7,6 +7,8 @@ import app.drawnway.core.DriveState
 import app.drawnway.core.HazardAhead
 import app.drawnway.core.HazardKind
 import app.drawnway.core.NextTurn
+import app.drawnway.core.OwnAlertAhead
+import app.drawnway.core.OwnAlertKind
 import app.drawnway.core.Point
 import app.drawnway.core.ShownDistance
 import app.drawnway.core.Sign
@@ -59,6 +61,18 @@ class RoadHeadsUpTest {
         assertNull(alert(near, driving.copy(signalLost = true)))
         assertNull(alert(near, UiState(phase = Phase.Ready)))
         assertNull(alert(null))
+    }
+
+    @Test
+    fun aMarkOfTheDriverIsToldOutsideTheAppAndInTheFloatingWindowToo() {
+        val own = OwnAlertAhead(id = 1uL, kind = OwnAlertKind.BUMP, distanceM = 80.0)
+        val near = fix.copy(hazard = bump.copy(kind = HazardKind.UNPAVED), own = own)
+        assertEquals(headsUp(80.0, RoadAlertKind.Bump), alert(near))
+        assertEquals(RoadAlertKind.Bump to 80.0, windowAlert(near))
+        val camera = own.copy(kind = OwnAlertKind.CAMERA)
+        assertEquals(headsUp(80.0, RoadAlertKind.Camera), alert(fix.copy(own = camera)))
+        val hole = own.copy(kind = OwnAlertKind.HOLE)
+        assertEquals(headsUp(80.0, RoadAlertKind.Hole), alert(fix.copy(own = hole)))
     }
 
     @Test

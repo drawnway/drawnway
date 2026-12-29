@@ -11,6 +11,7 @@
     <string name="own_alert_bump">减速带</string>
     <string name="own_alert_camera">摄像头</string>
     <string name="own_alert_hole_ahead">前方路面有坑</string>
+    <string name="notice_own_hole">%1$s后路面有坑</string>
     <string name="own_alerts_list">已标记地点（%1$d）</string>
     <string name="own_alerts_export">保存为 GPX 文件</string>
     <string name="own_alerts_import">从 GPX 文件添加</string>

@@ -6,6 +6,7 @@ import app.drawnway.core.CameraAhead
 import app.drawnway.core.CameraKind
 import app.drawnway.core.DriveState
 import app.drawnway.core.HazardKind
+import app.drawnway.core.OwnAlertKind
 import app.drawnway.core.ShownDistance
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -26,6 +27,7 @@ internal enum class RoadAlertKind(
     Unpaved(R.string.notice_unpaved, HazardKind.UNPAVED.mapIcon),
     RoughPaving(R.string.notice_rough_paving, HazardKind.ROUGH_PAVING.mapIcon),
     Closed(R.string.notice_closed, HazardKind.CLOSED_ROAD.mapIcon),
+    Hole(R.string.notice_own_hole, R.drawable.ic_map_own),
     Toll(R.string.notice_toll, R.drawable.ic_map_toll),
 }
 
@@ -46,33 +48,39 @@ internal enum class HeadsUpStep { Show, Update, Cancel, Keep }
  */
 internal fun roadHeadsUp(
     state: UiState,
-    fix: DriveState?,
+    drive: DriveState?,
     onScreen: Boolean,
     round: Rounder,
 ): RoadHeadsUp? {
     val wanted = !onScreen && state.preferences.roadAlertPopups && state.phase == Phase.Driving
     val followed = wanted && !state.paused && !state.signalLost
-    if (!followed || fix == null) return null
-    return roadAlert(fix)?.let { (kind, meters) ->
-        val toll = fix.toll?.tag.takeIf { kind == RoadAlertKind.Toll }
+    if (!followed || drive == null) return null
+    return roadAlert(drive)?.let { (kind, meters) ->
+        val toll = drive.toll?.tag.takeIf { kind == RoadAlertKind.Toll }
         RoadHeadsUp(kind, meters, round(meters, state.preferences), toll)
     }
 }
 
 /** What to warn of on the road ahead, and how many meters away. Null when nothing has a distance. */
-private fun roadAlert(fix: DriveState): Pair<RoadAlertKind, Double>? {
-    val camera = fix.camera
-    val cameraM = camera?.distanceM
-    val hazard = hazardShown(camera, fix.hazard)
-    return if (hazard != null) {
-        hazard.kind.alertKind to hazard.distanceM
-    } else if (camera != null && cameraM != null) {
-        camera.alertKind to cameraM
-    } else {
-        // It asks for money and a lane, not for slowing down: what is on the road comes first.
-        fix.toll?.let { RoadAlertKind.Toll to it.distanceM }
-    }
+private fun roadAlert(drive: DriveState): Pair<RoadAlertKind, Double>? {
+    val onTheRoad =
+        when (val ahead = roadAhead(drive.camera, drive.hazard, drive.own)) {
+            is RoadAhead.Hazard -> ahead.ahead.kind.alertKind to ahead.ahead.distanceM
+            is RoadAhead.Own -> ahead.ahead.kind.alertKind to ahead.ahead.distanceM
+            is RoadAhead.Camera -> ahead.ahead.distanceM?.let { ahead.ahead.alertKind to it }
+            null -> null
+        }
+    // A toll asks for money and a lane, not for slowing down: what is on the road comes first.
+    return onTheRoad ?: drive.toll?.let { RoadAlertKind.Toll to it.distanceM }
 }
+
+private val OwnAlertKind.alertKind: RoadAlertKind
+    get() =
+        when (this) {
+            OwnAlertKind.HOLE -> RoadAlertKind.Hole
+            OwnAlertKind.BUMP -> RoadAlertKind.Bump
+            OwnAlertKind.CAMERA -> RoadAlertKind.Camera
+        }
 
 private val CameraAhead.alertKind: RoadAlertKind
     get() =
@@ -86,10 +94,10 @@ private val CameraAhead.alertKind: RoadAlertKind
  * The road alert the floating window shows in place of the turn, as no alert drops down while the
  * window is there. A turn that comes first keeps its place, and so does the way back to the route.
  */
-internal fun windowAlert(fix: DriveState): Pair<RoadAlertKind, Double>? =
-    roadAlert(fix)?.takeUnless { (_, meters) ->
-        val turnM = fix.next?.distanceM
-        fix.offRoute || (turnM != null && turnM < meters)
+internal fun windowAlert(drive: DriveState): Pair<RoadAlertKind, Double>? =
+    roadAlert(drive)?.takeUnless { (_, meters) ->
+        val turnM = drive.next?.distanceM
+        drive.offRoute || (turnM != null && turnM < meters)
     }
 
 private val HazardKind.alertKind: RoadAlertKind
@@ -124,4 +132,4 @@ internal fun roadHeadsUps(
     localeTags: Flow<String>,
     round: Rounder = ::shownFor,
 ): Flow<Pair<String, RoadHeadsUp?>> =
-    combine(state, drive, onScreen, localeTags) { ui, fix, shown, tags -> tags to roadHeadsUp(ui, fix, shown, round) }
+    combine(state, drive, onScreen, localeTags) { ui, drive, shown, tags -> tags to roadHeadsUp(ui, drive, shown, round) }

@@ -11,6 +11,7 @@
     <string name="own_alert_bump">Lombada</string>
     <string name="own_alert_camera">Radar</string>
     <string name="own_alert_hole_ahead">Buraco à frente</string>
+    <string name="notice_own_hole">Buraco em %1$s</string>
     <string name="own_alerts_list">Locais marcados (%1$d)</string>
     <string name="own_alerts_export">Salvar em um arquivo GPX</string>
     <string name="own_alerts_import">Adicionar de um arquivo GPX</string>

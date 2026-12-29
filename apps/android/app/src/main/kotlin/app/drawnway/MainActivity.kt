@@ -456,13 +456,13 @@ class MainActivity : ComponentActivity() {
             startAs(false, true)
         }
         val resume = resumeAction(session, state, startTrip)
-        val sample = sampleAction(session, lifecycleScope) { startAs(true, false) }
+        val sample = sampleAction(session.sample, lifecycleScope) { startAs(true, false) }
         val menu = menuActions(session, welcome::learn, sample)
         val startNow = startNowAction(session, state, startTrip)
         val library = remember(session, resume, startNow) { libraryActions(session, resume, startNow) }
         LaunchedEffect(state.saved) { shortcuts.follow(state.saved) }
         FollowWidgets(state)
-        QuickStarts(session, state.phase, quickStart, record, drive) { quickStart = null }
+        QuickStarts(state.phase, quickStart, session::closeRoute, record, drive) { quickStart = null }
         val openRoute = openRouteAction(session)
         val tour = welcome.step.during(state.phase)
         DriveScreen(

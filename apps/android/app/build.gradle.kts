@@ -163,6 +163,7 @@ dependencies {
     implementation(libs.jna) { artifact { type = "aar" } }
 
     testImplementation(libs.junit)
+    testImplementation(libs.archunit)
     // Use the Gson version already selected by the map SDK.
     testImplementation(libs.gson)
     testImplementation(libs.kotlinx.coroutines.test)
@@ -365,6 +366,18 @@ val phoneHomeGroups =
         "com.mapbox.mapboxsdk",
         "com.mapbox.common",
     )
+
+// CopiedLimitsTest reads the limits where they are written, in the sources of the core and of the app.
+tasks.withType<Test>().configureEach {
+    inputs.files(coreSources).withPropertyName("coreSources").withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("drawnway.core", coreDir.dir("crates").asFile.path)
+    systemProperty(
+        "drawnway.sources",
+        layout.projectDirectory
+            .dir("src/main/kotlin/app/drawnway")
+            .asFile.path,
+    )
+}
 
 // Fails the build when one of them is in what the released app carries, however it got there.
 tasks.register("checkNoPhoneHome") {

@@ -162,7 +162,7 @@ internal fun MapControls(
                 LowButtons(
                     corner.padding(bottom = MAP_CREDIT_ROOM),
                     aside = place == LowButtonsPlace.Aside,
-                    menu = { MenuButton(onOpenMenu) },
+                    menu = { if (!menuInTripPanel()) MenuButton(onOpenMenu) },
                     mic = { FloatingCommandMic(state, panel, onOpenMenu) },
                 )
             }

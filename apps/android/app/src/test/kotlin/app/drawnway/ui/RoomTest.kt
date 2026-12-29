@@ -76,4 +76,19 @@ class RoomTest {
         assertEquals(LowButtonsPlace.None, lowButtonsPlace(320f, 150f, beside = false))
         assertEquals(LowButtonsPlace.Aside, lowButtonsPlace(480f, 200f, beside = true))
     }
+
+    @Test
+    fun `a trip always has the button of the menu, on the map or in the panel`() {
+        for (windowDp in 300..1000 step 20) {
+            // The least the map gets, which is what decides whether its buttons are there.
+            for (scale in listOf(1f, 2f)) {
+                val mapDp = tripMapRoomDp(windowDp.toFloat(), scale)
+                val onMap = mapDp == 0f || lowButtonsPlace(360f, mapDp, beside = false) != LowButtonsPlace.None
+                assertTrue("$windowDp at $scale", onMap || menuInTripPanel(windowDp.toFloat(), beside = false))
+            }
+        }
+        assertFalse(menuInTripPanel(360f, beside = true))
+        assertEquals(TripHead.ButtonsBelow, tripHead(380f, 1f, menu = true))
+        assertEquals(TripHead.AllBelow, tripHead(280f, 2f, menu = true))
+    }
 }

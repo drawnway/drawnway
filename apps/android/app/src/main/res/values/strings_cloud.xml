@@ -21,6 +21,7 @@
     <string name="cloud_refused">The server refused the user or the password</string>
     <string name="cloud_no_folder">There is no such folder on the server</string>
     <string name="cloud_no_backup">There is no backup in the folder yet</string>
+    <string name="cloud_server_busy">The server cannot do it right now. Try again in a while</string>
     <string name="cloud_bad_answer">The server answered something else. Check the address</string>
     <string name="cloud_storage">This phone cannot keep the password safe, so it was not kept</string>
     <string name="cloud_changed">The backup on the server is not the one this phone last sent or restored. Restore it, or send this one by hand</string>

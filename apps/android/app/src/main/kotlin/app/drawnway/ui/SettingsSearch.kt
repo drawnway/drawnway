@@ -29,6 +29,8 @@ internal class Setting(
     val page: SettingsPage?,
     /** Whether it is under the choices few people change. */
     val advanced: Boolean = false,
+    /** Text beside it that says the name people know it by, when its own name does not. */
+    @param:StringRes val told: Int? = null,
 )
 
 /** Everything there is to set. A row that is not here cannot be searched, which a test looks for. */
@@ -43,7 +45,7 @@ internal val SETTINGS: List<Setting> =
         Setting(R.string.electric_on, SettingsPage.Vehicle),
         Setting(R.string.ridden_truck, SettingsPage.Vehicle),
         Setting(R.string.plate_warnings, SettingsPage.Vehicle),
-        Setting(R.string.tracker_title, SettingsPage.Vehicle),
+        Setting(R.string.tracker_title, SettingsPage.Vehicle, told = R.string.tracker_address),
         Setting(R.string.route_style, SettingsPage.Driving),
         Setting(R.string.light_crossings, SettingsPage.Driving),
         Setting(R.string.route_avoid_highways, SettingsPage.Driving),
@@ -131,7 +133,7 @@ internal val SETTINGS: List<Setting> =
         Setting(R.string.saved_places, null),
         Setting(R.string.backup_save, null),
         Setting(R.string.backup_restore, null),
-        Setting(R.string.cloud_title, null),
+        Setting(R.string.cloud_title, null, told = R.string.cloud_help),
         Setting(R.string.folder_copy_switch, null),
         Setting(R.string.where_to_draw, null),
         Setting(R.string.report_problem, null),
@@ -143,7 +145,10 @@ internal val SETTINGS: List<Setting> =
 
 private const val QUERY_CHARS = 60
 
-/** The settings with every word of [query] in their name or in that of their page, with no regard for accents or case. */
+/**
+ * The settings with every word of [query] in their name, in that of their page or in what is told beside them,
+ * with no regard for accents or case.
+ */
 internal fun settingsNamed(
     query: String,
     nameOf: (Int) -> String,
@@ -153,7 +158,7 @@ internal fun settingsNamed(
     val (named, onPage) =
         SETTINGS
             .filter { setting ->
-                val said = searchKey(nameOf(setting.name) + ' ' + setting.page?.let { nameOf(it.label) }.orEmpty())
+                val said = searchKey(listOfNotNull(setting.name, setting.page?.label, setting.told).joinToString(" ", transform = nameOf))
                 words.all { it in said }
             }.partition { setting -> searchKey(nameOf(setting.name)).let { name -> words.all { it in name } } }
     return named + onPage

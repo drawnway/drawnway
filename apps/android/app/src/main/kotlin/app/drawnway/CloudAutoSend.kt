@@ -89,6 +89,18 @@ internal class CloudAutoSend(
             }
         }
 
+    /** As [drop], and the change is known as not sent: should the app die here, the next opening makes the copy again. */
+    private suspend fun setAside(): Boolean =
+        withContext(io) {
+            staging.withLock {
+                val waited = !waiting.list().isNullOrEmpty()
+                if (waited) vault.print = null
+                queue.cancel()
+                waiting.deleteRecursively()
+                waited
+            }
+        }
+
     /** What is on the phone now adds up to this. */
     val print: String? get() = lastPrint
 
@@ -96,11 +108,17 @@ internal class CloudAutoSend(
     suspend fun <T> aside(
         done: (T) -> Boolean,
         work: suspend () -> T,
+    ): T = alone({ result, _ -> done(result) }, work)
+
+    /** As [aside], where [done] is also told whether something waited. */
+    private suspend fun <T> alone(
+        done: (T, waited: Boolean) -> Boolean,
+        work: suspend () -> T,
     ): T {
-        drop()
+        val waited = setAside()
         var ended = false
         try {
-            return work().also { ended = done(it) }
+            return work().also { ended = done(it, waited) }
         } finally {
             if (!ended) withContext(NonCancellable + io) { stage(now = false) }
         }
@@ -109,8 +127,11 @@ internal class CloudAutoSend(
     /** What added up to [print] is on the server. */
     suspend fun sent(print: String?) = withContext(io) { print?.let { vault.print = it } }
 
-    /** Runs [restore] and takes what it changed as already on the server, so it is not sent back. */
-    suspend fun restoring(restore: suspend () -> Note): Note = aside(done = { true }) { settled(restore) }
+    /**
+     * Runs [restore] and takes what it changed as already on the server, so it is not sent back.
+     * A change that waited before it is not there: that one goes, with what the restore brought.
+     */
+    suspend fun restoring(restore: suspend () -> Note): Note = alone({ _, waited -> !waited }) { settled(restore) }
 
     private suspend fun settled(restore: suspend () -> Note): Note {
         val done = CompletableDeferred<Boolean>()
@@ -213,7 +234,7 @@ private suspend fun trySending(
     }
     return when (problem) {
         null -> Delivery.Done
-        CloudProblem.Unreachable -> Delivery.Again
+        CloudProblem.Unreachable, CloudProblem.Busy -> Delivery.Again
         else -> Delivery.Stop
     }
 }

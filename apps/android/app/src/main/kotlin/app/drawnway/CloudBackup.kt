@@ -50,6 +50,9 @@ internal val cloudSending = Mutex()
 enum class CloudProblem {
     BadAddress,
     Unreachable,
+
+    /** Locked, restarting or asked too often: another try may do. */
+    Busy,
     Refused,
     NoFolder,
     NoBackup,
@@ -146,7 +149,7 @@ internal class CloudVault(
 
     /** What the routes and choices added up to when the last copy to send was made. */
     var print: String?
-        get() = disk.read(KEY_PRINT)
+        get() = disk.read(KEY_PRINT)?.takeIf { it.isNotEmpty() }
         set(value) = disk.write(mapOf(KEY_PRINT to value.orEmpty()))
 
     /** What the server said of the file this phone last sent or restored. */

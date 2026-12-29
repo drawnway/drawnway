@@ -184,6 +184,7 @@ private fun CloudProblem.text(): Int =
     when (this) {
         CloudProblem.BadAddress -> R.string.cloud_bad_address
         CloudProblem.Unreachable -> R.string.cloud_unreachable
+        CloudProblem.Busy -> R.string.cloud_server_busy
         CloudProblem.Refused -> R.string.cloud_refused
         CloudProblem.NoFolder -> R.string.cloud_no_folder
         CloudProblem.NoBackup -> R.string.cloud_no_backup

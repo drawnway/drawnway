@@ -32,7 +32,10 @@ private const val GAUGES_DP = 132f
 /** The two round buttons there, with the gap between them. */
 private const val ROUND_BUTTONS_DP = 124f
 
-private const val LOW_TRIP_WINDOW_DP = 600f
+/** One more of them, with its gap. */
+private const val ROUND_BUTTON_DP = 68f
+
+internal const val LOW_TRIP_WINDOW_DP = 600f
 private const val TRIP_MAP_DP = 200f
 
 /** The turn in large letters, with a row of buttons under it that covers none of it. */
@@ -43,12 +46,6 @@ private const val TRIP_MAP_SHARE = 0.44f
 
 /** On a map lower than this in a trip the buttons go side by side, and the name of the road has no place. */
 internal const val LOW_MAP_DP = 320f
-
-/** The status bar, a turn of two lines and a row of buttons over the credit of the map. */
-private const val LEAST_BUTTONS_MAP_DP = 220f
-
-/** Two buttons at one side and one at the other, with their margins. */
-private const val THREE_BUTTONS_DP = 220f
 
 /** The same with large letters. */
 private const val LOW_MAP_LARGE_DP = 400f
@@ -82,16 +79,20 @@ internal fun stacks(
 /** How the head of the trip is laid out: the gauges, the arrival and the two round buttons. */
 internal enum class TripHead { OneRow, ButtonsBelow, StatusBelow, AllBelow }
 
+/** With [menu] there is one more round button. */
 internal fun tripHead(
     widthDp: Float,
     fontScale: Float,
-): TripHead =
-    when {
-        !isTight(widthDp, fontScale) -> TripHead.OneRow
+    menu: Boolean = false,
+): TripHead {
+    val more = if (menu) ROUND_BUTTON_DP else 0f
+    return when {
+        !isTight(widthDp - more, fontScale) -> TripHead.OneRow
         wordRoomDp(widthDp - GAUGES_DP, fontScale) >= STATUS_ROOM_DP -> TripHead.ButtonsBelow
-        widthDp >= GAUGES_DP + ROUND_BUTTONS_DP -> TripHead.StatusBelow
+        widthDp >= GAUGES_DP + ROUND_BUTTONS_DP + more -> TripHead.StatusBelow
         else -> TripHead.AllBelow
     }
+}
 
 /** What the map asks to keep during a trip, and after it, in a low window or with large letters. */
 internal fun tripMapRoomDp(
@@ -103,22 +104,6 @@ internal fun tripMapRoomDp(
         windowHeightDp < LOW_TRIP_WINDOW_DP -> TRIP_MAP_DP
         else -> 0f
     }.coerceAtMost(windowHeightDp * TRIP_MAP_SHARE)
-
-/** How the buttons low on the map of a trip go. */
-internal enum class LowButtonsPlace { Stacked, Aside, None }
-
-/** On a map with room for the turn alone the buttons are left out: a covered distance is worse. */
-internal fun lowButtonsPlace(
-    mapWidthDp: Float,
-    mapHeightDp: Float,
-    beside: Boolean,
-): LowButtonsPlace =
-    when {
-        beside -> LowButtonsPlace.Aside
-        mapHeightDp < LEAST_BUTTONS_MAP_DP -> LowButtonsPlace.None
-        mapHeightDp < LOW_MAP_DP && mapWidthDp >= THREE_BUTTONS_DP -> LowButtonsPlace.Aside
-        else -> LowButtonsPlace.Stacked
-    }
 
 /** Whether the banner says the turn in as few lines as it can: the buttons low on the map are right under it. */
 internal fun crowdsBanner(

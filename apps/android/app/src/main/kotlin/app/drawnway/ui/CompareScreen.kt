@@ -80,7 +80,10 @@ internal fun ColumnScope.CompareScreen(
         }) {
             MeasureRow(row, looked?.first, looked?.second)
         }
-        if (looked == null) LookUpButton(first to second, preferences, tools) { looked = it }
+        val missing = looked?.toList()?.any { it.isMissing(preferences.unlitCounts) } ?: true
+        if (missing) {
+            LookUpButton(first to second, preferences, tools) { (one, two) -> looked = one.or(looked?.first) to two.or(looked?.second) }
+        }
         Column(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
             for ((route, name) in listOf(first to names.first, second to names.second)) {
                 PrimaryButton(stringResource(R.string.compare_open, name), {
@@ -114,8 +117,8 @@ private fun LookUpButton(
             scope.launch {
                 val first = tools.lookUp(routes.first, preferences.unlitCounts)
                 val second = tools.lookUp(routes.second, preferences.unlitCounts)
-                failed = first.isEmpty || second.isEmpty
-                if (!failed) onLooked(first to second)
+                failed = first.isMissing(preferences.unlitCounts) || second.isMissing(preferences.unlitCounts)
+                onLooked(first to second)
                 asking = false
             }
         },

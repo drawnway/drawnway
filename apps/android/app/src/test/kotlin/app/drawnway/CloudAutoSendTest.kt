@@ -275,6 +275,47 @@ class CloudAutoSendTest {
         }
 
     @Test
+    fun whatWaitedBeforeARestoreStillGoes() =
+        runTest {
+            setUp()
+            stageByHand()
+            vault.print = "1"
+            val auto = auto()
+            settle()
+            auto.restoring {
+                changes.value = 2
+                Note.BackupRestored
+            }
+            settle()
+            assertTrue(staged.exists())
+        }
+
+    /** The app may die while a send by hand runs, or while a restore waits for its code. */
+    @Test
+    fun whatWaitedIsKnownAsNotSentWhileItIsAside() =
+        runTest {
+            setUp()
+            stageByHand()
+            vault.print = "1"
+            val auto = auto()
+            settle()
+            auto.aside(done = { true }) { assertNull(vault.print) }
+        }
+
+    @Test
+    fun aServerThatRestartsIsTriedAgainAndTheCopyStays() =
+        runTest {
+            for (code in listOf(423, 429, 500, 503)) {
+                setUp()
+                stageByHand()
+                codes["PUT"] = code
+                assertEquals("$code", Carried.Retry, carry())
+                assertEquals(CloudProblem.Busy, vault.problem)
+                assertTrue("$code", staged.exists())
+            }
+        }
+
+    @Test
     fun aFileThisPhoneNeverKnewIsNotWrittenOver() =
         runTest {
             setUp(mark = null)

@@ -218,7 +218,9 @@ private fun Content(
     // saved places is searched for with the route left open under it.
     val searchShown = searching.on && (state.phase == Phase.Idle || pageShown)
     Box(if (searchShown || pageShown) Modifier.clearAndSetSemantics { } else Modifier) {
-        MapWithPanel(state, drive, onOpenMenu, panel, picking, located, locate)
+        CompositionLocalProvider(LocalOpenMenu provides onOpenMenu) {
+            MapWithPanel(state, drive, onOpenMenu, panel, picking, located, locate)
+        }
     }
     if (state.phase != Phase.Driving) {
         EndsDialog(state.endsOn, panel.places.roads)

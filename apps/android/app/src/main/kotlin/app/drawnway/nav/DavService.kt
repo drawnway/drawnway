@@ -15,6 +15,9 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+/** Answers of a server that is locked, asked too often, restarting or behind one that is. */
+private val PASSING = setOf(408, 423, 429, 500, 502, 503, 504)
+
 private const val FILE_NAME = "drawnway-backup.zip"
 private const val STILL_S = 60L
 private const val WHOLE_CALL_MIN = 30L
@@ -174,6 +177,7 @@ internal class DavService(
             isSuccessful -> null
             code == HTTP_UNAUTHORIZED || code == HTTP_FORBIDDEN -> CloudProblem.Refused
             code == HTTP_NOT_FOUND -> missing
+            code in PASSING -> CloudProblem.Busy
             else -> CloudProblem.BadAnswer
         }
 

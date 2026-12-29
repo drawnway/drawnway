@@ -23,5 +23,5 @@
     <string name="warnings_none">Ningún aviso oficial del tiempo en el camino</string>
     <string name="warnings_incomplete">No se pudieron comprobar los avisos oficiales en todo el camino</string>
     <string name="weather_tell">Avisar de lluvia fuerte en el camino</string>
-    <string name="weather_tell_note">También de tormentas y lluvia helada. Envía lugares aproximados de la ruta a Open-Meteo cada 30 minutos, más o menos, y cada 3 minutos mientras no haya respuesta.</string>
+    <string name="weather_tell_note">También de tormentas y lluvia helada. Envía lugares aproximados de la ruta a Open-Meteo cada 30 minutos, más o menos, cuando la ruta cambia y cada 3 minutos mientras no haya respuesta.</string>
 </resources>

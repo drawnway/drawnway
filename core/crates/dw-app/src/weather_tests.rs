@@ -261,6 +261,39 @@ fn a_storm_not_told_yet_is_told_when_the_one_before_it_is_gone() {
 }
 
 #[test]
+fn a_storm_not_told_yet_is_told_after_a_calm_forecast() {
+    let mut drive = Drive::new();
+    drive.send(forecast(&[
+        (WeatherKind::Storm, 5_000.0, 7_000.0),
+        (WeatherKind::Storm, 14_000.0, 17_000.0),
+    ]));
+    drive.to(0.0, 1_000.0);
+    drive.send(forecast(&[]));
+    drive.send(forecast(&[(WeatherKind::Storm, 14_500.0, 17_000.0)]));
+    drive.to(1_020.0, 16_000.0);
+    assert_eq!(drive.weather().len(), 2);
+}
+
+#[test]
+fn a_storm_not_told_yet_is_told_after_a_new_route() {
+    let mut drive = Drive::new();
+    drive.send(forecast(&[
+        (WeatherKind::Storm, 5_000.0, 7_000.0),
+        (WeatherKind::Storm, 14_000.0, 17_000.0),
+    ]));
+    drive.to(0.0, 1_000.0);
+    drive.send(Input::ChangeRoute {
+        route: route(),
+        kind: RouteKind::Drawn,
+        rerouted: true,
+    });
+    // 1 km of it is driven.
+    drive.send(forecast(&[(WeatherKind::Storm, 13_500.0, 16_000.0)]));
+    drive.to(0.0, 15_000.0);
+    assert_eq!(drive.weather().len(), 2);
+}
+
+#[test]
 fn nothing_is_told_while_paused() {
     let mut drive = Drive::new();
     drive.send(forecast(&[(WeatherKind::HeavyRain, 3_000.0, 9_000.0)]));

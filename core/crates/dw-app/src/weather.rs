@@ -61,13 +61,25 @@ pub(crate) struct WeatherOnWay {
     ahead: Vec<Ahead>,
     /// What the driver was told of. It outlives a new forecast and a new route.
     told: Vec<Stretch>,
+    /// What the last forecast with any had that was not told yet, while none is in use.
+    untold: Vec<Stretch>,
 }
 
 impl WeatherOnWay {
+    /// What is known to be ahead beside what was told, so that the two are not taken for one.
+    fn untold(&self) -> Vec<Stretch> {
+        if self.ahead.is_empty() {
+            return self.untold.clone();
+        }
+        let untold = self.ahead.iter().filter(|ahead| !ahead.known);
+        untold.map(|ahead| ahead.stretch).collect()
+    }
+
     /// Takes a forecast in place of the one before.
     pub(crate) fn take(&mut self, found: &[WeatherAhead]) {
         let mut found: Vec<Stretch> = found.iter().filter_map(Stretch::of).collect();
         found.sort_by(|a, b| a.from.total_cmp(&b.from));
+        self.untold = self.untold();
         let ahead = found
             .iter()
             .map(|stretch| Ahead {
@@ -103,10 +115,8 @@ impl WeatherOnWay {
         let nearer = found.iter().filter(same).any(|other| told.gap(other) < gap);
         // One the forecast before had apart from it, and that was not told yet, is another one.
         let another = self
-            .ahead
+            .untold
             .iter()
-            .filter(|before| !before.known)
-            .map(|before| &before.stretch)
             .filter(same)
             .any(|before| before.gap(stretch) < gap);
         gap == 0.0 || !(nearer || another)
@@ -115,18 +125,19 @@ impl WeatherOnWay {
     /// What is known when the route changes with the driver `along` the one before: the forecast is
     /// of the old line, and what was told is as far from the driver as it was.
     pub(crate) fn for_next_route(&self, along: Option<Meters>) -> Self {
-        let told = along.map_or_else(Vec::new, |along| {
-            let behind = along.get();
-            let moved = |told: &Stretch| Stretch {
-                from: told.from - behind,
-                to: told.to - behind,
-                danger: told.danger,
-            };
-            self.told.iter().map(moved).collect()
-        });
+        let Some(along) = along else {
+            return Self::default();
+        };
+        let behind = along.get();
+        let moved = |stretch: &Stretch| Stretch {
+            from: stretch.from - behind,
+            to: stretch.to - behind,
+            danger: stretch.danger,
+        };
         Self {
             ahead: Vec::new(),
-            told,
+            told: self.told.iter().map(moved).collect(),
+            untold: self.untold().iter().map(moved).collect(),
         }
     }
 

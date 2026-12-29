@@ -146,7 +146,7 @@ internal fun carTarget(state: UiState): PlaceTarget =
         blocked = state.plan.blockedLines(),
     )
 
-/** The camera or rough stretch ahead, on the part of the map no template covers. */
+/** The camera, bump, mark of the driver or toll ahead, on the part of the map no template covers. */
 @Composable
 private fun BoxScope.CarAlert(
     session: DriveSession,

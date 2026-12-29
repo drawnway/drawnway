@@ -33,7 +33,7 @@ internal data class GuidanceNotice(
     /** The clock that minute is read on. Over a zone border the time shown changes and the minute does not. */
     val arrivalZone: ZoneId? = arrival?.let { ZoneId.systemDefault() },
     val camera: CameraNotice? = null,
-    /** A bump, crossing or rough stretch coming up, while no camera is. */
+    /** A bump, crossing or rough stretch coming up, when it is the alert to tell first. */
     val hazard: HazardNotice? = null,
     val own: OwnAlertNotice? = null,
     /** A toll coming up. */
@@ -92,9 +92,12 @@ internal fun alertLine(notice: GuidanceNotice): AlertLine? {
 
         camera?.distance != null -> AlertLine(cameraLine(camera), camera.distance)
 
+        // Inside a zone there is nothing ahead to tell the distance of, and a toll has one.
+        notice.toll != null -> AlertLine(R.string.notice_toll, notice.toll.distance, notice.toll.tag)
+
         camera != null -> AlertLine(R.string.camera_zone, null)
 
-        else -> notice.toll?.let { AlertLine(R.string.notice_toll, it.distance, it.tag) }
+        else -> null
     }
 }
 

@@ -132,4 +132,4 @@ internal fun roadHeadsUps(
     localeTags: Flow<String>,
     round: Rounder = ::shownFor,
 ): Flow<Pair<String, RoadHeadsUp?>> =
-    combine(state, drive, onScreen, localeTags) { ui, drive, shown, tags -> tags to roadHeadsUp(ui, drive, shown, round) }
+    combine(state, drive, onScreen, localeTags) { ui, current, shown, tags -> tags to roadHeadsUp(ui, current, shown, round) }

@@ -50,5 +50,5 @@ or a comment that means one of them is called by it. One word has one meaning.
 | Word | Meaning | In the code |
 |---|---|---|
 | **forbidden stretch** | A part of the route where the law lets no car through. It must have a way around before the start, when there is one. | `isForbidden` in the app |
-| **avoided** | A street, place or area on the driver's own list. The app asks about it and never decides. | `Refused` |
+| **avoided** | A street, place or area on the driver's own list. The app asks about it and never decides. | `RefusedEntry`, `RefusedPlace` |
 | **closed** | A road that no car may enter now, by its hours or by a closure. | `CLOSED_NOW` |

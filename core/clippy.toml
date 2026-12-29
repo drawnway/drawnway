@@ -60,6 +60,12 @@ disallowed-types = [
     { path = "std::sync::atomic::AtomicUsize", reason = "no global state: keep it in the `Model`" },
     { path = "std::sync::atomic::AtomicI32", reason = "no global state: keep it in the `Model`" },
     { path = "std::sync::atomic::AtomicI64", reason = "no global state: keep it in the `Model`" },
+    { path = "std::sync::atomic::AtomicU8", reason = "no global state: keep it in the `Model`" },
+    { path = "std::sync::atomic::AtomicU16", reason = "no global state: keep it in the `Model`" },
+    { path = "std::sync::atomic::AtomicI8", reason = "no global state: keep it in the `Model`" },
+    { path = "std::sync::atomic::AtomicI16", reason = "no global state: keep it in the `Model`" },
+    { path = "std::sync::atomic::AtomicIsize", reason = "no global state: keep it in the `Model`" },
+    { path = "std::sync::atomic::AtomicPtr", reason = "no global state: keep it in the `Model`" },
 ]
 disallowed-macros = [
     { path = "std::thread_local", reason = "no global state: keep it in the `Model`" },

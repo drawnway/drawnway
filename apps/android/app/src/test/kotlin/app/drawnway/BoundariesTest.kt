@@ -31,11 +31,7 @@ class BoundariesTest {
     fun onlyTheNavigationPartSpeaks() = onlyIn("android.speech.tts", listOf("nav"), "MainActivity.kt")
 
     @Test
-    fun onlyTheScreensUseCompose() {
-        for (part in listOf("ui", "foundation", "material3", "animation", "runtime")) {
-            onlyIn("androidx.compose.$part", listOf("ui", "car"), *COMPOSE_FILES)
-        }
-    }
+    fun onlyTheScreensUseCompose() = onlyIn("androidx.compose", listOf("ui", "car"), *COMPOSE_FILES)
 
     @Test
     fun positionsVoiceAndRegionsDoNotKnowTheScreens() =
@@ -49,8 +45,8 @@ class BoundariesTest {
 
     @Test
     fun theScreensAreGivenWhatToDoAndDoNotKnowTheTrip() {
-        val trip = setOf("DriveSession", "DriveViewModel", "NavigationService").map { "$APP.$it" }
-        val owners = predicate("the trip or the car") { it.packageName == "$APP.car" || it.outermost() in trip }
+        // By file, so that a function written beside the class counts as well.
+        val owners = predicate("the trip or the car") { it.packageName.isIn("$APP.car") || it.isWrittenIn(TRIP_FILES) }
         noClasses()
             .that()
             .resideInAPackage("$APP.ui..")
@@ -65,7 +61,7 @@ class BoundariesTest {
     /** A name that is no file any more would hide the next class that takes it. */
     @Test
     fun everyFileNamedHereIsThere() {
-        val named = COMPOSE_FILES.toSet() + SCREEN_FILES + listOf("OfflineMaps.kt", "KeptList.kt", "PhoneRouter.kt")
+        val named = COMPOSE_FILES.toSet() + SCREEN_FILES + TRIP_FILES + listOf("OfflineMaps.kt", "KeptList.kt", "PhoneRouter.kt")
         assertEquals(emptySet<String>(), named - classes.map { it.file() }.toSet())
     }
 
@@ -105,6 +101,9 @@ class BoundariesTest {
                 "RoutePicker.kt",
             )
 
+        /** Files that hold the trip. A screen is given a state and what to call. */
+        val TRIP_FILES = arrayOf("DriveSession.kt", "DriveViewModel.kt", "NavigationService.kt")
+
         /** Files that join the trip to the screens, or write a distance and a time as the screens do. */
         val SCREEN_FILES =
             arrayOf(
@@ -139,6 +138,8 @@ class BoundariesTest {
             val outer = outermost().takeIf(classes::contain)?.let(classes::get) ?: this
             return outer.sourceCodeLocation.sourceFileName
         }
+
+        fun JavaClass.isWrittenIn(files: Array<String>): Boolean = packageName.isIn(APP) && file() in files
 
         fun String.isIn(root: String): Boolean = this == root || startsWith("$root.")
     }

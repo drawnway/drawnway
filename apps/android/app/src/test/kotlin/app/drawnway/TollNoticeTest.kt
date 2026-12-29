@@ -5,6 +5,8 @@ import app.drawnway.car.CarView
 import app.drawnway.car.carAlert
 import app.drawnway.car.carMapCommands
 import app.drawnway.car.carView
+import app.drawnway.core.CameraAhead
+import app.drawnway.core.CameraKind
 import app.drawnway.core.DistanceUnit
 import app.drawnway.core.DriveState
 import app.drawnway.core.NextTurn
@@ -54,6 +56,13 @@ class TollNoticeTest {
         assertEquals(RoadAlertKind.Toll to 500.0, windowAlert(fix))
         assertEquals(tag, fix.toll?.tag)
         assertEquals(AlertLine(R.string.notice_toll, shown, tag), carAlert(driving, fix, ::rounded))
+    }
+
+    @Test
+    fun insideAZoneWithCamerasATollAheadIsToldOnEverySurface() {
+        val zone = fix.copy(camera = CameraAhead(CameraKind.SPEED, distanceM = null, limitKph = null))
+        assertEquals(RoadAlertKind.Toll to 500.0, windowAlert(zone))
+        assertEquals(AlertLine(R.string.notice_toll, shown, tag), carAlert(driving, zone, ::rounded))
     }
 
     @Test

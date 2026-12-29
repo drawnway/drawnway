@@ -1069,8 +1069,7 @@ impl State {
     }
 
     fn hold(&mut self, output: Output) {
-        self.held.events.extend(output.events);
-        self.held.effects.extend(output.effects);
+        append(&mut self.held, output);
     }
 
     /// Runs `act` between two answers. A defect of ours in it does not end the trip, as in
@@ -1782,9 +1781,7 @@ fn guarded(state: &mut State, now_ms: u64, act: impl FnOnce(&mut Model) -> Outpu
     } else {
         recover(state, now_ms)
     };
-    // The recovery hands over again what is beside the route, and that may be answered too.
-    let after = std::mem::take(&mut state.held);
-    let parts = [held, output, after];
+    let parts = [held, output];
     let events = parts.iter().flat_map(|part| part.events.iter().copied());
     let events = events.map(CoreEvent::from).collect();
     let effects = parts.into_iter().flat_map(|part| part.effects);
@@ -1792,12 +1789,21 @@ fn guarded(state: &mut State, now_ms: u64, act: impl FnOnce(&mut Model) -> Outpu
     update(&state.model, events, effects)
 }
 
+fn append(first: &mut Output, then: Output) {
+    first.events.extend(then.events);
+    first.effects.extend(then.effects);
+}
+
+/// Starts the core over. What was held before stays held, and is older than this answer.
 fn recover(state: &mut State, now_ms: u64) -> Output {
+    let before = std::mem::take(&mut state.held);
     let now = Timestamp::new(now_ms);
     let again = std::mem::replace(&mut state.failed, true);
     let mut output = state.model.recover(again, now).unwrap_or_default();
     // What was read beside the route may be what the core fails on. Guidance goes on without it.
     let handed = !again && catch_unwind(AssertUnwindSafe(|| state.hand_beside(now_ms))).is_ok();
+    // To be told after the recovery, which stops whatever was being said.
+    append(&mut output, std::mem::replace(&mut state.held, before));
     if !handed {
         (state.beside, state.limits, state.rules) = (None, None, None);
         state.notes.clear();
@@ -2464,6 +2470,21 @@ mod tests {
         core.set_warned_stretches(1, Vec::new(), now_ms);
 
         assert!(says(&core.tick(now_ms + 1), "left the route"));
+    }
+
+    #[test]
+    fn what_was_held_before_a_failure_goes_out_before_the_recovery() {
+        let core = Core::new("en").unwrap();
+        core.load_route(&gpx(), false).unwrap();
+        core.start_trip(0).unwrap();
+        {
+            let mut state = core.lock();
+            state.held.events.push(Event::Arrived);
+            state.between(1_000, |_| panic!("a defect"));
+        }
+
+        let events = core.tick(2_000).events;
+        assert_eq!(events, vec![CoreEvent::Arrived, CoreEvent::Recovered]);
     }
 
     #[test]

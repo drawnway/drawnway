@@ -60,12 +60,12 @@ const NO_SIGNS_NO_SURFACES_FORM: &str = "dwlimits4";
 const NO_JUNCTIONS_FORM: &str = "dwlimits2";
 /// The form from before surfaces were kept. It is still read, as limits alone.
 const LIMITS_ONLY_FORM: &str = "dwlimits1";
-/// How far the length of the line may be from the one the limits were kept for.
 /// How far along a line a version before this one asked. What it kept of a longer one says
 /// nothing of the rest.
 const ONCE_ASKED_M: f64 = 190_000.0;
 /// Written after the length of such a line when all of it was asked about.
 const ALL_ASKED: &str = ",all";
+/// How far the length of the line may be from the one the limits were kept for.
 const SAME_LENGTH_M: f64 = 1.0;
 
 /// One stretch of the line with one limit.

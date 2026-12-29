@@ -8,9 +8,24 @@ use crate::{GeoError, LatLng};
 /// [`GeoError::InvalidPrecision`], [`GeoError::MalformedPolyline`] for bad input, and
 /// [`GeoError::InvalidCoordinate`] when a decoded point is outside the valid ranges.
 pub fn decode(encoded: &str, precision: u8) -> Result<Vec<LatLng>, GeoError> {
+    let mut points = Vec::with_capacity(encoded.len() / 4);
+    decode_onto(&mut points, encoded, precision, usize::MAX)?;
+    Ok(points)
+}
+
+/// Decodes an encoded polyline onto the end of `points`, which may hold `most` points at the
+/// end. With an error `points` keeps those read before it.
+///
+/// # Errors
+/// Those of [`decode`], and [`GeoError::TooManyPoints`] for more than `most`.
+pub fn decode_onto(
+    points: &mut Vec<LatLng>,
+    encoded: &str,
+    precision: u8,
+    most: usize,
+) -> Result<(), GeoError> {
     let factor = factor(precision)?;
     let mut bytes = encoded.bytes().enumerate();
-    let mut points = Vec::with_capacity(encoded.len() / 4);
     let (mut lat, mut lng) = (0_i64, 0_i64);
     while let Some(d_lat) = next_value(&mut bytes, encoded.len(), true)? {
         let d_lng = next_value(&mut bytes, encoded.len(), false)?
@@ -21,12 +36,18 @@ pub fn decode(encoded: &str, precision: u8) -> Result<Vec<LatLng>, GeoError> {
         lng = lng
             .checked_add(d_lng)
             .ok_or(GeoError::MalformedPolyline(encoded.len()))?;
+        if points.len() >= most {
+            return Err(GeoError::TooManyPoints {
+                got: points.len().saturating_add(1),
+                max: most,
+            });
+        }
         points.push(LatLng::new(
             to_degrees(lat, factor),
             to_degrees(lng, factor),
         )?);
     }
-    Ok(points)
+    Ok(())
 }
 
 /// Encodes points as an encoded polyline.
@@ -156,6 +177,18 @@ mod tests {
     fn empty_input_is_an_empty_line() {
         assert_eq!(decode("", 6).unwrap(), vec![]);
         assert_eq!(encode(&[], 6).unwrap(), "");
+    }
+
+    #[test]
+    fn a_line_is_read_onto_another_up_to_a_limit() {
+        let mut points = vec![p(1.0, 1.0)];
+        let line = encode(&[p(2.0, 2.0), p(3.0, 3.0)], 6).unwrap();
+        decode_onto(&mut points, &line, 6, 3).unwrap();
+        assert_eq!(points, [p(1.0, 1.0), p(2.0, 2.0), p(3.0, 3.0)]);
+        assert_eq!(
+            decode_onto(&mut points, &line, 6, 4),
+            Err(GeoError::TooManyPoints { got: 5, max: 4 })
+        );
     }
 
     #[test]

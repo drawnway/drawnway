@@ -8,9 +8,9 @@ use dw_geo::{Polyline, SegmentIndex};
 use serde_json::Value;
 
 use crate::RouteError;
+use crate::overpass;
 use crate::provider::query_points;
 use crate::way_match::{ON_WAY_M, along_way, geometry_of};
-use crate::xml::check_size;
 
 /// A route longer than this is not asked about: the answer is too much for a public server.
 pub const MAX_LIT_ROUTE_M: f64 = 50_000.0;
@@ -58,22 +58,13 @@ pub fn lit_query(line: &Polyline) -> Option<String> {
 /// answer or is only part of one, [`RouteError::TooComplex`] for a route too long to have
 /// been asked about, and the size errors of any file.
 pub fn read_lit(answer: &[u8], line: &Polyline) -> Result<LitShare, RouteError> {
-    check_size(answer)?;
     let length = line.length().get();
     if length > MAX_LIT_ROUTE_M {
         return Err(RouteError::TooComplex {
             limit: line.points().len(),
         });
     }
-    let answer: Value =
-        serde_json::from_slice(answer).map_err(|error| RouteError::Json(Box::new(error)))?;
-    if answer.get("remark").is_some() {
-        return Err(RouteError::UnknownFormat);
-    }
-    let elements = answer
-        .get("elements")
-        .and_then(Value::as_array)
-        .ok_or(RouteError::UnknownFormat)?;
+    let elements = &overpass::elements(answer)?;
     let index = SegmentIndex::build(line);
     // One entry a piece of the line: lit, unlit or not told.
     let mut pieces: Vec<Option<bool>> = Vec::new();

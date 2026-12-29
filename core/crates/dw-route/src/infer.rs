@@ -200,6 +200,19 @@ mod tests {
     }
 
     #[test]
+    fn a_tight_bend_changes_the_heading_enough_and_still_is_not_a_turn() {
+        // A quarter of a circle of 60 m, in pieces of about 5 m, between two straight roads.
+        let mut steps = vec![(200.0, 0.0)];
+        let on_circle = |piece: i32| (f64::from(piece) * 5.0).to_radians().sin_cos();
+        for piece in 0..18 {
+            let ((sin, cos), (next_sin, next_cos)) = (on_circle(piece), on_circle(piece + 1));
+            steps.push((60.0 * (next_sin - sin), 60.0 * (cos - next_cos)));
+        }
+        steps.push((0.0, 200.0));
+        assert_eq!(turns(&line(&steps)), vec![]);
+    }
+
+    #[test]
     fn a_line_shorter_than_the_window_has_no_turns() {
         let maneuvers = infer_maneuvers(&line(&[(20.0, 0.0), (0.0, 20.0)]));
         assert_eq!(maneuvers.len(), 2);

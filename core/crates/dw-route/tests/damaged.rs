@@ -4,7 +4,11 @@
 //! A few rounds run with the other tests. The `damage` module of dw-geo says how to run longer,
 //! and what to do with an input that breaks a reader: put it in `tests/seeds` with the fix.
 
-#![expect(clippy::unwrap_used, reason = "a test stops at the first surprise")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::disallowed_methods,
+    reason = "a test stops at the first surprise, and this one reads its seeds from disk"
+)]
 
 #[path = "../../dw-geo/tests/damage/mod.rs"]
 mod damage;

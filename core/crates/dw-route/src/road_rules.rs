@@ -12,11 +12,12 @@ use serde_json::Value;
 use crate::RouteError;
 use crate::carpool::{CarpoolStretch, carpool_stretches, joined};
 use crate::conditional::{TimedRule, timed_rules};
+use crate::overpass;
 use crate::provider::query_points;
 use crate::school::{SchoolStretch, school_stretches, whole_zones};
 use crate::tolls::{OwnToll, TollPlaza, plazas_along, toll_points_query, with_own_prices};
 use crate::way_match::{ON_WAY_M, along_way, geometry_of};
-use crate::xml::{check_size, clean_name};
+use crate::xml::clean_name;
 
 /// Roads and zones read from one answer.
 const MAX_ELEMENTS: usize = 5_000;
@@ -151,17 +152,7 @@ impl RoadRules {
 /// [`RouteError::Json`] for broken JSON, [`RouteError::UnknownFormat`] when it is not such an
 /// answer or is only part of one, and the size errors of any file.
 pub fn read_road_rules(answer: &[u8], line: &Polyline) -> Result<RoadRules, RouteError> {
-    check_size(answer)?;
-    let answer: Value =
-        serde_json::from_slice(answer).map_err(|error| RouteError::Json(Box::new(error)))?;
-    // The service says in a remark that it gave up part way.
-    if answer.get("remark").is_some() {
-        return Err(RouteError::UnknownFormat);
-    }
-    let elements = answer
-        .get("elements")
-        .and_then(Value::as_array)
-        .ok_or(RouteError::UnknownFormat)?;
+    let elements = &overpass::elements(answer)?;
     let index = SegmentIndex::build(line);
     let mut timed = Vec::new();
     let mut zones = Vec::new();

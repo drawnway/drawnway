@@ -4,13 +4,13 @@
 //! Only a small part of the syntax is read. Anything else is [`OpenState::Unknown`]: a wrong
 //! "open" would send a driver to a closed door.
 
-use std::fmt::Write as _;
-
 use dw_geo::{LatLng, Meters, Polyline, SegmentIndex};
 use serde_json::Value;
 
-use crate::xml::{check_size, clean_name};
-use crate::{NearbyKind, RouteError, along_query};
+use crate::RouteError;
+use crate::nearby::{QUERY_HEAD, around_line};
+use crate::overpass;
+use crate::xml::clean_name;
 
 /// A tag value of the map is at most this long.
 const MAX_TEXT: usize = 255;
@@ -312,17 +312,10 @@ pub struct RestStop {
 /// along it. Absent when nothing of the route is left.
 #[must_use]
 pub fn rest_query(line: &Polyline, from: Meters) -> Option<String> {
-    // The corridor along the line is written as for the other places beside a route.
-    let fuel = along_query(line, NearbyKind::Fuel, from)?;
-    let (head, tail) = fuel.split_once("nwr")?;
-    let (around, _) = tail.split_once("[amenity=fuel]")?;
-    let mut query = String::new();
-    // Writing to a String cannot fail.
-    let _ = write!(
-        query,
-        r#"{head}(nwr{around}[highway~"^(rest_area|services)$"];nwr{around}[amenity=toilets][access!~"^(private|no)$"];);out center {MAX_ELEMENTS};"#
-    );
-    Some(query)
+    let around = around_line(line, from)?;
+    Some(format!(
+        r#"{QUERY_HEAD}(nwr{around}[highway~"^(rest_area|services)$"];nwr{around}[amenity=toilets][access!~"^(private|no)$"];);out center {MAX_ELEMENTS};"#
+    ))
 }
 
 /// Reads the answer to [`rest_query`]: the places still ahead of `from`, the next one first.
@@ -379,22 +372,11 @@ fn rest_kind(element: &Value) -> Option<RestKind> {
     (tag(element, "amenity") == Some("toilets") && public).then_some(RestKind::Toilets)
 }
 
-/// The elements of a whole answer of the map service.
+/// The elements of a whole answer of the map service, as many as are asked for.
 pub(crate) fn elements(answer: &[u8]) -> Result<Vec<Value>, RouteError> {
-    check_size(answer)?;
-    let mut answer: Value =
-        serde_json::from_slice(answer).map_err(|error| RouteError::Json(Box::new(error)))?;
-    // The service says in a remark that it gave up part way.
-    if answer.get("remark").is_some() {
-        return Err(RouteError::UnknownFormat);
-    }
-    match answer.get_mut("elements").map(Value::take) {
-        Some(Value::Array(mut elements)) => {
-            elements.truncate(MAX_ELEMENTS);
-            Ok(elements)
-        }
-        _ => Err(RouteError::UnknownFormat),
-    }
+    let mut elements = overpass::elements(answer)?;
+    elements.truncate(MAX_ELEMENTS);
+    Ok(elements)
 }
 
 pub(crate) fn tag<'a>(element: &'a Value, key: &str) -> Option<&'a str> {

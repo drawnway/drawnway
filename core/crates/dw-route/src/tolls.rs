@@ -8,8 +8,8 @@ use serde_json::Value;
 
 use crate::RouteError;
 use crate::nearby::MAX_ELEMENTS;
+use crate::overpass;
 use crate::provider::{query_countries, query_points};
-use crate::xml::check_size;
 
 /// How far from the line a toll point may stand. It is a point of the road itself, and the one of
 /// the other direction is often less than 30 meters away.
@@ -112,16 +112,7 @@ pub(crate) fn toll_points_query(around: &str, tolerance: f64) -> String {
 /// [`RouteError::Json`] for broken JSON, [`RouteError::UnknownFormat`] when it is not a whole
 /// answer of the map service, and the size errors of any file.
 pub fn tolls_along(answer: &[u8], line: &Polyline, own: &[OwnToll]) -> Result<Tolls, RouteError> {
-    check_size(answer)?;
-    let answer: Value =
-        serde_json::from_slice(answer).map_err(|error| RouteError::Json(Box::new(error)))?;
-    if answer.get("remark").is_some() {
-        return Err(RouteError::UnknownFormat);
-    }
-    let elements = answer
-        .get("elements")
-        .and_then(Value::as_array)
-        .ok_or(RouteError::UnknownFormat)?;
+    let elements = &overpass::elements(answer)?;
     let mut passes = BTreeSet::new();
     for element in elements {
         let code = element

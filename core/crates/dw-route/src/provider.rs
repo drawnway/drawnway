@@ -5,12 +5,14 @@ use std::collections::{BTreeSet, HashSet};
 use std::f64::consts::PI;
 use std::fmt::Write as _;
 
-use dw_geo::{Bearing, LatLng, Meters, Nearby, Polyline, SegmentIndex};
+use dw_geo::{Bearing, GeoError, LatLng, Meters, Nearby, Polyline, SegmentIndex, decode_onto};
 use serde_json::Value;
 
 use crate::enforcement::{
     ZoneGate, red_light_devices, watched_from, watched_heading, watches_red_light, zone_id,
 };
+use crate::limits::KPH_PER_MPH;
+use crate::overpass;
 use crate::xml::{check_size, clean_name, push_line};
 use crate::{DrawnFile, RouteError};
 
@@ -19,13 +21,7 @@ const MAX_SHAPE_POINTS: usize = 500_000;
 /// Places are a short list to pick from.
 pub(crate) const MAX_PLACES: usize = 20;
 /// The shape of a route keeps six decimals of a degree.
-const SHAPE_SCALE: f64 = 1e6;
-const CHUNK_BITS: u32 = 5;
-const CHUNK_MASK: u8 = 0x1f;
-const MORE_CHUNKS: u8 = 0x20;
-const FIRST_CHAR: u8 = 63;
-/// A coordinate fits in seven chunks of five bits. More is not a coordinate.
-const MAX_CHUNKS: u32 = 7;
+const SHAPE_PRECISION: u8 = 6;
 
 /// The query for things beside a road names the road in this many positions at most.
 const MAX_QUERY_POINTS: usize = 300;
@@ -46,7 +42,6 @@ pub const HAZARD_REACH_M: f64 = 15.0;
 const MAX_ROAD_POINTS: usize = 5_000;
 /// A speed limit above this is not one of a road.
 const MAX_LIMIT_KPH: f64 = 200.0;
-const KPH_PER_MPH: f64 = 1.609_344;
 /// The zoom of the map tiles the roadside files are cut into.
 const TILE_ZOOM: u32 = 7;
 /// A route across more tiles than this is read for its first ones.
@@ -161,73 +156,15 @@ pub(crate) fn line_of_trip(
     Ok((file, leg_ends))
 }
 
-/// Appends the positions of an encoded shape. Each is the one before plus a small step, the
-/// steps written five bits to a character.
+/// Appends the positions of an encoded shape.
 pub(crate) fn decode_shape(shape: &str, positions: &mut Vec<LatLng>) -> Result<(), RouteError> {
-    let mut bytes = shape.bytes();
-    let (mut lat, mut lng) = (0_i64, 0_i64);
-    loop {
-        let index = positions.len();
-        let Some(lat_step) = next_step(&mut bytes, index, "lat")? else {
-            return Ok(());
-        };
-        let lng_step = next_step(&mut bytes, index, "lon")?.ok_or(RouteError::BadPoint {
-            index,
-            attribute: "lon",
-        })?;
-        lat = lat.saturating_add(lat_step);
-        lng = lng.saturating_add(lng_step);
-        if index >= MAX_SHAPE_POINTS {
-            return Err(RouteError::TooComplex {
-                limit: MAX_SHAPE_POINTS,
-            });
-        }
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "a coordinate in millionths of a degree is far below 2^52"
-        )]
-        let position =
-            LatLng::new(lat as f64 / SHAPE_SCALE, lng as f64 / SHAPE_SCALE).map_err(|_| {
-                RouteError::BadPoint {
-                    index,
-                    attribute: "lat",
-                }
-            })?;
-        positions.push(position);
-    }
-}
-
-/// The next step of a shape, or none at its end.
-fn next_step(
-    bytes: &mut impl Iterator<Item = u8>,
-    index: usize,
-    attribute: &'static str,
-) -> Result<Option<i64>, RouteError> {
-    let bad = RouteError::BadPoint { index, attribute };
-    let mut value = 0_i64;
-    let mut chunks = 0_u32;
-    loop {
-        let Some(byte) = bytes.next() else {
-            return if chunks == 0 { Ok(None) } else { Err(bad) };
-        };
-        let Some(chunk) = byte.checked_sub(FIRST_CHAR).filter(|chunk| *chunk < 64) else {
-            return Err(bad);
-        };
-        if chunks >= MAX_CHUNKS {
-            return Err(bad);
-        }
-        value |= i64::from(chunk & CHUNK_MASK) << (CHUNK_BITS * chunks);
-        chunks += 1;
-        if chunk & MORE_CHUNKS == 0 {
-            // The lowest bit is the sign.
-            let step = if value & 1 == 1 {
-                !(value >> 1)
-            } else {
-                value >> 1
-            };
-            return Ok(Some(step));
-        }
-    }
+    decode_onto(positions, shape, SHAPE_PRECISION, MAX_SHAPE_POINTS).map_err(|error| match error {
+        GeoError::TooManyPoints { max, .. } => RouteError::TooComplex { limit: max },
+        _ => RouteError::BadPoint {
+            index: positions.len(),
+            attribute: "shape",
+        },
+    })
 }
 
 /// Reads the answer of a Photon place search: the places in the order the service ranked
@@ -493,17 +430,7 @@ fn read_rows(
 /// [`RouteError::Json`] for broken JSON, [`RouteError::UnknownFormat`] when it is not such an
 /// answer or is only part of one, and the size errors of any file.
 pub fn road_points(bytes: &[u8]) -> Result<RoadPoints, RouteError> {
-    check_size(bytes)?;
-    let answer: Value =
-        serde_json::from_slice(bytes).map_err(|error| RouteError::Json(Box::new(error)))?;
-    // The service says in a remark that it gave up part way. Such an answer is not kept.
-    if answer.get("remark").is_some() {
-        return Err(RouteError::UnknownFormat);
-    }
-    let elements = answer
-        .get("elements")
-        .and_then(Value::as_array)
-        .ok_or(RouteError::UnknownFormat)?;
+    let elements = &overpass::elements(bytes)?;
     let watching = red_light_devices(elements);
     let ways = watched_from(elements);
     let mut found = RoadPoints::default();
@@ -735,19 +662,16 @@ mod tests {
                 clippy::cast_possible_truncation,
                 reason = "test coordinates are small"
             )]
-            let (lat, lng) = (
-                (lat * SHAPE_SCALE).round() as i64,
-                (lng * SHAPE_SCALE).round() as i64,
-            );
+            let (lat, lng) = ((lat * 1e6).round() as i64, (lng * 1e6).round() as i64);
             for step in [lat - last_lat, lng - last_lng] {
                 let mut value = if step < 0 { !(step << 1) } else { step << 1 };
                 while value >= 0x20 {
                     out.push(char::from(
-                        u8::try_from((value & 0x1f) | 0x20).unwrap() + FIRST_CHAR,
+                        u8::try_from((value & 0x1f) | 0x20).unwrap() + 63,
                     ));
                     value >>= 5;
                 }
-                out.push(char::from(u8::try_from(value).unwrap() + FIRST_CHAR));
+                out.push(char::from(u8::try_from(value).unwrap() + 63));
             }
             (last_lat, last_lng) = (lat, lng);
         }

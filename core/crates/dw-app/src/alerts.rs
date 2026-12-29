@@ -3,7 +3,7 @@
 //! lets the app say of a camera.
 
 use dw_geo::{Bearing, Kph, LatLng, Meters, Nearby};
-use dw_route::{Camera, HAZARD_REACH_M, NEAR_CAMERA_M, RoadPoints, Route, SurfaceKind};
+use dw_route::{Camera, HAZARD_REACH_M, NEAR_CAMERA_M, RoadPoints, Route, SurfaceKind, ZoneGate};
 use dw_voice::Status;
 
 /// A camera farther than this from the route line is on another road.
@@ -47,7 +47,7 @@ const CLOSED_WARN: (f64, (f64, f64)) = (20.0, (200.0, 500.0));
 
 /// What may be said about speed cameras, by the law of where the route runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum CameraRule {
+pub(crate) enum CameraRule {
     /// The camera is shown and its distance is said.
     Exact,
     /// Only a stretch where speed is checked may be named, not the place of the camera.
@@ -66,7 +66,7 @@ impl CameraRule {
     /// The strictest rule among the countries a route touches. A route with no country known
     /// is treated as any other place.
     #[must_use]
-    pub fn of(countries: &[String]) -> Self {
+    pub(crate) fn of(countries: &[String]) -> Self {
         let any = |list: &[&str]| countries.iter().any(|code| list.contains(&code.as_str()));
         if any(&SILENT_IN) {
             Self::Silent
@@ -94,6 +94,13 @@ pub fn shown_red_lights(points: &RoadPoints) -> &[LatLng] {
         CameraRule::Exact => &points.red_lights,
         CameraRule::Zone | CameraRule::Silent => &[],
     }
+}
+
+/// The ends of average speed zones that may be drawn on the map, under the same law.
+pub fn shown_zone_gates(points: &RoadPoints) -> impl Iterator<Item = &ZoneGate> {
+    let shown = CameraRule::of(&points.countries) == CameraRule::Exact;
+    let gates = points.zone_starts.iter().chain(&points.zone_ends);
+    gates.filter(move |_| shown)
 }
 
 /// What a camera watches.

@@ -4,17 +4,63 @@ allow-panic-in-tests = true
 allow-indexing-slicing-in-tests = true
 
 # The core does no I/O: time comes in as an argument and work for the platform goes out as an
-# effect. These make that a build error instead of a convention.
+# effect. It keeps no state of its own either: all of it is in the `Model` the caller holds.
+# These make that a build error instead of a convention. `static mut` needs no line here, as
+# nothing can read or write one without `unsafe`, which the workspace forbids.
 disallowed-methods = [
     { path = "std::time::Instant::now", reason = "the core never reads a clock: take the time as an argument" },
+    { path = "std::time::Instant::elapsed", reason = "the core never reads a clock: take the time as an argument" },
     { path = "std::time::SystemTime::now", reason = "the core never reads a clock: take the time as an argument" },
+    { path = "std::time::SystemTime::elapsed", reason = "the core never reads a clock: take the time as an argument" },
     { path = "std::thread::spawn", reason = "the core starts no thread: the platform owns them" },
+    { path = "std::thread::scope", reason = "the core starts no thread: the platform owns them" },
     { path = "std::thread::sleep", reason = "the core never waits: return and be called again" },
     { path = "std::env::var", reason = "the core reads no environment: take settings as arguments" },
+    { path = "std::env::var_os", reason = "the core reads no environment: take settings as arguments" },
+    { path = "std::env::vars", reason = "the core reads no environment: take settings as arguments" },
+    { path = "std::env::args", reason = "the core reads no environment: take settings as arguments" },
+    { path = "std::env::temp_dir", reason = "the core does no I/O: the platform reads files and passes bytes" },
+    { path = "std::env::current_dir", reason = "the core does no I/O: the platform reads files and passes bytes" },
+    { path = "std::fs::read", reason = "the core does no I/O: the platform reads files and passes bytes" },
+    { path = "std::fs::read_to_string", reason = "the core does no I/O: the platform reads files and passes bytes" },
+    { path = "std::fs::read_dir", reason = "the core does no I/O: the platform reads files and passes bytes" },
+    { path = "std::fs::write", reason = "the core does no I/O: hand the bytes to the platform" },
+    { path = "std::fs::copy", reason = "the core does no I/O: ask the platform with an effect" },
+    { path = "std::fs::rename", reason = "the core does no I/O: ask the platform with an effect" },
+    { path = "std::fs::remove_file", reason = "the core does no I/O: ask the platform with an effect" },
+    { path = "std::fs::remove_dir_all", reason = "the core does no I/O: ask the platform with an effect" },
+    { path = "std::fs::create_dir", reason = "the core does no I/O: ask the platform with an effect" },
+    { path = "std::fs::create_dir_all", reason = "the core does no I/O: ask the platform with an effect" },
+    { path = "std::fs::metadata", reason = "the core does no I/O: ask the platform with an effect" },
+    { path = "std::fs::exists", reason = "the core does no I/O: ask the platform with an effect" },
+    { path = "std::path::Path::exists", reason = "the core does no I/O: ask the platform with an effect" },
+    { path = "std::io::stdin", reason = "the core does no I/O: take the bytes as an argument" },
+    { path = "std::io::stdout", reason = "the core does no I/O: return what there is to say" },
+    { path = "std::io::stderr", reason = "the core does no I/O: return what there is to say" },
+    { path = "std::process::exit", reason = "the core never ends the app: return a typed error" },
+    { path = "std::process::abort", reason = "the core never ends the app: return a typed error" },
 ]
 disallowed-types = [
     { path = "std::fs::File", reason = "the core does no I/O: the platform reads files and passes bytes" },
     { path = "std::fs::OpenOptions", reason = "the core does no I/O: the platform reads files and passes bytes" },
     { path = "std::net::TcpStream", reason = "the core does no I/O: ask the platform with an effect" },
+    { path = "std::net::TcpListener", reason = "the core does no I/O: ask the platform with an effect" },
     { path = "std::net::UdpSocket", reason = "the core does no I/O: ask the platform with an effect" },
+    { path = "std::process::Command", reason = "the core starts no process: ask the platform with an effect" },
+    { path = "std::thread::Builder", reason = "the core starts no thread: the platform owns them" },
+    { path = "std::cell::Cell", reason = "state changes only through `&mut Model`: pass it" },
+    { path = "std::cell::RefCell", reason = "state changes only through `&mut Model`: pass it" },
+    { path = "std::cell::OnceCell", reason = "state changes only through `&mut Model`: pass it" },
+    { path = "std::sync::Mutex", reason = "the core holds no shared state: only `dw-ffi` has a lock, around the whole `Model`" },
+    { path = "std::sync::RwLock", reason = "the core holds no shared state: only `dw-ffi` has a lock, around the whole `Model`" },
+    { path = "std::sync::OnceLock", reason = "no global state: a fixed table is a `LazyLock`" },
+    { path = "std::sync::atomic::AtomicBool", reason = "no global state: keep it in the `Model`" },
+    { path = "std::sync::atomic::AtomicU32", reason = "no global state: keep it in the `Model`" },
+    { path = "std::sync::atomic::AtomicU64", reason = "no global state: keep it in the `Model`" },
+    { path = "std::sync::atomic::AtomicUsize", reason = "no global state: keep it in the `Model`" },
+    { path = "std::sync::atomic::AtomicI32", reason = "no global state: keep it in the `Model`" },
+    { path = "std::sync::atomic::AtomicI64", reason = "no global state: keep it in the `Model`" },
+]
+disallowed-macros = [
+    { path = "std::thread_local", reason = "no global state: keep it in the `Model`" },
 ]

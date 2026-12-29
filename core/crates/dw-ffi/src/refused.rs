@@ -155,7 +155,7 @@ pub struct RouteCorrection {
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct RouteCorrections {
-    /// In route order, at most ten.
+    /// In route order, at most [`dw_route::MAX_CORRECTIONS`].
     pub asked: Vec<RouteCorrection>,
     /// There are more stretches than are asked about.
     pub too_many: bool,

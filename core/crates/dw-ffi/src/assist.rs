@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-use dw_app::{AlertSound as AppAlertSound, Assist, Input, Notice, step};
-use dw_geo::{LatLng, Meters, Timestamp, is_night};
+use dw_app::{AlertSound as AppAlertSound, Assist, Input, Notice};
+use dw_geo::{LatLng, Meters, is_night};
 use dw_route::{
     DrawnFile, LitShare as RouteLitShare, RoadRules, read_road_rules, read_zones_entered,
     road_rules_query, zones_entered_query,
@@ -270,18 +270,9 @@ pub fn better_lit_route(shares: Vec<LitShare>, from: Point, unix_ms: i64) -> Opt
 impl State {
     /// Hands the rules of the loaded route to a trip that follows that route.
     pub(crate) fn follow_rules(&mut self, now_ms: u64) {
-        let driving = self.route.as_ref().is_some_and(|route| {
-            self.model
-                .trip()
-                .is_some_and(|trip| Arc::ptr_eq(trip.route(), route))
-        });
+        let driving = self.is_on_loaded_route();
         if let Some(rules) = self.rules.clone().filter(|_| driving) {
-            // Nothing is said or shown from this alone.
-            step(
-                &mut self.model,
-                Input::SetRoadRules(rules),
-                Timestamp::new(now_ms),
-            );
+            self.take(Input::SetRoadRules(rules), now_ms);
         }
     }
 }
@@ -354,7 +345,7 @@ impl Core {
             return Err(CoreError::OtherRoute);
         }
         state.rules = Some(rules);
-        state.follow_rules(now_ms);
+        state.between(now_ms, |state| state.follow_rules(now_ms));
         drop(state);
         Ok(told)
     }

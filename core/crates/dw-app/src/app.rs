@@ -141,6 +141,8 @@ pub enum Input {
     /// The path back to the route, as the road service gave it. It is followed as a leg of
     /// its own beside the route, which stays as it is, and dropped unless off the route.
     SetWayBack(Vec<LatLng>),
+    /// The same, given to the second ask of [`Model::way_back_ask`], the one with a place.
+    SetWayBackPast(Vec<LatLng>),
     /// The road service was asked for a way back, by [`Model::way_back_due`] or by a tap.
     WayBackAsked,
     /// The road service gave no way back: no network, an error or no road.
@@ -842,12 +844,13 @@ impl Model {
 
     /// What to ask the road service for a way back. The point to join at is remembered, for
     /// the answer. None while paused, on the route, and with no line to go back to.
-    pub fn way_back_ask(&mut self) -> Option<WayBackAsk> {
+    /// With a place, it is joined past it: see [`Trip::way_back_loops`].
+    pub fn way_back_ask(&mut self, past: Option<Meters>) -> Option<WayBackAsk> {
         let paused = self.paused;
         self.trip
             .as_mut()
             .filter(|_| !paused)
-            .and_then(Trip::way_back_ask)
+            .and_then(|trip| trip.way_back_ask_past(past))
     }
 
     /// The driver sees that the road ahead is closed: the place, for requests to keep off it.
@@ -1079,12 +1082,10 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             model.missed = places.into();
         }
         Input::SetLineNotes(notes) => model.notes = NotesAhead::new(notes),
-        Input::SetBreakReminder(minutes) => {
-            let (least, most) = BREAK_AFTER_RANGE_MIN;
-            model.settings.break_after_min = minutes.map(|minutes| minutes.clamp(least, most));
-        }
+        Input::SetBreakReminder(minutes) => set_break_reminder(model, minutes),
         Input::SetRoadPoints(points) => take_road_points(model, &points),
-        Input::SetWayBack(path) => take_way_back(model, path, now, &mut output),
+        Input::SetWayBack(path) => take_way_back(model, path, false, now, &mut output),
+        Input::SetWayBackPast(path) => take_way_back(model, path, true, now, &mut output),
         Input::WayBackAsked => model.rejoining.asked(now.mono_ms),
         Input::WayBackFailed => {
             let needed = model.needs_way_back().is_some();
@@ -1283,17 +1284,30 @@ fn take_road_points(model: &mut Model, points: &RoadPoints) {
     }
 }
 
-fn take_way_back(model: &mut Model, path: Vec<LatLng>, now: Timestamp, output: &mut Output) {
+fn set_break_reminder(model: &mut Model, minutes: Option<u16>) {
+    let (least, most) = BREAK_AFTER_RANGE_MIN;
+    model.settings.break_after_min = minutes.map(|minutes| minutes.clamp(least, most));
+}
+
+fn take_way_back(
+    model: &mut Model,
+    path: Vec<LatLng>,
+    past: bool,
+    now: Timestamp,
+    output: &mut Output,
+) {
     // One asked for a route that is no longer under the trip is nobody's.
     if !model.rejoining.is_waiting() {
         return;
     }
     let paused = model.paused;
-    let taken = model
-        .trip
-        .as_mut()
-        .filter(|_| !paused)
-        .is_some_and(|trip| trip.take_way_back(path));
+    let taken = model.trip.as_mut().filter(|_| !paused).is_some_and(|trip| {
+        if past {
+            trip.take_way_back_past(path)
+        } else {
+            trip.take_way_back(path)
+        }
+    });
     if !taken {
         let needed = model.needs_way_back().is_some();
         model.rejoining.failed(needed);

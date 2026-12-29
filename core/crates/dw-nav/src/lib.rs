@@ -32,4 +32,4 @@ pub use junction::{
 pub use missed::MAX_MISSED_TURNS;
 pub use trip::{Confidence, Cursor, Deviation, Estimate, Trip};
 pub use walk::{Walk, walk};
-pub use way_back::{WayBackAsk, WayBackNext, rejoin_along};
+pub use way_back::{WayBackAsk, WayBackNext, rejoin_along, spares_a_loop};

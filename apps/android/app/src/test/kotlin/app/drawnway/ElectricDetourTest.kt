@@ -51,6 +51,28 @@ class ElectricDetourTest {
             assertEquals(listOf("charger"), sent)
         }
 
+    @Test
+    fun aLoopBackToTheLineIsLookedForOnlyWhenNotHeadedToACharger() =
+        runTest {
+            var detouring = false
+            val line =
+                WayBackCore(
+                    request = { past -> WayBackRequest("past $past") },
+                    take = { emptyList() },
+                    loops = { 600.0 },
+                    spares = { _, _ -> true },
+                    takeEither = { _, _ -> WayBackTaken(emptyList(), past = false) },
+                )
+            val core = line.goingTo({ detouring }) { it }
+            assertEquals("past 600.0", core.request(600.0)?.around)
+            assertEquals(600.0, core.loops(byteArrayOf()))
+            assertEquals(true, core.spares(byteArrayOf(), byteArrayOf()))
+            assertEquals(false, core.takeEither(byteArrayOf(), byteArrayOf()).past)
+
+            detouring = true
+            assertEquals(null, core.loops(byteArrayOf()))
+        }
+
     private fun offCalculated(): DriveState? =
         DriveState(
             position = Point(0.0, 0.0),

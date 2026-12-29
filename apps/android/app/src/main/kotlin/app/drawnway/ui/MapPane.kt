@@ -64,7 +64,6 @@ import kotlinx.coroutines.withContext
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.AttributionDialogManager
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
@@ -77,18 +76,7 @@ import org.maplibre.geojson.Point as GeoPoint
 
 /** How far down the map the middle of the vehicle is while driving: more road ahead than behind. */
 internal const val VEHICLE_HEIGHT_FRACTION = 0.75f
-private const val FIT_ANIMATION_MS = 600
 internal val VEHICLE_SIZE = 64.dp
-private val FIT_PADDING = 64.dp
-
-/** What the buttons over the map take from its top, so that no end of a route is under them. */
-private val FIT_PADDING_TOP = 168.dp
-
-/** The most of a low map the buttons over it may ask for. */
-private const val TOP_SHARE = 0.45f
-
-/** As close as a route or the car parks at its end are framed. */
-private const val CLOSEST_FIT = 17.0
 
 /**
  * The map with the route line and the vehicle. It draws what it is given and decides nothing.
@@ -135,6 +123,8 @@ internal fun MapPane(
     onDevice: Boolean = false,
     /** What of its lower edge is beneath something else. */
     covered: Dp = 0.dp,
+    /** What the screen of a car draws over the other edges, with a route framed or followed. */
+    under: UnderEdges = UnderEdges(),
 ) {
     val context = LocalContext.current
     val mapView = rememberMapView(context)
@@ -177,8 +167,8 @@ internal fun MapPane(
     val hand = rememberHandHeld(map, underway, blind)
     val following = underway && !hand.moved
     LaunchedEffect(mapView, saving, following) { mapView.setMaximumFps(frameCap(saving, following)) }
-    FitRoute(map, style, place.area.ifEmpty { line }, underway, place.focus, sizePx, framedStart, computeDispatcher)
-    val frame = followFrame(sizePx, coveredStart, roadName)
+    FitRoute(map, style, place.area.ifEmpty { line }, underway, place.focus, sizePx, framedStart, under, computeDispatcher)
+    val frame = followFrame(sizePx, coveredStart, under.bottom, roadName)
 
     // North at the top is a view from straight above: on a tilted map the road is drawn flatter
     // than its heading, and a vehicle turned to the heading would point off the road.
@@ -193,7 +183,7 @@ internal fun MapPane(
     Box(modifier.onSizeChanged { sizePx = it }) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
         if (following) RoadNamePill(rememberRoadName(style, drive, roadName, computeDispatcher), frame, sizePx, vehiclePx())
-        if (credited) MapCredit(map, Modifier.align(Alignment.BottomEnd).padding(bottom = covered), onDevice)
+        if (credited) MapCredit(map, Modifier.align(Alignment.BottomEnd).clearOf(under, covered), onDevice)
 
         if (underway && hand.moved) {
             VehicleOnMap(style, drive, look, vehiclePx())
@@ -213,6 +203,7 @@ private fun vehiclePx(): Int = with(LocalDensity.current) { VEHICLE_SIZE.roundTo
 private fun followFrame(
     size: IntSize,
     coveredStart: Dp,
+    below: Dp,
     roadName: Boolean,
 ): CameraFrame {
     val density = LocalDensity.current
@@ -224,7 +215,7 @@ private fun followFrame(
         heightFraction = VEHICLE_HEIGHT_FRACTION,
         coveredPx = with(density) { coveredStart.roundToPx() },
         fromRight = LocalLayoutDirection.current == LayoutDirection.Rtl,
-        belowPx = underSystem + if (roadName) density.roomForName() else 0,
+        belowPx = underSystem + with(density) { below.roundToPx() } + if (roadName) density.roomForName() else 0,
     )
 }
 
@@ -288,75 +279,6 @@ internal fun MapCredit(
 }
 
 private val CREDIT_TARGET = 48.dp
-
-/**
- * Outside a trip the whole route is in view, flat and north up. This also undoes the tilt,
- * turn and offset of the driving camera when a trip ends.
- */
-@Composable
-private fun FitRoute(
-    map: MapLibreMap?,
-    style: Style?,
-    line: List<Point>,
-    following: Boolean,
-    /** A place to look at when there is no line to frame, as after a trip straight to one. */
-    focus: Point?,
-    /** The panel over the map grows and shrinks with what it has to say, and the map with it. */
-    size: IntSize,
-    coveredStart: Dp,
-    computeDispatcher: CoroutineDispatcher,
-) {
-    val bounds by produceState<LatLngBounds?>(null, line, computeDispatcher) {
-        // Cleared first, so a new route with the same bounds as the last one is framed again.
-        value = null
-        value = withContext(computeDispatcher) { routeBounds(line) }
-    }
-    val fitPadding = with(LocalDensity.current) { FIT_PADDING.roundToPx() }
-    val fitTop = with(LocalDensity.current) { FIT_PADDING_TOP.roundToPx() }
-    val covered = sidesCovered(coveredStart)
-    // Once moved by hand the map is the driver's, until there is something else to frame.
-    var moved by remember(bounds, following, focus) { mutableStateOf(false) }
-    DisposableEffect(map, bounds, following, focus) {
-        val byHand =
-            MapLibreMap.OnCameraMoveStartedListener { why ->
-                if (why == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) moved = true
-            }
-        map?.addOnCameraMoveStartedListener(byHand)
-        onDispose { map?.removeOnCameraMoveStartedListener(byHand) }
-    }
-    LaunchedEffect(map, style, bounds, following, focus, size, covered) {
-        val ready = map ?: return@LaunchedEffect
-        if (style == null || following || moved) return@LaunchedEffect
-        // A place looked at along the route has the map until it is let go. Then the route is framed again.
-        if (focus != null && line.isNotEmpty()) return@LaunchedEffect
-        // Undone whatever is framed next: a trip to a place has no line, and its map must not
-        // stay tilted, turned and off centre when it ends.
-        val flat =
-            CameraPosition
-                .Builder(ready.cameraPosition)
-                .padding(0.0, 0.0, 0.0, 0.0)
-                .tilt(0.0)
-                .bearing(0.0)
-        val framed = bounds
-        if (framed == null) {
-            // With no line the place is what to look at. Moved there in this same step: a
-            // move of its own, started a moment before, would be cut short by this one.
-            if (focus != null) flat.target(LatLng(focus.lat, focus.lng)).zoom(maxOf(ready.cameraPosition.zoom, PLACE_ZOOM))
-            ready.animateCamera(CameraUpdateFactory.newCameraPosition(flat.build()), PLACE_MOVE_MS)
-            return@LaunchedEffect
-        }
-        ready.moveCamera(CameraUpdateFactory.newCameraPosition(flat.build()))
-        // On a low map the margins give way before the route does.
-        val top = fitTop.coerceAtMost((size.height * TOP_SHARE).toInt())
-        val bottom = fitPadding.coerceAtMost(size.height / 6)
-        val edges = intArrayOf(fitPadding + covered.first, top, fitPadding + covered.second, bottom)
-        ready.getCameraForLatLngBounds(framed, edges, 0.0, 0.0)?.let { found ->
-            // A car park at the very door would bring the map down to the paving.
-            val position = if (found.zoom > CLOSEST_FIT) CameraPosition.Builder(found).zoom(CLOSEST_FIT).build() else found
-            ready.animateCamera(CameraUpdateFactory.newCameraPosition(position), FIT_ANIMATION_MS)
-        }
-    }
-}
 
 /** How the driver wants the map to follow: which way is up and how close. */
 @Immutable
@@ -475,14 +397,6 @@ private fun Places(
         val features = places.map { Feature.fromGeometry(GeoPoint.fromLngLat(it.lng, it.lat)) }
         loaded.getSourceAs<GeoJsonSource>(PLACES_SOURCE)?.setGeoJson(FeatureCollection.fromFeatures(features))
     }
-}
-
-/** The box around the line, or null when there is no line to frame. */
-private fun routeBounds(line: List<Point>): LatLngBounds? {
-    if (line.size < 2) return null
-    val builder = LatLngBounds.Builder()
-    for (point in line) builder.include(LatLng(point.lat, point.lng))
-    return builder.build()
 }
 
 /** The layers of the route and of what stands on it. [TraveledPart] colors the route. */

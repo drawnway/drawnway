@@ -98,7 +98,7 @@ class CarViewTest {
     fun severalRoadRoutesAreChosenAmong() {
         val choice = RoadChoice(ByteArray(0), line, 60.0, 1_000.0, false, false, emptyList())
         val plan = RoadPlan(choices = listOf(choice, choice), selected = 1, choosing = true)
-        assertEquals(CarView.Choosing(1, 2, tens(1_000.0, Preferences())), view(UiState(plan = plan)))
+        assertEquals(CarView.Choosing(1, 2, tens(1_000.0, Preferences()), seconds = 60L), view(UiState(plan = plan)))
         // While the phone looks at one that is blocked, the car does not start another.
         val looking = plan.copy(blocked = listOf(BlockedWay(choice.copy(lengthM = 2_000.0), emptyList())), looked = 0)
         val shown = view(UiState(plan = looking)) as CarView.Choosing
@@ -159,6 +159,46 @@ class CarViewTest {
         assertEquals(listOf(CarCommand.Stop, CarCommand.Resume, CarCommand.Mute), carCommands(paused))
     }
 
+    /** The strip is set against its far edge, so what counts is the place from the end. */
+    @Test
+    fun aSecondTapOnPauseNeverFallsOnStop() {
+        val away = fix().copy(next = null, wayBackOffered = true)
+        val muted = driving.copy(preferences = driving.preferences.copy(muted = true))
+        for ((state, fix) in listOf(driving to fix(), driving to away, muted to fix())) {
+            val before = carCommands(view(state, fix)).reversed()
+            val after = carCommands(view(state.copy(paused = true), fix)).reversed()
+            assertEquals(before.indexOf(CarCommand.Pause), after.indexOf(CarCommand.Resume))
+            assertEquals(before.indexOf(CarCommand.Stop), after.indexOf(CarCommand.Stop))
+        }
+    }
+
+    @Test
+    fun aRouteTellsItsTimeOnlyWhenTheServiceDid() {
+        val ready = { seconds: Double? -> view(UiState(phase = Phase.Ready, route = route.copy(seconds = seconds))) as CarView.Preview }
+
+        assertEquals(960L, ready(910.0).seconds)
+        assertNull(ready(null).seconds)
+        assertNull(ready(0.0).seconds)
+    }
+
+    @Test
+    fun aRouteJustCalculatedTellsTheTimeOfItsChoiceAndAnImportedOneDoesNot() {
+        val choice = RoadChoice(ByteArray(0), line, 600.0, 900.0, false, false, emptyList())
+        val plan = RoadPlan(choices = listOf(choice))
+        val ready = { calculated: Boolean ->
+            view(UiState(phase = Phase.Ready, route = route.copy(calculated = calculated), plan = plan)) as CarView.Preview
+        }
+
+        assertEquals(600L, ready(true).seconds)
+        assertNull(ready(false).seconds)
+    }
+
+    @Test
+    fun aRouteReadyOffersToStartAndToClose() {
+        val shown = view(UiState(phase = Phase.Ready, route = route))
+        assertEquals(listOf(CarCommand.Start, CarCommand.Close), carCommands(shown))
+    }
+
     @Test
     fun noViewHasMoreButtonsThanTheTemplateTakes() {
         val views =
@@ -183,7 +223,7 @@ class CarViewTest {
     fun theWayBackIsOnTheCarScreenWhileItIsOffered() {
         val off = view(driving, fix().copy(next = null, wayBackOffered = true))
 
-        assertEquals(listOf(CarCommand.Stop, CarCommand.WayBack, CarCommand.Pause, CarCommand.Mute), carCommands(off))
+        assertEquals(listOf(CarCommand.WayBack, CarCommand.Stop, CarCommand.Pause, CarCommand.Mute), carCommands(off))
         assertEquals(false, CarCommand.WayBack in carCommands(view(driving, fix())))
         assertEquals(4, carCommands(view(driving, fix().copy(wayBackOffered = true))).size)
     }

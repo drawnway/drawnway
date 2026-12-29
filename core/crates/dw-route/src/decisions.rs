@@ -33,7 +33,7 @@ const OWN_BEND_M: f64 = 15.0;
 /// Two maneuvers this close to an end of the line are left to the departure and the arrival.
 pub(crate) const END_M: f64 = 5.0;
 /// More roads than this do not meet at one place.
-const MAX_ROADS: usize = 16;
+pub(crate) const MAX_ROADS: usize = 16;
 pub(crate) const MAX_DECISIONS: usize = 5_000;
 
 /// Which of the roads close to one another is the one to take.
@@ -156,7 +156,7 @@ impl<'a> Kind<'a> {
 #[derive(Clone, Copy)]
 pub(crate) struct Other<'a> {
     pub(crate) turn: f64,
-    kind: Kind<'a>,
+    pub(crate) kind: Kind<'a>,
 }
 
 /// One junction of the line.

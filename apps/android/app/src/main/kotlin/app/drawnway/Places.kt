@@ -37,6 +37,10 @@ private val PLACE_PROBLEMS =
 
 private const val MAX_PLACE_NAME = 80
 
+/** With [place] on the map, unless a route or a trip has it. */
+internal fun UiState.lookingAt(place: PlacePin): UiState =
+    if (phase == Phase.Idle) copy(place = place, problem = null, note = null) else this
+
 /** With the place put away, and what was said of it. */
 internal fun UiState.withoutPlace(): UiState = copy(place = null, problem = problem.takeUnless(PLACE_PROBLEMS::contains))
 
@@ -190,7 +194,7 @@ internal class Places(
     ): PlaceReadException? =
         try {
             val place = read(text, typed)
-            put(place)
+            look(place)
             if (go) headFor(place)
             null
         } catch (refused: PlaceReadException) {
@@ -222,7 +226,7 @@ internal class Places(
         point: Point,
         name: String? = null,
         approximate: Boolean = false,
-    ) = put(PlacePin(point, name, approximate = approximate))
+    ) = look(PlacePin(point, name, approximate = approximate))
 
     /**
      * Makes the place the destination, ready to start for. No road is known to it, so it is a
@@ -272,12 +276,11 @@ internal class Places(
     fun open(id: String) {
         state.value.places
             .firstOrNull { it.id == id }
-            ?.let(::put)
+            ?.let(::look)
     }
 
-    private fun put(place: PlacePin) {
-        state.update { if (it.phase == Phase.Idle) it.copy(place = place, problem = null, note = null) else it }
-    }
+    /** Shows [place] on the map, with nothing yet said of it. A trip or a route open stays. */
+    internal fun look(place: PlacePin) = state.update { it.lookingAt(place) }
 
     fun close() {
         state.update(UiState::withoutPlace)

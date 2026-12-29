@@ -5,12 +5,12 @@
 
 use dw_app::Input;
 use dw_app::WayBackMode as AppWayBackMode;
-use dw_geo::LatLng;
-use dw_nav::Trip;
+use dw_geo::{LatLng, Meters, Polyline};
+use dw_nav::{Trip, spares_a_loop};
 use dw_route::way_back_request;
 
 use crate::avoid_street::{AvoidedStreet, known};
-use crate::{Core, CoreError, Point, RouteOptions, Update, advance, road_leg};
+use crate::{Core, CoreError, Point, RouteOptions, State, Update, advance, road_leg};
 
 /// What is done when the driver leaves the route.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -47,6 +47,8 @@ pub struct KeptOff {
 pub struct WayBackAnswer {
     /// The path to draw. Empty when it is no longer wanted.
     pub path: Vec<Point>,
+    /// Of two answers, the one asked for with a place is the one taken.
+    pub past: bool,
     /// The drive as it is with the answer taken, to be handled like any other.
     pub update: Update,
 }
@@ -85,12 +87,12 @@ impl Core {
     /// no way out before that place, it is asked for again `further_m` ahead of it.
     #[must_use]
     pub fn mark_road_closed(&self, further_m: f64) -> Option<Point> {
-        let further = dw_geo::Meters::new(further_m);
+        let further = Meters::new(further_m);
         self.lock().model.mark_closed(further).map(Point::from)
     }
 
     /// The body to send the route service for a way back to the line. None when the driver is
-    /// not off a route.
+    /// not off a route. With `past_m`, from [`Self::way_back_loops`], the line is joined past it.
     ///
     /// # Errors
     /// [`CoreError::BadPlace`] when an avoided point is not on Earth.
@@ -98,6 +100,7 @@ impl Core {
         &self,
         options: RouteOptions,
         off: KeptOff,
+        past_m: Option<f64>,
     ) -> Result<Option<String>, CoreError> {
         let mut away = off
             .points
@@ -105,7 +108,7 @@ impl Core {
             .map(|point| LatLng::new(point.lat, point.lng).map_err(|_| CoreError::BadPlace))
             .collect::<Result<Vec<_>, _>>()?;
         let streets = known(off.streets)?;
-        let ask = self.lock().model.way_back_ask();
+        let ask = self.lock().model.way_back_ask(past_m.map(Meters::new));
         Ok(ask.map(|ask| {
             // The service takes a few: the nearest ones are those in the way.
             let near = |place: &LatLng| ask.from.distance_to(*place).get();
@@ -120,6 +123,21 @@ impl Core {
         }))
     }
 
+    /// Whether the answer meets the line ahead and then drives a loop to join it from behind:
+    /// how far along the line it meets it, to ask again with. None when it is good as it is.
+    ///
+    /// # Errors
+    /// [`CoreError::BadRouteFile`] when the answer holds no line.
+    pub fn way_back_loops(&self, answer: &[u8]) -> Result<Option<f64>, CoreError> {
+        let path = leg_of(answer)?;
+        let state = self.lock();
+        let met = state
+            .model
+            .trip()
+            .and_then(|trip| trip.way_back_loops(path));
+        Ok(met.map(Meters::get))
+    }
+
     /// Takes the answer of the route service and gives the path to draw: the one held, which is
     /// an earlier one when the driver is no longer where this one starts. None when the driver
     /// is back on the line, stopped, or somewhere else by now.
@@ -127,22 +145,76 @@ impl Core {
     /// # Errors
     /// [`CoreError::BadRouteFile`] when the answer holds no line.
     pub fn take_way_back(&self, answer: &[u8], now_ms: u64) -> Result<WayBackAnswer, CoreError> {
-        let line = road_leg(answer)?
-            .iter()
-            .map(|point| LatLng::new(point.lat, point.lng).map_err(|_| CoreError::BadPlace))
-            .collect::<Result<Vec<_>, _>>()?;
+        let line = leg_of(answer)?;
+        Ok(taken(&mut self.lock(), Input::SetWayBack(line), now_ms))
+    }
+
+    /// The same with two answers: `past`, asked for with a place of [`Self::way_back_loops`],
+    /// and `answer`, taken when the driver is no longer where the other begins. One call, so
+    /// that no position comes between the choice and the taking.
+    ///
+    /// # Errors
+    /// [`CoreError::BadRouteFile`] when one holds no line.
+    pub fn take_either_way_back(
+        &self,
+        answer: &[u8],
+        past: &[u8],
+        now_ms: u64,
+    ) -> Result<WayBackAnswer, CoreError> {
+        let (first, past) = (leg_of(answer)?, leg_of(past)?);
+        let path = Polyline::new(past.clone());
         let mut state = self.lock();
-        let update = advance(&mut state, Input::SetWayBack(line), now_ms);
-        let held = state.model.trip().and_then(Trip::way_back_path);
-        let path = held
+        let trip = state.model.trip();
+        let begins =
+            matches!((trip, path), (Some(trip), Ok(path)) if trip.way_back_begins(&path).is_some());
+        let input = if begins {
+            Input::SetWayBackPast(past)
+        } else {
+            Input::SetWayBack(first)
+        };
+        let answer = taken(&mut state, input, now_ms);
+        Ok(WayBackAnswer {
+            past: begins,
+            ..answer
+        })
+    }
+}
+
+/// Hands a path to the core and gives the one it holds then.
+fn taken(state: &mut State, path: Input, now_ms: u64) -> WayBackAnswer {
+    let update = advance(state, path, now_ms);
+    let held = state.model.trip().and_then(Trip::way_back_path);
+    WayBackAnswer {
+        path: held
             .unwrap_or_default()
             .iter()
             .copied()
             .map(Point::from)
-            .collect();
-        drop(state);
-        Ok(WayBackAnswer { path, update })
+            .collect(),
+        past: false,
+        update,
     }
+}
+
+fn leg_of(answer: &[u8]) -> Result<Vec<LatLng>, CoreError> {
+    road_leg(answer)?
+        .iter()
+        .map(|point| LatLng::new(point.lat, point.lng).map_err(|_| CoreError::BadPlace))
+        .collect()
+}
+
+/// Whether `other`, asked for with a place of [`Core::way_back_loops`], is shorter than `answer`
+/// by a loop. An answer that goes nowhere spares nothing.
+///
+/// # Errors
+/// [`CoreError::BadRouteFile`] when one holds no line.
+#[uniffi::export]
+pub fn way_back_spares_a_loop(answer: &[u8], other: &[u8]) -> Result<bool, CoreError> {
+    let paths = (
+        Polyline::new(leg_of(answer)?),
+        Polyline::new(leg_of(other)?),
+    );
+    Ok(matches!(paths, (Ok(answer), Ok(other)) if spares_a_loop(&answer, &other)))
 }
 
 #[cfg(test)]
@@ -196,7 +268,10 @@ mod tests {
         for step in 0..=10_u32 {
             go(u64::from(step) + 1, 0.0, 0.0001 * f64::from(step));
         }
-        assert_eq!(core.way_back_request(options(), nothing()).unwrap(), None);
+        assert_eq!(
+            core.way_back_request(options(), nothing(), None).unwrap(),
+            None
+        );
         assert_eq!(core.off_route_heading(), None);
         assert_eq!(core.take_way_back(ANSWER, 11_500).unwrap().path, []);
         let before = core.lock().route.clone().unwrap();
@@ -213,12 +288,22 @@ mod tests {
         }
         assert!(last.unwrap().off_route);
         assert_eq!(due, 1);
-        let asked = core.way_back_request(options(), nothing()).unwrap();
+        let asked = core.way_back_request(options(), nothing(), None).unwrap();
         assert!(asked.unwrap().contains(r#""heading_tolerance""#));
         // It was driving north east when it left.
         let heading = core.off_route_heading().unwrap();
         assert!((0.0..90.0).contains(&heading), "{heading}");
-        assert_eq!(core.take_way_back(ANSWER, 22_000).unwrap().path.len(), 3);
+        // From (0.002, 0.002) on: too far from the driver, so the first one is taken instead of
+        // ending the request with nothing.
+        let far = br#"{"trip":{"legs":[{"shape":"_}B_|B?o}@"}]}}"#;
+        let taken = core.take_either_way_back(ANSWER, far, 22_000).unwrap();
+        assert_eq!((taken.path.len(), taken.past), (3, false));
+        core.way_back_asked(22_100);
+        let short = br#"{"trip":{"legs":[{"shape":"o}@_|B?o}@"}]}}"#;
+        let taken = core.take_either_way_back(ANSWER, short, 22_200).unwrap();
+        assert_eq!((taken.path.len(), taken.past), (2, true));
+        core.way_back_asked(22_300);
+        assert_eq!(core.take_way_back(ANSWER, 22_400).unwrap().path.len(), 3);
         assert!(go(23, 0.001, 0.002).drive.unwrap().way_back);
         assert!(Arc::ptr_eq(&core.lock().route.clone().unwrap(), &before));
     }
@@ -241,6 +326,20 @@ mod tests {
             core.follow_loaded_route(0, true).unwrap();
             assert_eq!(core.lock().model.reroutes(), reroutes);
         }
+    }
+
+    #[test]
+    fn a_second_answer_is_taken_only_when_it_spares_a_loop() {
+        // Its first two points only: 111 m less.
+        let short = br#"{"trip":{"legs":[{"shape":"o}@_|B?o}@"}]}}"#;
+        assert!(way_back_spares_a_loop(ANSWER, short).unwrap());
+        assert!(!way_back_spares_a_loop(ANSWER, ANSWER).unwrap());
+        assert!(!way_back_spares_a_loop(short, ANSWER).unwrap());
+        assert!(way_back_spares_a_loop(ANSWER, b"{}").is_err());
+        let core = Core::new("en").unwrap();
+        assert_eq!(core.way_back_loops(ANSWER).unwrap(), None);
+        assert!(core.way_back_loops(b"{}").is_err());
+        assert!(core.take_either_way_back(ANSWER, b"{}", 0).is_err());
     }
 
     #[test]

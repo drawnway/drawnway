@@ -13,8 +13,8 @@
     <string name="car_route_of">Route %1$d of %2$d</string>
     <string name="car_decide_on_phone">Check this route on the phone when parked</string>
     <string name="car_stop_first">Stop the current trip first</string>
-    <string name="car_no_routes">No saved routes</string>
-    <string name="car_no_places">No saved or recent places</string>
+    <string name="car_no_routes">No saved routes. Bring or draw one on the phone when parked.</string>
+    <string name="car_no_places">No saved or recent places. Save one on the phone when parked.</string>
     <string name="car_no_results">Nothing found</string>
     <string name="car_search_results">Search results</string>
     <string name="car_recent">Recent</string>
@@ -23,5 +23,6 @@
     <string name="car_problem_no_gps">No GPS signal</string>
     <string name="car_problem_no_road">No road route found</string>
     <string name="car_problem_road_service">The route service did not answer</string>
-    <string name="car_problem_other">That did not work. Check the phone when parked.</string>
+    <string name="car_problem_search">The search did not answer. Try again in a moment.</string>
+    <string name="car_problem_other">It failed. Check the phone when parked.</string>
 </resources>

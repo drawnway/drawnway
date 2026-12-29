@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
@@ -35,6 +36,7 @@ internal class CarMapSurface(
     private var presentation: Presentation? = null
 
     private var width by mutableIntStateOf(0)
+    private var height by mutableIntStateOf(0)
     private var visible by mutableStateOf(Rect())
     private var dark by mutableStateOf(false)
     private var closer by mutableIntStateOf(0)
@@ -55,6 +57,7 @@ internal class CarMapSurface(
     ) {
         container = surfaceContainer
         width = surfaceContainer.width
+        height = surfaceContainer.height
         dark = carContext.isDarkMode
         val created =
             carContext
@@ -82,7 +85,7 @@ internal class CarMapSurface(
         view.setViewTreeSavedStateRegistryOwner(car)
         view.setContent {
             val service by car.service.collectAsStateWithLifecycle()
-            service?.let { CarMap(it.session, CarMapView(width, visible, dark, closer)) }
+            service?.let { CarMap(it.session, CarMapView(IntSize(width, height), visible, dark, closer)) }
         }
         window.setContentView(view)
         window.show()

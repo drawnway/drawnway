@@ -2,6 +2,7 @@ use dw_geo::{Kph, LatLng, Meters, Nearby, Polyline, Projection, SegmentIndex};
 
 use crate::decisions::{Decision, with_decisions};
 use crate::lanes::LanesAlong;
+use crate::returns::with_returns;
 use crate::{RoadLimits, RouteError};
 
 /// What happens at a point of the route.
@@ -143,6 +144,7 @@ impl Route {
     #[must_use]
     pub fn with_road_facts(&self, limits: &RoadLimits) -> Self {
         let mut told = self.with_decisions(limits.decisions());
+        told.maneuvers = with_returns(told.maneuvers, limits.returns());
         if let Some(signs) = limits.signs() {
             told.maneuvers = signs.applied(told.maneuvers);
         }

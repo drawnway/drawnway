@@ -13,8 +13,8 @@
     <string name="car_route_of">路线 %1$d/%2$d</string>
     <string name="car_decide_on_phone">请停车后在手机上查看此路线</string>
     <string name="car_stop_first">请先结束当前行程</string>
-    <string name="car_no_routes">没有已保存的路线</string>
-    <string name="car_no_places">没有已保存或最近的地点</string>
+    <string name="car_no_routes">没有已保存的路线。请在停车后用手机导入或绘制一条。</string>
+    <string name="car_no_places">没有已保存或最近的地点。请在停车后用手机保存一个。</string>
     <string name="car_no_results">未找到结果</string>
     <string name="car_search_results">搜索结果</string>
     <string name="car_recent">最近</string>
@@ -23,5 +23,6 @@
     <string name="car_problem_no_gps">没有 GPS 信号</string>
     <string name="car_problem_no_road">未找到道路路线</string>
     <string name="car_problem_road_service">路线服务没有响应</string>
+    <string name="car_problem_search">搜索没有响应。请稍后再试。</string>
     <string name="car_problem_other">操作失败。请停车后查看手机。</string>
 </resources>

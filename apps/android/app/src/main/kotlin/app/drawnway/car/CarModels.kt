@@ -17,6 +17,7 @@ import app.drawnway.core.ShownDistance
 import app.drawnway.core.Sign
 import app.drawnway.signDrawable
 import app.drawnway.ui.formatShown
+import app.drawnway.ui.shownDuration
 import app.drawnway.ui.signLabel
 import java.time.Instant
 import java.time.ZoneId
@@ -27,10 +28,12 @@ private const val SECONDS_PER_MINUTE = 60L
 internal fun carIcon(
     carContext: CarContext,
     @DrawableRes icon: Int,
+    /** The host leaves the picture of a message as it is drawn, black on its dark card, without a color of its own. */
+    tint: CarColor = CarColor.DEFAULT,
 ): CarIcon =
     CarIcon
         .Builder(IconCompat.createWithResource(carContext, icon))
-        .setTint(CarColor.DEFAULT)
+        .setTint(tint)
         .build()
 
 internal fun carDistance(shown: ShownDistance): Distance = Distance.create(shown.amount, carUnit(shown))
@@ -40,16 +43,41 @@ internal fun written(
     distance: ShownDistance,
 ): String = formatShown(distance, words.resources.configuration.locales[0])
 
+/** "16 min" or "1 h 05 min", as the phone writes it. */
+internal fun writtenTime(
+    words: Context,
+    seconds: Long,
+): String {
+    val shown = shownDuration(seconds.toDouble())
+    return if (shown.hours == 0) {
+        words.getString(R.string.duration_minutes, shown.minutes)
+    } else {
+        words.getString(R.string.duration_hours, shown.hours, shown.minutes)
+    }
+}
+
+/**
+ * Where the turn leads: what its sign says, or else the street.
+ */
+internal fun leadsTo(
+    words: Context,
+    turn: CarTurn,
+): String? = turn.toward?.let { words.getString(R.string.banner_toward, it) } ?: turn.street?.takeIf(String::isNotBlank)
+
 /** The sign with what the road signs add to it: the exit and where it leads. */
 private fun cue(
     words: Context,
     turn: CarTurn,
+    withStreet: Boolean,
 ): String {
     val exit =
         turn.roundaboutExit?.let { words.getString(R.string.banner_roundabout_exit, it) }
             ?: turn.exitNumber?.let { words.getString(R.string.banner_exit, it) }
-    val toward = turn.toward?.let { words.getString(R.string.banner_toward, it) }
-    return listOfNotNull(words.getString(signLabel(turn.sign)), exit, toward).joinToString(" · ")
+    return listOfNotNull(
+        words.getString(signLabel(turn.sign)),
+        exit,
+        leadsTo(words, turn.takeIf { withStreet } ?: turn.copy(street = null)),
+    ).joinToString(" · ")
 }
 
 private fun maneuver(
@@ -65,8 +93,10 @@ internal fun currentStep(
     carContext: CarContext,
     words: Context,
     turn: CarTurn,
+    /** On the card the street is part of the text. The cluster shows the road of the step by itself. */
+    onCard: Boolean,
 ): Step {
-    val step = Step.Builder(cue(words, turn)).setManeuver(maneuver(carContext, turn.sign))
+    val step = Step.Builder(cue(words, turn, withStreet = onCard)).setManeuver(maneuver(carContext, turn.sign))
     turn.street?.takeIf(String::isNotBlank)?.let(step::setRoad)
     return step.build()
 }
@@ -96,7 +126,7 @@ internal fun carTrip(
     val trip = Trip.Builder()
     view.turn?.let {
         val estimate = TravelEstimate.Builder(carDistance(it.distance), ZonedDateTime.now()).build()
-        trip.addStep(currentStep(carContext, words, it), estimate)
+        trip.addStep(currentStep(carContext, words, it, onCard = false), estimate)
     }
     tripEstimate(view)?.let {
         val name = view.destination?.takeIf(String::isNotBlank) ?: words.getString(R.string.unnamed_route)

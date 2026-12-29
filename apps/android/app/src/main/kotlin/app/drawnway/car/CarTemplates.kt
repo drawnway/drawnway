@@ -1,19 +1,24 @@
 package app.drawnway.car
 
 import android.content.Context
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.car.app.CarContext
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
+import androidx.car.app.model.CarColor
 import androidx.car.app.model.Template
 import androidx.car.app.navigation.model.MessageInfo
 import androidx.car.app.navigation.model.NavigationTemplate
 import androidx.car.app.navigation.model.RoutingInfo
 import app.drawnway.R
+import app.drawnway.core.ShownDistance
 
 /** What a button of the car screen asks for. */
 internal enum class CarCommand(
     @StringRes val label: Int,
+    /** Drawn in place of the label where the picture alone is plain, which leaves room for the others. */
+    @DrawableRes val icon: Int? = null,
 ) {
     Refresh(R.string.car_refresh),
     Routes(R.string.car_routes),
@@ -24,13 +29,15 @@ internal enum class CarCommand(
     Go(R.string.car_choose),
     Next(R.string.car_next_route),
     Stop(R.string.stop),
-    Pause(R.string.pause),
+    Pause(R.string.pause, R.drawable.ic_pause),
+
+    /** In words, which the card of a paused trip names. */
     Resume(R.string.resume_continue),
     Follows(R.string.car_follows),
     WayBack(R.string.way_back),
     Repeat(R.string.car_repeat),
-    Mute(R.string.notice_mute),
-    Unmute(R.string.notice_unmute),
+    Mute(R.string.notice_mute, R.drawable.ic_volume_on),
+    Unmute(R.string.notice_unmute, R.drawable.ic_volume_off),
 }
 
 /** The buttons of each view. The template takes four at most. */
@@ -53,17 +60,20 @@ internal fun carCommands(view: CarView): List<CarCommand> =
         }
 
         is CarView.Preview -> {
-            listOfNotNull(CarCommand.Start.takeIf { view.canStart }, CarCommand.Routes, CarCommand.Places, CarCommand.Close)
+            // Another route or place is one step back: a fourth button pushes Start under the card of the route.
+            listOfNotNull(CarCommand.Start.takeIf { view.canStart }, CarCommand.Close)
         }
 
         is CarView.Driving -> {
+            // The strip is set against its far edge. What comes and goes is first, so that nothing
+            // else moves: a second tap on Pause must never fall on Stop.
             listOfNotNull(
-                CarCommand.Stop,
                 CarCommand.WayBack.takeIf { view.wayBack },
-                if (view.notice.paused) CarCommand.Resume else CarCommand.Pause,
-                if (view.notice.muted) CarCommand.Unmute else CarCommand.Mute,
                 // Muted there is no voice to answer, and with no turn ahead nothing to say.
                 CarCommand.Follows.takeIf { view.turn != null && !view.notice.muted && !view.wayBack },
+                CarCommand.Stop,
+                if (view.notice.paused) CarCommand.Resume else CarCommand.Pause,
+                if (view.notice.muted) CarCommand.Unmute else CarCommand.Mute,
             )
         }
 
@@ -105,13 +115,9 @@ internal class CarTemplates(
     private fun actions(commands: List<CarCommand>): ActionStrip {
         val strip = ActionStrip.Builder()
         for (command in commands) {
-            strip.addAction(
-                Action
-                    .Builder()
-                    .setTitle(words.getString(command.label))
-                    .setOnClickListener { run(command) }
-                    .build(),
-            )
+            val action = Action.Builder().setOnClickListener { run(command) }
+            command.icon?.let { action.setIcon(carIcon(carContext, it)) } ?: action.setTitle(words.getString(command.label))
+            strip.addAction(action.build())
         }
         return strip.build()
     }
@@ -151,7 +157,7 @@ internal class CarTemplates(
             template.setNavigationInfo(headline(view))
             return
         }
-        val routing = RoutingInfo.Builder().setCurrentStep(currentStep(carContext, words, turn), carDistance(turn.distance))
+        val routing = RoutingInfo.Builder().setCurrentStep(currentStep(carContext, words, turn, onCard = true), carDistance(turn.distance))
         turn.then?.let { routing.setNextStep(thenStep(carContext, words, it)) }
         template.setNavigationInfo(routing.build())
     }
@@ -165,7 +171,7 @@ internal class CarTemplates(
                 distance != null && notice.title == R.string.off_route -> words.getString(R.string.off_route_by, distance)
                 else -> words.getString(notice.title)
             }
-        val info = MessageInfo.Builder(title).setImage(carIcon(carContext, notice.icon))
+        val info = MessageInfo.Builder(title).setImage(carIcon(carContext, notice.icon, CarColor.YELLOW))
         val line = notice.note?.let { words.getString(it) } ?: notice.left?.let { words.getString(R.string.remaining, written(words, it)) }
         line?.let { info.setText(it) }
         return info.build()
@@ -203,14 +209,23 @@ internal class CarTemplates(
     ): String = words.getString(text)
 
     private fun choosing(view: CarView.Choosing): Pair<String, String?> =
-        words.getString(R.string.car_route_of, view.selected + 1, view.count) to view.length?.let { written(words, it) }
+        words.getString(R.string.car_route_of, view.selected + 1, view.count) to timeAndLength(view.seconds, view.length)
+
+    /** "16 min · 6.9 km", with what of the two is known. */
+    private fun timeAndLength(
+        seconds: Long?,
+        length: ShownDistance?,
+    ): String? =
+        listOfNotNull(seconds?.let { writtenTime(words, it) }, length?.let { written(words, it) })
+            .takeIf { it.isNotEmpty() }
+            ?.joinToString(" · ")
 
     private fun preview(view: CarView.Preview): Pair<String, String?> {
         val text =
             when {
                 !view.canStart -> words.getString(R.string.car_decide_on_phone)
                 view.problem != null -> words.getString(carProblemText(view.problem))
-                else -> view.length?.let { written(words, it) }
+                else -> timeAndLength(view.seconds, view.length)
             }
         return (view.name ?: words.getString(R.string.unnamed_route)) to text
     }

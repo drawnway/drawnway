@@ -1,5 +1,6 @@
 package app.drawnway.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
@@ -153,6 +154,15 @@ internal fun WayBackOffer(
     }
 }
 
+/** Why a tap on "Way back" drew nothing, on the phone and in the car. */
+@StringRes
+internal fun wayBackProblemText(problem: WayBackProblem): Int =
+    when (problem) {
+        WayBackProblem.NoConnection -> R.string.way_back_offline
+        WayBackProblem.NoWay -> R.string.way_back_none
+        WayBackProblem.ServiceError -> R.string.way_back_service_error
+    }
+
 @Composable
 private fun WayBackNote(
     problem: WayBackProblem,
@@ -162,15 +172,9 @@ private fun WayBackNote(
         delay(PROBLEM_MS)
         dismiss()
     }
-    val text =
-        when (problem) {
-            WayBackProblem.NoConnection -> R.string.way_back_offline
-            WayBackProblem.NoWay -> R.string.way_back_none
-            WayBackProblem.ServiceError -> R.string.way_back_service_error
-        }
     Surface(shape = MaterialTheme.shapes.medium, shadowElevation = 4.dp) {
         val spoken = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-        Text(stringResource(text), modifier = spoken.padding(horizontal = 16.dp, vertical = 10.dp))
+        Text(stringResource(wayBackProblemText(problem)), modifier = spoken.padding(horizontal = 16.dp, vertical = 10.dp))
     }
 }
 

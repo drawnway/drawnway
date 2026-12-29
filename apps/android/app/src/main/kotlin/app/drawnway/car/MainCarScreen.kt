@@ -7,10 +7,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.drawnway.NavigationService
+import app.drawnway.R
 import app.drawnway.UiState
+import app.drawnway.WayBackShown
+import app.drawnway.ui.wayBackProblemText
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** The map with the route: what comes next, when it ends and what can be done now. */
@@ -67,7 +72,7 @@ internal class MainCarScreen(
             CarCommand.Stop -> service.stopNavigation()
             CarCommand.Pause -> session.pause()
             CarCommand.Resume -> session.resume()
-            CarCommand.WayBack -> session.wayBack.ask()
+            CarCommand.WayBack -> lifecycleScope.launch { askWayBack(session.wayBack::ask, session.wayBack.shown, car::toast) }
             CarCommand.Follows -> session.repeatPrompt(following = true)
             CarCommand.Repeat -> session.repeatPrompt(following = false)
             CarCommand.Mute, CarCommand.Unmute -> session.choose { it.copy(muted = command == CarCommand.Mute) }
@@ -80,4 +85,15 @@ internal class MainCarScreen(
         service.session.roadTrips.actions
             .select((plan.selected + 1) % plan.choices.size)
     }
+}
+
+/** Asks at the tap, and says that it is being looked for and why none came: the buttons alone would not change. */
+internal suspend fun askWayBack(
+    ask: () -> Unit,
+    shown: StateFlow<WayBackShown>,
+    say: (Int) -> Unit,
+) {
+    ask()
+    say(R.string.road_finding)
+    shown.first { !it.asking }.problem?.let { say(wayBackProblemText(it)) }
 }

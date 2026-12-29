@@ -46,6 +46,8 @@ const TAIL_M: f64 = 60.0;
 const JOIN_SLACK_M: f64 = 15.0;
 /// A path that ends further from the line than this joins it by a road that is not known.
 const JOIN_WITHIN_M: f64 = 60.0;
+/// Two places of the line this close to a point are as near to it.
+const SAME_PLACE_M: f64 = 1.0;
 /// Progress along the path is looked for this far behind and ahead of the last place, so that
 /// a path that turns around on one street is not taken for its way back too early.
 const PROGRESS_BEHIND_M: f64 = 20.0;
@@ -339,15 +341,16 @@ impl Trip {
         let line = self.route.line();
         // Guessed from the end only for a path that does not end where it was asked to.
         let away = |at: f64| line.point_at(Meters::new(at)).distance_to(end).get();
-        let about = asked
-            .filter(|&at| away(at) <= JOIN_WITHIN_M)
-            .unwrap_or_else(|| self.rejoin_from(end).get());
+        let asked = asked.filter(|&at| away(at) <= JOIN_WITHIN_M);
+        let about = asked.unwrap_or_else(|| self.rejoin_from(end).get());
         let from = (about - STEP_M).max(0.0);
         let near = line
             .slice(Meters::new(from), Meters::new(about + STEP_M))
             .ok()?
             .project(end);
-        (near.lateral.get() <= JOIN_WITHIN_M).then(|| from + near.along.get())
+        // The line can pass there twice within those few meters: nothing nearer, it is as asked.
+        let as_asked = asked.filter(|&at| away(at) <= near.lateral.get() + SAME_PLACE_M);
+        as_asked.or_else(|| (near.lateral.get() <= JOIN_WITHIN_M).then(|| from + near.along.get()))
     }
 
     /// Holds the path the road service gave to the first ask. Refused when the driver is no
@@ -768,6 +771,28 @@ mod tests {
         };
         assert_eq!(turned_back(false), 0);
         assert_eq!(turned_back(true), 1);
+    }
+
+    #[test]
+    fn a_junction_passed_twice_within_a_few_meters_is_joined_at_the_pass_asked_for() {
+        // Round a block of 30 m, back over the junction at 400 m.
+        let line = line(&[
+            (0.0, 0.0),
+            (400.0, 0.0),
+            (408.0, 0.0),
+            (408.0, 7.0),
+            (400.0, 7.0),
+            (400.0, -500.0),
+        ]);
+        let route = Arc::new(Route::new(line, Vec::new()).unwrap());
+        let trip = Trip::new(route, RouteKind::Drawn);
+        for pass in [400.0, 430.0] {
+            let joined = trip.joins_at(at(400.0, 0.0), Some(pass)).unwrap();
+            assert!((joined - pass).abs() < 0.5, "{joined} for {pass}");
+        }
+        // An end that is clearly further along is joined there.
+        let joined = trip.joins_at(at(400.0, -12.0), Some(430.0)).unwrap();
+        assert!((joined - 442.0).abs() < 0.5, "{joined}");
     }
 
     #[test]

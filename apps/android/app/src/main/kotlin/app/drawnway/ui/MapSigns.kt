@@ -84,6 +84,8 @@ internal fun signOf(
 private class Named(
     val sign: MapSign,
     val at: GeoPoint,
+    /** Of a place of the list, where in it. */
+    val place: Int?,
 )
 
 /** A tap on a sign of the map writes its name over it for a moment. */
@@ -102,7 +104,7 @@ internal fun SignNames(
                 val spot = map?.projection?.toScreenLocation(at)
                 val found = spot?.let { map.signNear(it, reach) }
                 // A place of the list opens as from its row. Any other sign only says what it is.
-                val place = found?.takeIf { it.sign.layer == NEARBY_LAYER }?.let { nearby.places.signedAt(it.at.point()) }
+                val place = found?.takeIf { it.sign.layer == NEARBY_LAYER }?.let { nearby.places.signedAt(it.at.point(), it.place) }
                 named = found.takeIf { place == null }
                 place?.let(pick)
                 found != null
@@ -163,7 +165,8 @@ private fun named(
 ): Named? {
     val at = feature.geometry() as? GeoPoint ?: return null
     val image = if (feature.hasProperty(ICON)) feature.getStringProperty(ICON) else null
-    return signOf(layer, image)?.let { Named(it, at) }
+    val place = if (feature.hasProperty(NEARBY_PLACE)) feature.getNumberProperty(NEARBY_PLACE).toInt() else null
+    return signOf(layer, image)?.let { Named(it, at, place) }
 }
 
 /** A dark pill with the name in it, drawn here so it needs no font from the map. */

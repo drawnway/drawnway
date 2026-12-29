@@ -130,8 +130,8 @@ internal class RoadTrips(
             select = { index -> state.update { it.copy(plan = it.plan.picking(index)) } },
             go = {
                 val plan = state.value.plan
-                if (plan.toOpen != null) choose { it.taking(plan, habits) }
-                openChosen(plan)
+                // A second tap while the first route opens is refused, and is no second choice.
+                if (openChosen(plan)) choose { it.taking(plan, habits) }
             },
             cancel = {
                 val given = state.value.plan
@@ -465,13 +465,14 @@ internal class RoadTrips(
         }
     }
 
-    private fun openChosen(plan: RoadPlan) {
-        val chosen = plan.toOpen ?: return
+    private fun openChosen(plan: RoadPlan): Boolean {
+        val chosen = plan.toOpen ?: return false
         counts.stop()
         lights.stop()
         val known = savedIds()
         val ends = state.value.endsOn
-        if (open(RouteSource.Fetched(chosen.gpx, Searched(plan.nameOf(chosen))))) {
+        val opens = open(RouteSource.Fetched(chosen.gpx, Searched(plan.nameOf(chosen))))
+        if (opens) {
             // Opening a route clears the plan of the one before, so this one is set after.
             val opened = plan.copy(choosing = false, adding = false, asideId = null, improving = false, again = false)
             val note = Note.OnlyWay.takeIf { plan.again && plan.choices.size == 1 }
@@ -483,6 +484,7 @@ internal class RoadTrips(
         } else {
             state.update { it.copy(problem = Problem.Other) }
         }
+        return opens
     }
 
     /**

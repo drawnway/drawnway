@@ -76,7 +76,7 @@ private fun LowEmissionCard(
     val distance = if (inside) null else rememberDistanceText(zone.distanceM)
     val title = stringResource(if (inside) R.string.low_emission_inside else R.string.low_emission_ahead)
     val spoken = listOfNotNull(title, distance, zone.name).joinToString(", ")
-    val announced = rememberSpokenAlert(title, zone.distanceM)
+    val announced = rememberSpokenAlert(listOfNotNull(title, zone.name).joinToString(", "), zone.distanceM)
     NoticeCard(R.drawable.ic_map_low_emission, spoken, onClose, announced) { DistanceAndName(distance, title) }
 }
 

@@ -27,9 +27,19 @@ class MapSignsTest {
         val near = NearbyPlace("Near", NearbyKind.PARKING, Point(48.86, 2.33), 0.0, 40.0, null, null, null)
         val far = NearbyPlace("Far", NearbyKind.PARKING, Point(48.87, 2.33), 0.0, 40.0, null, null, null)
 
-        assertEquals(far, listOf(near, far).signedAt(Point(48.870004, 2.330003)))
+        assertEquals(far, listOf(near, far).signedAt(Point(48.870004, 2.330003), null))
         // The list changed since the map was drawn.
-        assertNull(listOf(near).signedAt(Point(48.87, 2.33)))
-        assertNull(emptyList<NearbyPlace>().signedAt(Point(48.87, 2.33)))
+        assertNull(listOf(near).signedAt(Point(48.87, 2.33), 0))
+        assertNull(emptyList<NearbyPlace>().signedAt(Point(48.87, 2.33), 0))
+    }
+
+    @Test
+    fun `of two places at one spot the tap finds the one whose sign it is`() {
+        val garage = NearbyPlace("Garage", NearbyKind.PARKING, Point(48.86, 2.33), 0.0, 40.0, null, null, null)
+        val both = listOf(garage, garage.copy(name = "Under it"))
+
+        assertEquals("Under it", both.signedAt(garage.position, 1)?.name)
+        // The place that was there in the list drawn is another one now.
+        assertEquals(garage, both.signedAt(garage.position, 7))
     }
 }

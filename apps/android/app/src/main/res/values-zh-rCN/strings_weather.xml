@@ -23,5 +23,5 @@
     <string name="warnings_none">途中没有官方天气预警</string>
     <string name="warnings_incomplete">无法查询全程的官方预警</string>
     <string name="weather_tell">途中提醒强降雨</string>
-    <string name="weather_tell_note">也会提醒雷暴和冻雨。大约每 30 分钟将路线上的大致地点发送给 Open-Meteo。</string>
+    <string name="weather_tell_note">也会提醒雷暴和冻雨。大约每 30 分钟将路线上的大致地点发送给 Open-Meteo，无应答时每 3 分钟重试一次。</string>
 </resources>

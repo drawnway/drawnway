@@ -1,5 +1,6 @@
 package app.drawnway
 
+import android.util.Log
 import androidx.work.BackoffPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequest
@@ -10,7 +11,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
+
+private const val TAG = "WaitingCopy"
 
 /** A waiting copy is taken away at most this often. */
 private const val EVERY_MINUTES = 15L
@@ -67,8 +71,23 @@ internal fun WorkManager.enqueueWaiting(
     if (now) {
         enqueueUniqueWork(uniqueNow, ExistingWorkPolicy.REPLACE, built)
     } else {
-        enqueueUniqueWork(unique, ExistingWorkPolicy.KEEP, built)
+        enqueueUniqueWork(unique, policyBeside(statesOf(unique)), built)
     }
+}
+
+private fun WorkManager.statesOf(unique: String): List<WorkInfo.State> =
+    try {
+        getWorkInfosForUniqueWork(unique).get().map { it.state }
+    } catch (e: ExecutionException) {
+        Log.w(TAG, "What is under way is not known (${e.javaClass.simpleName})")
+        emptyList()
+    }
+
+/** One under way may be past looking for a copy, so another run comes after it. One yet to begin finds what is there by then. */
+internal fun policyBeside(states: Collection<WorkInfo.State>): ExistingWorkPolicy {
+    val yetToBegin = states.any { it == WorkInfo.State.ENQUEUED || it == WorkInfo.State.BLOCKED }
+    val underWay = WorkInfo.State.RUNNING in states
+    return if (underWay && !yetToBegin) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP
 }
 
 /** Says each time a run of the workers tagged [tag] began, ended or is to be tried again. */

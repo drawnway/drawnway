@@ -3,6 +3,7 @@ package app.drawnway
 import app.drawnway.nav.DavFolder
 import app.drawnway.nav.DavLook
 import app.drawnway.nav.DavService
+import app.drawnway.nav.endPrint
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -15,6 +16,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
@@ -40,12 +42,20 @@ class CloudAutoSendTest {
     private val codes = mutableMapOf<String, Int>()
     private var etag: String? = OURS
     private var reached = true
-    private var bytes: Int? = null
+
+    /** What the file on the server holds. */
+    private var there = "mine"
+    private val moves = mutableListOf<Request>()
+    private var onMove: () -> Unit = {}
 
     private val answering =
         Interceptor { chain ->
             if (!reached) throw IOException("no network")
             asked += chain.request().method
+            if (chain.request().method == "MOVE") {
+                moves += chain.request()
+                onMove()
+            }
             Response
                 .Builder()
                 .request(chain.request())
@@ -53,8 +63,7 @@ class CloudAutoSendTest {
                 .code(codes[chain.request().method] ?: 201)
                 .message("")
                 .apply { etag?.let { header("ETag", it) } }
-                .apply { bytes?.let { header("Content-Length", it.toString()) } }
-                .body("".toResponseBody())
+                .body(there.toResponseBody())
                 .build()
         }
 
@@ -190,12 +199,31 @@ class CloudAutoSendTest {
         }
 
     @Test
+    fun whatTheDriverChangesRightAfterARestoreIsSent() =
+        runTest {
+            setUp()
+            vault.auto = true
+            vault.print = "1"
+            val auto = auto()
+            settle()
+            auto.restoring {
+                changes.value = 2
+                Note.BackupRestored
+            }
+            advanceTimeBy(2_000L)
+            changes.value = 3
+            settle()
+            assertEquals(listOf(false), queued)
+            assertEquals("3", vault.print)
+        }
+
+    @Test
     fun aSendThatEndsWellIsKeptWithItsMoment() =
         runTest {
             setUp()
             stageByHand()
             assertEquals(Carried.Done, carry())
-            assertEquals(listOf("HEAD", "PUT", "HEAD", "MOVE", "HEAD"), asked)
+            assertEquals(listOf("HEAD", "PUT", "HEAD", "MOVE", "GET"), asked)
             assertEquals(1_000L, vault.sentAt())
             assertNull(vault.problem)
         }
@@ -214,26 +242,64 @@ class CloudAutoSendTest {
         }
 
     @Test
-    fun ourOwnFileIsKnownByItsSizeWhenItsMarkWasNeverTold() =
+    fun ourOwnFileIsKnownByWhatItHoldsWhenItsMarkWasNeverTold() =
         runTest {
             setUp()
             stageByHand()
             etag = "\"new\""
-            vault.going = 7
-            bytes = 7
+            vault.going = "mine".byteInputStream().endPrint()
             assertEquals(Carried.Done, carry())
             assertEquals("\"new\"", vault.mark)
             assertNull(vault.going)
         }
 
     @Test
-    fun aFileOfAnotherSizeIsNotOurs() =
+    fun aFileAsLargeThatHoldsSomethingElseIsNotOurs() =
         runTest {
             setUp()
             stageByHand()
             etag = "\"theirs\""
-            vault.going = 7
-            bytes = 8
+            vault.going = "mine".byteInputStream().endPrint()
+            there = "ours"
+            assertEquals(Carried.Failed, carry())
+            assertEquals(CloudProblem.Changed, vault.problem)
+            assertEquals(listOf("GET", "HEAD"), asked)
+        }
+
+    @Test
+    fun theServerIsAskedToReplaceOnlyTheFileThatWasSeen() =
+        runTest {
+            setUp()
+            stageByHand()
+            assertEquals(Carried.Done, carry())
+            assertEquals("<https://cloud.example/dav/drawnway-backup.zip> ([$OURS])", moves.single().header("If"))
+            assertEquals("T", moves.single().header("Overwrite"))
+        }
+
+    @Test
+    fun aFilePutThereByAnotherPhoneDuringTheRenameIsKept() =
+        runTest {
+            setUp()
+            stageByHand()
+            codes["MOVE"] = 412
+            assertEquals(Carried.Failed, carry())
+            assertEquals(CloudProblem.Changed, vault.problem)
+            assertEquals(OURS, vault.mark)
+        }
+
+    @Test
+    fun aFileThatTookThePlaceOfOursRightAfterItIsNotTakenForOurs() =
+        runTest {
+            setUp()
+            stageByHand()
+            onMove = {
+                etag = "\"theirs\""
+                there = "ours"
+            }
+            assertEquals(Carried.Done, carry())
+            assertEquals(OURS, vault.mark)
+
+            staged.writeText("mine")
             assertEquals(Carried.Failed, carry())
             assertEquals(CloudProblem.Changed, vault.problem)
         }
@@ -241,10 +307,10 @@ class CloudAutoSendTest {
     @Test
     fun noAnswerAfterTheSendKeepsWhatIsKnown() {
         setUp()
-        vault.going = 7
-        vault.learn(DavLook.Failed(CloudProblem.Unreachable))
+        vault.going = "sent"
+        vault.learnSent(DavLook.Failed(CloudProblem.Unreachable))
         assertEquals(OURS, vault.mark)
-        assertEquals(7L, vault.going)
+        assertEquals("sent", vault.going)
     }
 
     @Test

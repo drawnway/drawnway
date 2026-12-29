@@ -157,7 +157,11 @@ internal fun MapControls(
             val corner = Modifier.align(Alignment.BottomStart).windowInsetsPadding(low).padding(12.dp)
             // The kinds of a mark take the whole width while they are asked.
             val place = lowButtonsPlace(maxWidth.value, maxHeight.value, LocalPanelBeside.current)
-            if (place == LowButtonsPlace.None) return@BoxWithConstraints
+            if (place == LowButtonsPlace.None) {
+                // Never out of reach, even where it covers a part of the turn.
+                if (!menuInTripPanel()) MenuButton(onOpenMenu, corner)
+                return@BoxWithConstraints
+            }
             if (!state.markingAlert) {
                 LowButtons(
                     corner.padding(bottom = MAP_CREDIT_ROOM),

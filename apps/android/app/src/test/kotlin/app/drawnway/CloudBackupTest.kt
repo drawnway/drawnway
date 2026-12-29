@@ -132,7 +132,7 @@ class CloudBackupTest {
         asked.clear()
         cloud.actions.save()
         // The last one asks how the server marks the file just sent.
-        assertEquals(listOf("PUT", "MOVE", "HEAD"), asked.map { it.method })
+        assertEquals(listOf("PUT", "MOVE", "GET"), asked.map { it.method })
         // Of this phone alone, so another sending to the same folder does not write into it.
         val part = asked.first().url.toString()
         assertTrue(part, Regex("""\Q$FOLDER\E/drawnway-backup-[0-9a-f]{8}\.zip\.part""").matches(part))

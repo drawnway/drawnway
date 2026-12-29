@@ -2,8 +2,8 @@ package app.drawnway
 
 import android.util.Log
 import app.drawnway.nav.DavFolder
-import app.drawnway.nav.DavLook
 import app.drawnway.nav.DavService
+import app.drawnway.nav.endPrint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -27,6 +27,9 @@ private const val TAG = "CloudAutoSend"
 
 /** Changes come in bursts, and the routes are read after the choices: wait for them to settle. */
 private const val SETTLE_MS = 5_000L
+
+/** What a restore changed is known by then. Any longer, and a choice the driver makes after it would be taken for part of it. */
+private const val RESTORED_MS = 1_000L
 
 /** Who takes the waiting copy to the server later. */
 internal interface SendQueue {
@@ -138,7 +141,7 @@ internal class CloudAutoSend(
         restored =
             scope.launch {
                 if (done.await()) {
-                    delay(SETTLE_MS)
+                    delay(RESTORED_MS)
                     sent(lastPrint)
                 }
             }
@@ -223,12 +226,12 @@ private suspend fun trySending(
         } catch (e: RuntimeException) {
             unread(e)
         }
-    val there = folder?.takeIf { problem == null }?.let { service.look(it) }
+    val there = folder?.takeIf { problem == null }?.let { service.lookAtEnd(it) }
     currentCoroutineContext().ensureActive()
     vault.whileAuto {
         this.problem = problem
         if (there != null) {
-            learn(there)
+            learnSent(there)
             sent(nowMs())
         }
     }
@@ -251,10 +254,11 @@ private suspend fun sendOver(
     folder: DavFolder,
     copy: File,
 ): CloudProblem? {
-    // The last send may have ended with nobody told: the file is ours when it is as large as what went.
-    vault.going?.let { bytes ->
-        val there = service.look(folder)
-        if (there is DavLook.There && there.bytes == bytes) vault.whileAuto { learn(there) }
+    // The last send may have ended with nobody told: the file is ours when it ends as what went.
+    if (vault.going != null) {
+        val there = service.lookAtEnd(folder)
+        vault.whileAuto { learnSent(there) }
     }
-    return service.putOver(folder, copy, vault.mark) { vault.whileAuto { going = copy.length() } }
+    val end = copy.inputStream().use { it.endPrint() }
+    return service.putOver(folder, copy, vault.mark) { vault.whileAuto { going = end } }
 }

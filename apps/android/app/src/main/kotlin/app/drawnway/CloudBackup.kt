@@ -6,6 +6,7 @@ import androidx.work.WorkManager
 import app.drawnway.nav.DavFolder
 import app.drawnway.nav.DavLook
 import app.drawnway.nav.DavService
+import app.drawnway.nav.endPrint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -157,17 +158,22 @@ internal class CloudVault(
         get() = disk.read(KEY_MARK)?.takeIf { it.isNotEmpty() }
         set(value) = disk.write(mapOf(KEY_MARK to value.orEmpty()))
 
-    /** The size of a file sent of which the server has not yet told the [mark]. */
-    var going: Long?
-        get() = disk.read(KEY_GOING)?.toLongOrNull()
-        set(value) = disk.write(mapOf(KEY_GOING to value?.toString().orEmpty()))
+    /** How a file sent ends, of which the server has not yet told the [mark]. */
+    var going: String?
+        get() = disk.read(KEY_GOING)?.takeIf { it.isNotEmpty() }
+        set(value) = disk.write(mapOf(KEY_GOING to value.orEmpty()))
 
     /** Of the sends made by themselves only. */
     var problem: CloudProblem?
         get() = disk.read(KEY_PROBLEM)?.let { kept -> CloudProblem.entries.firstOrNull { it.name == kept } }
         set(value) = disk.write(mapOf(KEY_PROBLEM to value?.name.orEmpty()))
 
-    /** The file [there] is the one this phone sent or restored. With no answer the size sent is kept, to know it by. */
+    /** The file [there] is the one that is [going], unless another phone put its own in that place meanwhile. */
+    fun learnSent(there: DavLook) {
+        if (there is DavLook.There && going != null && there.end == going) learn(there)
+    }
+
+    /** The file [there] is the one this phone sent or restored. With no answer what was sent is kept, to know it by. */
     fun learn(there: DavLook) {
         if (there is DavLook.Failed) return
         mark = (there as? DavLook.There)?.mark
@@ -266,11 +272,12 @@ internal class CloudBackup(
     ): Outcome {
         val print = auto.print
         val note = files.save(file)
-        val bytes = file.length()
-        val problem = service.put(folder, file) { null.also { withContext(lane) { vault.going = bytes } } }
+        val problem =
+            service.put(folder, file) { null.also { withContext(lane) { vault.going = file.inputStream().use { it.endPrint() } } } }
         if (problem != null) return Outcome(problem = problem)
         auto.sent(print)
-        know(service.look(folder))
+        val there = service.lookAtEnd(folder)
+        know { learnSent(there) }
         keepSent(nowMs())
         return Outcome(note)
     }
@@ -289,17 +296,17 @@ internal class CloudBackup(
             if (gone(problem)) {
                 // Else the next change would put the backup back.
                 auto.turn(false)
-                know(DavLook.Missing)
+                know { learn(DavLook.Missing) }
                 keepSent(null)
             }
             val on = withContext(lane) { vault.auto }
             state.value.copy(auto = on, note = Note.CloudCopyDeleted.takeIf { problem == null }, problem = problem)
         }
 
-    /** The file [there] is now the one of this phone, so what was wrong with sending by itself is over. */
-    private suspend fun know(there: DavLook) {
+    /** Keeps what this phone did to the file there, so what was wrong with sending by itself is over. */
+    private suspend fun know(learn: CloudVault.() -> Unit) {
         withContext(lane) {
-            vault.learn(there)
+            vault.learn()
             vault.problem = null
         }
         state.update { it.copy(autoProblem = null) }
@@ -323,7 +330,7 @@ internal class CloudBackup(
 
                 is DavLook.There -> {
                     val note = auto.restoring { files.restore(file) }
-                    know(got)
+                    know { learn(got) }
                     Outcome(note)
                 }
             }

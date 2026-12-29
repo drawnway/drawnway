@@ -22,6 +22,6 @@
     <string name="warning_extreme">great danger</string>
     <string name="warnings_none">No official weather warning on the way</string>
     <string name="warnings_incomplete">Official warnings could not be checked for the whole way</string>
-    <string name="weather_tell">Tell heavy rain on the way</string>
-    <string name="weather_tell_note">Also storms and freezing rain. Sends rough places of the route to Open-Meteo about every 30 minutes.</string>
+    <string name="weather_tell">Warn of heavy rain on the way</string>
+    <string name="weather_tell_note">Also storms and freezing rain. Sends rough places of the route to Open-Meteo about every 30 minutes, and every 3 minutes while there is no answer.</string>
 </resources>

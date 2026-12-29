@@ -26,6 +26,9 @@ private const val SOURCE = "dw-nearby"
 internal const val NEARBY_LAYER = "dw-nearby-layer"
 private const val ICON = "icon"
 
+/** Where in the list the place of a sign is. */
+internal const val NEARBY_PLACE = "place"
+
 private const val SIZE = "size"
 
 /** How much larger the place picked is drawn than the others. */
@@ -46,10 +49,17 @@ internal fun providedNearby(
     nearby: NearbyActions,
 ) = arrayOf(LocalNearby provides state.nearby.of(state.route), LocalNearbyPick provides nearby.focus)
 
-/** The one of these places whose sign is at [at]: a tile keeps a position a little rounded. */
-internal fun List<NearbyPlace>.signedAt(at: Point): NearbyPlace? {
+/**
+ * The one of these places whose sign is at [at]: a tile keeps a position a little rounded. Two may be
+ * at one spot, as a car park and its chargers: [index] is the one the sign was drawn for.
+ */
+internal fun List<NearbyPlace>.signedAt(
+    at: Point,
+    index: Int?,
+): NearbyPlace? {
     fun NearbyPlace.off(): Double = hypot(position.lat - at.lat, position.lng - at.lng)
-    return minByOrNull { it.off() }?.takeIf { it.off() < SAME_PLACE_DEG }
+    val drawn = index?.let(::getOrNull)?.takeIf { it.off() < SAME_PLACE_DEG }
+    return drawn ?: minByOrNull { it.off() }?.takeIf { it.off() < SAME_PLACE_DEG }
 }
 
 @Composable
@@ -78,9 +88,10 @@ internal fun NearbyLayer(
             )
         }
         val features =
-            places.map { place ->
+            places.mapIndexed { index, place ->
                 Feature.fromGeometry(GeoPoint.fromLngLat(place.position.lng, place.position.lat)).apply {
                     addStringProperty(ICON, place.kind.image())
+                    addNumberProperty(NEARBY_PLACE, index)
                     addNumberProperty(SIZE, if (place == picked) PICKED_SIZE else 1f)
                 }
             }

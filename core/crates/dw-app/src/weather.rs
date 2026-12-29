@@ -40,19 +40,25 @@ impl Stretch {
         (from.is_finite() && to.is_finite() && from <= to).then_some(Self { from, to, danger })
     }
 
-    /// Whether telling of this one told of `other` too: the same weather, or one no worse near it.
-    fn covers(&self, other: &Self) -> bool {
-        other.danger <= self.danger
-            && self.from <= other.to + SAME_WEATHER_M
-            && other.from <= self.to + SAME_WEATHER_M
+    /// How far apart the two are. Nothing when they meet.
+    fn gap(&self, other: &Self) -> f64 {
+        (self.from - other.to).max(other.from - self.to).max(0.0)
     }
+}
+
+/// Weather of the forecast in use.
+#[derive(Debug, Clone, Copy)]
+struct Ahead {
+    stretch: Stretch,
+    /// Whether the driver knows of it, by itself or as part of what was told.
+    known: bool,
 }
 
 /// The dangerous weather on the route of the trip under way.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct WeatherOnWay {
     /// In the order they are met.
-    ahead: Vec<Stretch>,
+    ahead: Vec<Ahead>,
     /// What the driver was told of. It outlives a new forecast and a new route.
     told: Vec<Stretch>,
 }
@@ -60,17 +66,50 @@ pub(crate) struct WeatherOnWay {
 impl WeatherOnWay {
     /// Takes a forecast in place of the one before.
     pub(crate) fn take(&mut self, found: &[WeatherAhead]) {
-        self.ahead = found.iter().filter_map(Stretch::of).collect();
-        self.ahead.sort_by(|a, b| a.from.total_cmp(&b.from));
+        let mut found: Vec<Stretch> = found.iter().filter_map(Stretch::of).collect();
+        found.sort_by(|a, b| a.from.total_cmp(&b.from));
+        let ahead = found
+            .iter()
+            .map(|stretch| Ahead {
+                stretch: *stretch,
+                known: self
+                    .told
+                    .iter()
+                    .any(|told| self.is_still(told, stretch, &found)),
+            })
+            .collect();
+        self.ahead = ahead;
         // Weather that moved on a little is still the one told of. One less bad beside it is not:
         // it would hide a danger that comes back at its far end.
-        for stretch in &self.ahead {
-            let same = |told: &&mut Stretch| told.danger == stretch.danger && told.covers(stretch);
+        for Ahead { stretch, .. } in self.ahead.iter().filter(|ahead| ahead.known) {
+            let same = |told: &&mut Stretch| {
+                told.danger == stretch.danger && told.gap(stretch) <= SAME_WEATHER_M
+            };
             for told in self.told.iter_mut().filter(same) {
                 told.from = told.from.min(stretch.from);
                 told.to = told.to.max(stretch.to);
             }
         }
+    }
+
+    /// Whether `stretch`, one of those `found` now, is what the driver was `told` of: weather no
+    /// worse that meets it, or the nearest of its kind that may have moved there.
+    fn is_still(&self, told: &Stretch, stretch: &Stretch, found: &[Stretch]) -> bool {
+        let gap = told.gap(stretch);
+        if stretch.danger > told.danger || gap > SAME_WEATHER_M {
+            return false;
+        }
+        let same = |other: &&Stretch| other.danger == stretch.danger;
+        let nearer = found.iter().filter(same).any(|other| told.gap(other) < gap);
+        // One the forecast before had apart from it, and that was not told yet, is another one.
+        let another = self
+            .ahead
+            .iter()
+            .filter(|before| !before.known)
+            .map(|before| &before.stretch)
+            .filter(same)
+            .any(|before| before.gap(stretch) < gap);
+        gap == 0.0 || !(nearer || another)
     }
 
     /// What is known when the route changes with the driver `along` the one before: the forecast is
@@ -101,20 +140,27 @@ impl WeatherOnWay {
         let along = along.get();
         let (least, most) = WARN_RANGE_M;
         let lead = (speed.meters_per_second() * WARN_SECONDS).clamp(least, most);
-        let mut due = self.ahead.iter().filter(|stretch| {
-            stretch.to > along && !self.told.iter().any(|told| told.covers(stretch))
-        });
+        let mut due = self
+            .ahead
+            .iter()
+            .filter(|ahead| !ahead.known && ahead.stretch.to > along)
+            .map(|ahead| ahead.stretch);
         let first = due.next().filter(|first| first.from - along <= lead)?;
-        let next = *due
-            .take_while(|stretch| stretch.from <= first.from.max(along) + TOGETHER_M)
-            .fold(first, |worst, stretch| {
-                if stretch.danger > worst.danger {
-                    stretch
-                } else {
-                    worst
-                }
-            });
+        let together = first.from.max(along) + TOGETHER_M;
+        let next =
+            due.take_while(|stretch| stretch.from <= together)
+                .fold(first, |worst, stretch| {
+                    if stretch.danger > worst.danger {
+                        stretch
+                    } else {
+                        worst
+                    }
+                });
         self.told.push(next);
+        for ahead in &mut self.ahead {
+            let part = ahead.stretch.from <= together || ahead.stretch.gap(&next) == 0.0;
+            ahead.known |= part && ahead.stretch.danger <= next.danger;
+        }
         let distance = next.from - along;
         let distance = (distance >= HERE_M).then(|| Meters::new(distance));
         Some((next.danger, distance))

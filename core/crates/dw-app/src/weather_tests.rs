@@ -227,6 +227,40 @@ fn rain_beside_an_ice_told_of_does_not_hide_the_ice_that_comes_later() {
 }
 
 #[test]
+fn a_storm_after_a_calm_place_is_told_too_and_a_new_forecast_does_not_mix_the_two() {
+    let two = |by: f64| {
+        forecast(&[
+            (WeatherKind::Storm, 5_000.0 + by, 7_000.0 + by),
+            (WeatherKind::Storm, 14_000.0 + by, 17_000.0 + by),
+        ])
+    };
+    let mut drive = Drive::new();
+    drive.send(two(0.0));
+    drive.to(0.0, 1_000.0);
+    assert_eq!(drive.weather().len(), 1);
+
+    // Both moved, the first one to where it touched nothing told.
+    drive.send(two(2_500.0));
+    drive.to(1_020.0, 9_000.0);
+    assert_eq!(drive.weather().len(), 1);
+    drive.to(9_020.0, 19_000.0);
+    assert_eq!(drive.weather().len(), 2);
+}
+
+#[test]
+fn a_storm_not_told_yet_is_told_when_the_one_before_it_is_gone() {
+    let mut drive = Drive::new();
+    drive.send(forecast(&[
+        (WeatherKind::Storm, 5_000.0, 7_000.0),
+        (WeatherKind::Storm, 14_000.0, 17_000.0),
+    ]));
+    drive.to(0.0, 1_000.0);
+    drive.send(forecast(&[(WeatherKind::Storm, 14_500.0, 17_000.0)]));
+    drive.to(1_020.0, 16_000.0);
+    assert_eq!(drive.weather().len(), 2);
+}
+
+#[test]
 fn nothing_is_told_while_paused() {
     let mut drive = Drive::new();
     drive.send(forecast(&[(WeatherKind::HeavyRain, 3_000.0, 9_000.0)]));

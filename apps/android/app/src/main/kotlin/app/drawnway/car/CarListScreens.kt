@@ -74,7 +74,11 @@ internal abstract class CarListScreen(
             return
         }
         // The route open stays until there is an answer. What was only being looked for goes.
-        if (session.state.value.route == null) session.dropDestination()
+        if (session.state.value.route == null) {
+            session.dropDestination()
+            // Still on the map when there turns out to be no road to it.
+            session.places.look(place)
+        }
         session.roadTrips.routeTo(place)
     }
 }
@@ -140,7 +144,7 @@ internal class CarSearchScreen(
     override fun emptyText(): Int =
         when (problem) {
             null, RoadProblem.Nothing -> R.string.car_no_results
-            else -> R.string.car_problem_road_service
+            else -> R.string.car_problem_search
         }
 
     override fun rows(): List<CarRow>? =

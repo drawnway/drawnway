@@ -109,9 +109,10 @@ internal class CarSession :
         return answered
     }
 
-    /** The car context in the language chosen in the app. */
+    /** The car context in the language chosen in the app, read from what is kept while the trip is not connected yet. */
     fun localized(state: UiState?): Context {
-        val tag = state?.preferences?.language?.tag ?: return carContext
+        val preferences = state?.preferences ?: PreferenceStore(carContext).read()
+        val tag = preferences.language?.tag ?: return carContext
         return carContext.withLocales(LocaleList.forLanguageTags(tag))
     }
 

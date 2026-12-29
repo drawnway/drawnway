@@ -18,6 +18,7 @@ use crate::decisions::{
     Decision, Junctions, MAX_DECISIONS, decisions, is_decision, kept_choice, kept_decision,
     tells_junctions,
 };
+use crate::returns::{KEPT_RETURN, Return, keep_return, kept_return, returns};
 use crate::road_surface::{
     MAX_ROUGH, RoughStretch, SurfaceKind, kept_letter, kept_rough, rough_filled, rough_stretches,
     surface_of,
@@ -100,6 +101,8 @@ pub struct RoadLimits {
     roads: Option<DrivenRoads>,
     /// The long tunnels, in route order. None for what was kept before they were asked about.
     tunnels: Option<Vec<(Meters, Meters)>>,
+    /// Where the line turns back along its road. None for what was kept before they were asked about.
+    returns: Option<Vec<Return>>,
     /// The length of the line they are of.
     length: Meters,
 }
@@ -460,6 +463,7 @@ pub fn read_road_limits(answer: &[u8], line: &Polyline) -> Result<RoadLimits, Ro
         .filter(|(_, point)| on_road(point).is_some())
         .collect();
     let Junctions { decisions, unknown } = decisions(roads, &seen, end);
+    let returns = junctions_known.then(|| returns(roads, &seen, end));
     let signs = junctions_known.then(|| road_signs(roads, &seen, end));
     let points: Vec<(f64, Option<Edge>)> = along
         .into_iter()
@@ -515,6 +519,7 @@ pub fn read_road_limits(answer: &[u8], line: &Polyline) -> Result<RoadLimits, Ro
         signs,
         roads: Some(driven),
         tunnels: Some(tunnels),
+        returns,
         length: line.length(),
     })
 }
@@ -623,6 +628,11 @@ impl RoadLimits {
         &self.decisions
     }
 
+    /// Where the line turns back along the road it came by, in route order.
+    pub(crate) fn returns(&self) -> &[Return] {
+        self.returns.as_deref().unwrap_or_default()
+    }
+
     /// Whether the maneuver at a distance along the line is at one of [`Self::decisions`].
     /// None where the junctions are not known.
     #[must_use]
@@ -684,6 +694,9 @@ impl RoadLimits {
         if self.tunnels.is_none() {
             self.tunnels.clone_from(&before.tunnels);
         }
+        if self.returns.is_none() {
+            self.returns.clone_from(&before.returns);
+        }
         self
     }
 
@@ -696,6 +709,7 @@ impl RoadLimits {
             && self.signs.is_some()
             && self.roads.is_some()
             && self.tunnels.is_some()
+            && self.returns.is_some()
     }
 
     /// What is known of the roads under the line, to check the route with
@@ -792,6 +806,12 @@ impl RoadLimits {
                 let _ = writeln!(text, "{KEPT_TUNNEL},{:.0},{:.0}", from.get(), to.get());
             }
         }
+        if let Some(returns) = &self.returns {
+            let _ = writeln!(text, "{KEPT_RETURN}");
+            for back in returns {
+                let _ = writeln!(text, "{}", kept_return(back));
+            }
+        }
         text.into_bytes()
     }
 
@@ -823,6 +843,7 @@ impl RoadLimits {
         let mut signs = signs_known.then(RoadSigns::default);
         let mut roads: Option<DrivenRoads> = None;
         let mut tunnels = None;
+        let mut returns = None;
         let length = length
             .parse::<f64>()
             .ok()
@@ -841,7 +862,8 @@ impl RoadLimits {
                 kept?;
                 continue;
             }
-            if let Some(kept) = keep_tunnel(&mut tunnels, row, length) {
+            let spans = keep_tunnel(&mut tunnels, row, length);
+            if let Some(kept) = spans.or_else(|| keep_return(&mut returns, row, length)) {
                 kept?;
                 continue;
             }
@@ -882,6 +904,7 @@ impl RoadLimits {
             signs = None;
             roads = None;
             tunnels = None;
+            returns = None;
         }
         Ok(Self {
             stretches,
@@ -895,6 +918,7 @@ impl RoadLimits {
             signs,
             roads,
             tunnels,
+            returns,
             length: line.length(),
         })
     }
@@ -905,7 +929,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::{Choice, Keep};
+    use crate::{Choice, Keep, Modifier, Route};
 
     /// Eastwards on the equator, about 111 m for each thousandth of a degree.
     fn east(degrees: f64) -> Polyline {
@@ -1588,6 +1612,64 @@ mod tests {
         assert!(old.or_known_from(&limits).in_tunnel(Meters::new(400.0)));
 
         for row in ["v,600,200", "v,0,9000", "v,a,b"] {
+            let damaged = format!("{kept}{row}\n");
+            assert!(
+                RoadLimits::from_bytes(damaged.as_bytes(), &line).is_err(),
+                "{row}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_return_is_kept_and_what_was_kept_before_them_is_asked_about_again() {
+        let line = east(0.005);
+        let count = samples(&line).len();
+        let points: Vec<Value> = (0..u32::try_from(count).unwrap())
+            .map(|index| {
+                let second = index >= 10;
+                let share = if second { 0.5 } else { f64::from(index) * 0.1 };
+                json!({"edge_index": u8::from(second), "distance_along_edge": share})
+            })
+            .collect();
+        let ahead = json!([{"begin_heading": 90, "driveability": "forward", "use": "road"}]);
+        let answer = json!({"matched_points": points, "edges": [
+            {"length": 0.2, "begin_heading": 90, "end_heading": 90, "use": "road",
+             "end_node": {"intersecting_edges": ahead}},
+            {"length": 0.356, "begin_heading": 270, "end_heading": 270, "use": "road"},
+        ]});
+        let limits = read_road_limits(answer.to_string().as_bytes(), &line).unwrap();
+        // As the driver is told, which is what the return is found for.
+        let told = |limits: &RoadLimits| {
+            let route = Route::new(line.clone(), Vec::new()).unwrap();
+            let told = route.with_road_facts(limits);
+            let told = told.maneuvers().iter();
+            told.map(|maneuver| (maneuver.at.get(), maneuver.modifier))
+                .collect::<Vec<_>>()
+        };
+        let back_there = [(200.0, Some(Modifier::UTurn))];
+        assert_eq!(told(&limits), back_there);
+
+        let kept = String::from_utf8(limits.to_bytes()).unwrap();
+        let back = RoadLimits::from_bytes(kept.as_bytes(), &line).unwrap();
+        assert_eq!(back.returns, limits.returns);
+        assert_eq!(told(&back), back_there);
+
+        let old: Vec<&str> = kept
+            .lines()
+            .filter(|row| !row.starts_with(KEPT_RETURN))
+            .collect();
+        let old = RoadLimits::from_bytes(old.join("\n").as_bytes(), &line).unwrap();
+        assert!(!old.is_whole() && told(&old).is_empty());
+        assert_eq!(told(&old.or_known_from(&limits)), back_there);
+
+        for row in [
+            "u,300,250,l",
+            "u,100,120,l",
+            "u,300,9000,l",
+            "u,300,320,x",
+            "u,300,320",
+            "u,a,b,l",
+        ] {
             let damaged = format!("{kept}{row}\n");
             assert!(
                 RoadLimits::from_bytes(damaged.as_bytes(), &line).is_err(),

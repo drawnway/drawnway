@@ -18,7 +18,7 @@ class CarManeuverTest {
 
     @Test
     fun aTurnWithNoKnownSideIsNotGuessed() {
-        for (sign in listOf(Sign.RAMP, Sign.EXIT, Sign.ROUNDABOUT)) assertEquals(Maneuver.TYPE_UNKNOWN, maneuverType(sign))
+        for (sign in listOf(Sign.U_TURN, Sign.RAMP, Sign.EXIT, Sign.ROUNDABOUT)) assertEquals(Maneuver.TYPE_UNKNOWN, maneuverType(sign))
     }
 
     @Test

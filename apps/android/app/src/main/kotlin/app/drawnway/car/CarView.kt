@@ -60,6 +60,8 @@ internal sealed interface CarView {
         val length: ShownDistance?,
         /** False while a way through what the driver avoids is on the map: the phone lets it be driven or not. */
         val canGo: Boolean = true,
+        /** Whole minutes, in seconds. Null when the route service told no time. */
+        val seconds: Long? = null,
     ) : CarView
 
     data class Preview(
@@ -69,6 +71,7 @@ internal sealed interface CarView {
         /** False when the route enters a stretch the driver has to decide about first. */
         val canStart: Boolean,
         val problem: Problem?,
+        val seconds: Long? = null,
     ) : CarView
 
     data class Driving(
@@ -136,16 +139,22 @@ private fun drivingView(
 
 private fun wholeMinutes(seconds: Double): Long = ceil(seconds.coerceAtLeast(0.0) / SECONDS_PER_MINUTE).toLong() * SECONDS_PER_MINUTE
 
+/** Null for a time the route service did not tell. */
+private fun toldMinutes(seconds: Double?): Long? = seconds?.takeIf { it > 0.0 }?.let(::wholeMinutes)
+
 private fun choosingView(
     state: UiState,
     round: Rounder,
-): CarView =
-    CarView.Choosing(
+): CarView {
+    val shown = state.plan.lookedAt?.choice ?: state.plan.chosen
+    return CarView.Choosing(
         selected = state.plan.selected,
         count = state.plan.choices.size,
-        length = (state.plan.lookedAt?.choice ?: state.plan.chosen)?.let { round(it.lengthM, state.preferences) },
+        length = shown?.let { round(it.lengthM, state.preferences) },
         canGo = state.plan.lookedAt == null,
+        seconds = toldMinutes(shown?.timeS),
     )
+}
 
 private fun previewView(
     state: UiState,
@@ -157,6 +166,13 @@ private fun previewView(
         length = route?.takeIf { it.toPlace == null }?.let { round(it.lengthMeters, state.preferences) },
         canStart = !state.needsDecision(),
         problem = state.problem,
+        // One just calculated has its time with the choice it was, until it is saved.
+        seconds =
+            toldMinutes(
+                route?.seconds ?: state.plan.chosen
+                    ?.timeS
+                    ?.takeIf { route?.calculated == true },
+            ),
     )
 }
 

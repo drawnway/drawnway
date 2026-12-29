@@ -13,8 +13,8 @@
     <string name="car_route_of">Ruta %1$d de %2$d</string>
     <string name="car_decide_on_phone">Revisa esta ruta en el teléfono con el coche aparcado</string>
     <string name="car_stop_first">Primero detén el viaje actual</string>
-    <string name="car_no_routes">No hay rutas guardadas</string>
-    <string name="car_no_places">No hay lugares guardados ni recientes</string>
+    <string name="car_no_routes">No hay rutas guardadas. Trae o dibuja una en el teléfono con el coche aparcado.</string>
+    <string name="car_no_places">No hay lugares guardados ni recientes. Guarda uno en el teléfono con el coche aparcado.</string>
     <string name="car_no_results">No se encontró nada</string>
     <string name="car_search_results">Resultados de búsqueda</string>
     <string name="car_recent">Reciente</string>
@@ -23,5 +23,6 @@
     <string name="car_problem_no_gps">Sin señal de GPS</string>
     <string name="car_problem_no_road">No se encontró una ruta por carretera</string>
     <string name="car_problem_road_service">El servicio de rutas no respondió</string>
+    <string name="car_problem_search">La búsqueda no respondió. Inténtalo de nuevo en un momento.</string>
     <string name="car_problem_other">No funcionó. Mira el teléfono con el coche aparcado.</string>
 </resources>

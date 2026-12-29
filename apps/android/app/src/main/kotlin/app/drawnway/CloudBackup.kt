@@ -16,10 +16,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.util.Base64
+import java.util.UUID
 
 private const val TAG = "CloudBackup"
 private const val STORE = "cloud_backup"
@@ -31,11 +34,17 @@ private const val KEY_SENT_AT = "sent_at"
 private const val KEY_AUTO = "auto"
 private const val KEY_PRINT = "print"
 private const val KEY_MARK = "mark"
+private const val KEY_GOING = "going"
+private const val KEY_PHONE = "phone"
+private const val PHONE_LETTERS = 8
 private const val KEY_PROBLEM = "problem"
 private const val MAX_FIELD = 256
 
 /** The app and the worker write the same store: a send that ends late must not write after a forget. */
 private val keeping = Any()
+
+/** One file goes to the server at a time, by hand or by itself. */
+internal val cloudSending = Mutex()
 
 /** Why a backup did not go to the driver's own server, or did not come from it. */
 enum class CloudProblem {
@@ -105,8 +114,12 @@ internal class CloudVault(
                 null
             }
         val password = sealed?.let(box::open)?.decodeToString()
-        return if (address == null || password == null) null else DavFolder(address, disk.read(KEY_USER).orEmpty(), password)
+        return if (address == null || password == null) null else DavFolder(address, disk.read(KEY_USER).orEmpty(), password, phone())
     }
+
+    private fun phone(): String =
+        disk.read(KEY_PHONE)
+            ?: "-${UUID.randomUUID().toString().take(PHONE_LETTERS)}".also { disk.write(mapOf(KEY_PHONE to it)) }
 
     /** Replaces the whole setup. False, with nothing kept, when the password cannot be encrypted. */
     fun save(folder: DavFolder): Boolean {
@@ -141,10 +154,22 @@ internal class CloudVault(
         get() = disk.read(KEY_MARK)?.takeIf { it.isNotEmpty() }
         set(value) = disk.write(mapOf(KEY_MARK to value.orEmpty()))
 
+    /** The size of a file sent of which the server has not yet told the [mark]. */
+    var going: Long?
+        get() = disk.read(KEY_GOING)?.toLongOrNull()
+        set(value) = disk.write(mapOf(KEY_GOING to value?.toString().orEmpty()))
+
     /** Of the sends made by themselves only. */
     var problem: CloudProblem?
         get() = disk.read(KEY_PROBLEM)?.let { kept -> CloudProblem.entries.firstOrNull { it.name == kept } }
         set(value) = disk.write(mapOf(KEY_PROBLEM to value?.name.orEmpty()))
+
+    /** The file [there] is the one this phone sent or restored. With no answer the size sent is kept, to know it by. */
+    fun learn(there: DavLook) {
+        if (there is DavLook.Failed) return
+        mark = (there as? DavLook.There)?.mark
+        going = null
+    }
 
     /** Writes only while sending by itself is still on. */
     fun whileAuto(write: CloudVault.() -> Unit) =
@@ -229,40 +254,49 @@ internal class CloudBackup(
     private fun save() =
         transfer { folder, file ->
             // One that waits is older than this one, and would be sent over it.
-            auto.drop()
-            val note = files.save(file)
-            val problem = service.put(folder, file)
-            if (problem != null) {
-                auto.again()
-                Outcome(problem = problem)
-            } else {
-                auto.sent()
-                know((service.look(folder) as? DavLook.There)?.mark)
-                keepSent(nowMs())
-                Outcome(note)
-            }
+            auto.aside(done = { it.problem == null }) { cloudSending.withLock { sendNow(folder, file) } }
         }
+
+    private suspend fun sendNow(
+        folder: DavFolder,
+        file: File,
+    ): Outcome {
+        val print = auto.print
+        val note = files.save(file)
+        val bytes = file.length()
+        val problem = service.put(folder, file) { null.also { withContext(lane) { vault.going = bytes } } }
+        if (problem != null) return Outcome(problem = problem)
+        auto.sent(print)
+        know(service.look(folder))
+        keepSent(nowMs())
+        return Outcome(note)
+    }
 
     private fun delete() =
         ask {
             val folder = withContext(lane) { vault.folder() }
-            // Else a copy that waits would put the backup back.
-            auto.drop()
-            val problem = if (folder == null) CloudProblem.Storage else service.delete(folder)
+            val gone = { problem: CloudProblem? -> problem == null || problem == CloudProblem.NoBackup }
+            val problem =
+                if (folder == null) {
+                    CloudProblem.Storage
+                } else {
+                    auto.aside(done = gone) { cloudSending.withLock { service.delete(folder) } }
+                }
             // One that is not there is no longer kept as sent either.
-            if (problem == null || problem == CloudProblem.NoBackup) {
-                know(null)
+            if (gone(problem)) {
+                // Else the next change would put the backup back.
+                auto.turn(false)
+                know(DavLook.Missing)
                 keepSent(null)
-            } else {
-                auto.again()
             }
-            state.value.copy(note = Note.CloudCopyDeleted.takeIf { problem == null }, problem = problem)
+            val on = withContext(lane) { vault.auto }
+            state.value.copy(auto = on, note = Note.CloudCopyDeleted.takeIf { problem == null }, problem = problem)
         }
 
-    /** The file there is now the one marked [mark], so what was wrong with sending by itself is over. */
-    private suspend fun know(mark: String?) {
+    /** The file [there] is now the one of this phone, so what was wrong with sending by itself is over. */
+    private suspend fun know(there: DavLook) {
         withContext(lane) {
-            vault.mark = mark
+            vault.learn(there)
             vault.problem = null
         }
         state.update { it.copy(autoProblem = null) }
@@ -286,7 +320,7 @@ internal class CloudBackup(
 
                 is DavLook.There -> {
                     val note = auto.restoring { files.restore(file) }
-                    know(got.mark)
+                    know(got)
                     Outcome(note)
                 }
             }

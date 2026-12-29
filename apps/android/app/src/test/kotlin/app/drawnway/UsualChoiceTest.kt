@@ -47,8 +47,16 @@ class UsualChoiceTest {
         val after = fastest.taking(plan.picking(1), habits)
         assertEquals(listOf(ChoiceReason.FASTEST, ChoiceReason.FASTEST, ChoiceReason.WIDEST), after.takenFor)
 
-        assertTrue(Preferences().taking(plan.copy(choices = listOf(fast)), habits).takenFor.isEmpty())
-        assertTrue(Preferences(usualFirst = false).taking(plan, habits).takenFor.isEmpty())
+        assertTrue(Preferences().taking(plan.copy(choices = listOf(fast)).picking(0), habits).takenFor.isEmpty())
+        assertTrue(Preferences(usualFirst = false).taking(plan.picking(0), habits).takenFor.isEmpty())
+    }
+
+    @Test
+    fun oneTakenAsOfferedDoesNotFeedTheHabit() {
+        val offered = plan.withUsualFirst(1)
+        assertTrue(Preferences().taking(plan, habits).takenFor.isEmpty())
+        assertTrue(Preferences().taking(offered, habits).takenFor.isEmpty())
+        assertEquals(1, Preferences().taking(offered.picking(0), habits).takenFor.size)
     }
 
     @Test

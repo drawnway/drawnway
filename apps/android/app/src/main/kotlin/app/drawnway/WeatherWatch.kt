@@ -18,6 +18,23 @@ import kotlinx.coroutines.launch
 /** A forecast goes stale on a long trip. */
 internal const val WEATHER_EVERY_MS = 30 * 60_000L
 
+/** With no answer, as in a garage at the start of a trip. */
+internal const val WEATHER_AGAIN_MS = 3 * 60_000L
+
+/** The forecast is of a dozen places. Over a longer line they lie too far apart to say where the rain begins. */
+private const val LOOK_AHEAD_M = 150_000.0
+
+/** The line of this route from one distance along it to another. */
+private fun LoadedRoute.between(
+    from: Double,
+    to: Double,
+): List<Point> {
+    val head = if (to < lengthMeters) splitAt(line, along, to).first else line
+    if (from <= 0.0) return head
+    val headAlong = if (head.size < line.size || to < lengthMeters) along.take(head.size - 1) + to else along
+    return splitAt(head, headAlong, from).second
+}
+
 /** Whether dangerous weather ahead is told: asked for, and road alerts not all off. */
 internal val Preferences.tellsWeather: Boolean get() = weatherAhead && roadAlerts
 
@@ -53,22 +70,23 @@ internal class WeatherWatch(
         // The position held now may be of the route before: the next one is of this route.
         var now = drive.drop(1).filterNotNull().first()
         while (true) {
-            ask(route, now.remainingM)
-            delay(WEATHER_EVERY_MS)
+            delay(if (ask(route, now.remainingM)) WEATHER_EVERY_MS else WEATHER_AGAIN_MS)
             now = drive.filterNotNull().first()
         }
     }
 
-    /** A failure is silent: the next round asks again. */
+    /** Whether there was an answer. A failure is silent: it is asked again soon. */
     private suspend fun ask(
         route: LoadedRoute,
         remainingM: Double,
-    ) {
+    ): Boolean {
         val behind = (route.lengthMeters - remainingM).coerceIn(0.0, route.lengthMeters)
-        val line = if (behind > 0.0) splitAt(route.line, route.along, behind).second else route.line
-        if (line.size < 2) return
-        val seconds = route.seconds?.let { it * (route.lengthMeters - behind) / route.lengthMeters }
-        val found = forecast(line, seconds) ?: return
-        tell(found.ahead.map { it.copy(fromM = it.fromM + behind, toM = it.toM + behind) })
+        val end = minOf(route.lengthMeters, behind + LOOK_AHEAD_M)
+        val line = route.between(behind, end)
+        if (line.size < 2) return true
+        val seconds = route.seconds?.let { it * (end - behind) / route.lengthMeters }
+        val found = forecast(line, seconds) ?: return false
+        tell(found.ahead.map { it.copy(fromM = it.fromM + behind, certainM = it.certainM + behind, toM = it.toM + behind) })
+        return true
     }
 }

@@ -1581,7 +1581,7 @@ fn change_route(
     model.rough = RoughWarning::default();
     model.kept = KeptAhead::default();
     model.notes = NotesAhead::default();
-    model.weather = WeatherOnWay::default();
+    model.weather = model.weather.for_next_route(along);
     model.coast_at_ms = None;
     model.trip = Some(trip);
 }

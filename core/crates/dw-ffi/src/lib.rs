@@ -1737,7 +1737,11 @@ impl Core {
     /// The weather forecast along the route of the trip under way, in meters along it. The
     /// driver is told of heavy rain, storms and freezing rain before reaching them.
     pub fn set_weather_ahead(&self, ahead: Vec<weather::WeatherAhead>, now_ms: u64) -> Update {
-        let ahead = ahead.into_iter().map(Into::into).collect();
+        let ahead = ahead
+            .into_iter()
+            .take(weather::MOST_AHEAD)
+            .map(Into::into)
+            .collect();
         advance(&mut self.lock(), Input::SetWeatherAhead(ahead), now_ms)
     }
 

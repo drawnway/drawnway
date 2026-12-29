@@ -16,7 +16,6 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 private const val FILE_NAME = "drawnway-backup.zip"
-private const val PART_NAME = "drawnway-backup.zip.part"
 private const val STILL_S = 60L
 private const val WHOLE_CALL_MIN = 30L
 private const val HTTP_UNAUTHORIZED = 401
@@ -31,13 +30,18 @@ internal class DavFolder(
     val address: HttpUrl,
     val user: String,
     val password: String,
-)
+    /** Tells what this phone is sending from what another sends to the same folder. */
+    val phone: String = "",
+) {
+    internal val part: String get() = "drawnway-backup$phone.zip.part"
+}
 
 /** What the server answered when asked about the backup there. */
 internal sealed interface DavLook {
     /** [mark] changes when the file does. Null when the server gives none. */
     data class There(
         val mark: String?,
+        val bytes: Long? = null,
     ) : DavLook
 
     data object Missing : DavLook
@@ -72,14 +76,15 @@ internal class DavService(
     suspend fun put(
         folder: DavFolder,
         backup: File,
+        /** Asked once it is whole there, before it takes the place of the backup. */
         stop: suspend () -> CloudProblem? = { null },
     ): CloudProblem? =
-        stop() ?: send(folder.request(PART_NAME).put(backup.asRequestBody("application/zip".toMediaType()))) {
+        send(folder.request(folder.part).put(backup.asRequestBody("application/zip".toMediaType()))) {
             // Only here: asked to delete, a server that answers so may still have the backup.
             if (it.code == HTTP_CONFLICT) CloudProblem.NoFolder else it.problem(missing = CloudProblem.NoFolder)
         } ?: stop() ?: send(
             folder
-                .request(PART_NAME)
+                .request(folder.part)
                 .header("Destination", folder.child(FILE_NAME).toString())
                 .header("Overwrite", "T")
                 .method("MOVE", null),
@@ -93,23 +98,28 @@ internal class DavService(
         folder: DavFolder,
         backup: File,
         known: String?,
-    ): CloudProblem? =
-        put(folder, backup) {
+        /** The file is whole on the server, and is about to take the place of the one before. */
+        placing: () -> Unit,
+    ): CloudProblem? {
+        suspend fun other(): CloudProblem? =
             when (val there = look(folder)) {
                 is DavLook.There -> CloudProblem.Changed.takeIf { there.mark != null && there.mark != known }
                 DavLook.Missing -> null
                 is DavLook.Failed -> there.problem
             }
-        }
+        return other() ?: put(folder, backup) { other() ?: null.also { placing() } }
+    }
 
     suspend fun look(folder: DavFolder): DavLook {
         var mark: String? = null
+        var bytes: Long? = null
         val problem =
             send(folder.request(FILE_NAME).head()) {
                 mark = it.mark()
+                bytes = it.header("Content-Length")?.toLongOrNull()
                 it.problem(missing = CloudProblem.NoBackup)
             }
-        return looked(problem, mark)
+        return looked(problem, mark, bytes)
     }
 
     suspend fun get(
@@ -128,9 +138,10 @@ internal class DavService(
     private fun looked(
         problem: CloudProblem?,
         mark: String?,
+        bytes: Long? = null,
     ): DavLook =
         when (problem) {
-            null -> DavLook.There(mark)
+            null -> DavLook.There(mark, bytes)
             CloudProblem.NoBackup -> DavLook.Missing
             else -> DavLook.Failed(problem)
         }

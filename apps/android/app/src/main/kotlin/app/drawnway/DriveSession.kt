@@ -49,13 +49,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
@@ -528,7 +531,8 @@ internal class DriveSession(
             ),
         )
 
-    private val copied = copyPrints(_state, voicePacks.state, planned.plans)
+    private val copied =
+        copyPrints(_state, voicePacks.state, planned.plans).flowOn(dispatchers.compute).shareIn(scope, SharingStarted.Lazily, replay = 1)
 
     /** The same backup in a folder of the driver, written by itself after a change. */
     internal val folderCopy = folderCopyFor(application, backups, copied, scope, dispatchers.io)

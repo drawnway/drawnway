@@ -97,7 +97,10 @@ class CloudBackupTest {
                 CloudVault(disk, box),
                 NoQueue,
                 temporary.newFolder("waiting"),
-                { Note.BackupSaved },
+                { file ->
+                    file.writeText("mine")
+                    Note.BackupSaved
+                },
                 emptyFlow(),
                 CoroutineScope(Dispatchers.Unconfined),
                 Dispatchers.Unconfined,
@@ -130,7 +133,9 @@ class CloudBackupTest {
         cloud.actions.save()
         // The last one asks how the server marks the file just sent.
         assertEquals(listOf("PUT", "MOVE", "HEAD"), asked.map { it.method })
-        assertEquals("$FOLDER/drawnway-backup.zip.part", asked.first().url.toString())
+        // Of this phone alone, so another sending to the same folder does not write into it.
+        val part = asked.first().url.toString()
+        assertTrue(part, Regex("""\Q$FOLDER\E/drawnway-backup-[0-9a-f]{8}\.zip\.part""").matches(part))
         assertEquals("$FOLDER/drawnway-backup.zip", asked[1].header("Destination"))
         assertEquals(Note.BackupSaved, shown.note)
         assertEquals(
@@ -241,6 +246,16 @@ class CloudBackupTest {
         assertEquals(FOLDER, shown.server)
         assertNull(shown.sentAt)
         assertNull(CloudVault(disk, box).sentAt())
+    }
+
+    @Test
+    fun aBackupDeletedIsNotPutBackByTheNextChange() {
+        connect()
+        cloud.actions.turnAuto(true)
+        assertTrue(shown.auto)
+        cloud.actions.delete()
+        assertFalse(shown.auto)
+        assertFalse(CloudVault(disk, box).auto)
     }
 
     @Test

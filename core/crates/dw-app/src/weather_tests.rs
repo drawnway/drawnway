@@ -23,6 +23,7 @@ fn forecast(stretches: &[(WeatherKind, f64, f64)]) -> Input {
     let ahead = |&(kind, from, to)| WeatherAhead {
         kind,
         from: Meters::new(from),
+        certain: Meters::new(from),
         to: Meters::new(to),
         at_unix: 0,
     };
@@ -143,7 +144,7 @@ fn weather_around_the_driver_is_told_at_once() {
 }
 
 #[test]
-fn neighbouring_dangers_are_one_of_the_worst_kind_and_plain_rain_is_not_told() {
+fn each_danger_is_told_where_it_begins_and_plain_rain_is_not() {
     let mut drive = Drive::new();
     drive.send(forecast(&[
         (WeatherKind::Rain, 1_000.0, 30_000.0),
@@ -155,8 +156,74 @@ fn neighbouring_dangers_are_one_of_the_worst_kind_and_plain_rain_is_not_told() {
 
     assert_eq!(
         drive.weather(),
-        ["Freezing rain in about 6 kilometers. The road may be icy, slow down"]
+        [
+            "Heavy rain in about 6 kilometers. Slow down",
+            "Freezing rain in about 6 kilometers. The road may be icy, slow down"
+        ]
     );
+}
+
+#[test]
+fn of_two_that_begin_together_the_worse_is_told() {
+    let mut drive = Drive::new();
+    drive.send(forecast(&[
+        (WeatherKind::HeavyRain, 9_000.0, 12_000.0),
+        (WeatherKind::Ice, 10_000.0, 12_000.0),
+    ]));
+    drive.to(0.0, 20_000.0);
+
+    assert_eq!(drive.weather().len(), 1);
+    assert!(drive.weather()[0].starts_with("Freezing rain in about 7"));
+}
+
+#[test]
+fn a_calm_place_behind_the_driver_does_not_make_it_here() {
+    let mut drive = Drive::new();
+    drive.send(Input::SetWeatherAhead(vec![WeatherAhead {
+        kind: WeatherKind::Storm,
+        from: Meters::new(0.0),
+        certain: Meters::new(10_000.0),
+        to: Meters::new(20_000.0),
+        at_unix: 0,
+    }]));
+    drive.to(0.0, 12_000.0);
+
+    // It begins somewhere between the two places asked about.
+    assert_eq!(
+        drive.weather(),
+        ["Thunderstorm in about 5 kilometers. Slow down"]
+    );
+}
+
+#[test]
+fn a_new_route_does_not_tell_the_same_weather_again() {
+    let mut drive = Drive::new();
+    drive.send(forecast(&[(WeatherKind::Storm, 9_000.0, 12_000.0)]));
+    drive.to(0.0, 5_000.0);
+    assert_eq!(drive.weather().len(), 1);
+    drive.send(Input::ChangeRoute {
+        route: route(),
+        kind: RouteKind::Drawn,
+        rerouted: true,
+    });
+    // 5 km of it are driven, so the storm is 4 km ahead.
+    drive.send(forecast(&[(WeatherKind::Storm, 4_000.0, 7_000.0)]));
+    drive.to(0.0, 7_000.0);
+    assert_eq!(drive.weather().len(), 1);
+}
+
+#[test]
+fn rain_beside_an_ice_told_of_does_not_hide_the_ice_that_comes_later() {
+    let mut drive = Drive::new();
+    drive.send(forecast(&[(WeatherKind::Ice, 1_000.0, 2_000.0)]));
+    drive.to(0.0, 200.0);
+    drive.send(forecast(&[
+        (WeatherKind::HeavyRain, 3_000.0, 29_000.0),
+        (WeatherKind::Ice, 20_000.0, 29_000.0),
+    ]));
+    drive.to(220.0, 16_000.0);
+    let ice = |text: &&&str| text.starts_with("Freezing");
+    assert_eq!(drive.weather().iter().filter(ice).count(), 2);
 }
 
 #[test]

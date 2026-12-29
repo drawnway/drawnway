@@ -1,6 +1,7 @@
 package app.drawnway
 
 import app.drawnway.nav.DavFolder
+import app.drawnway.nav.DavLook
 import app.drawnway.nav.DavService
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +21,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -38,6 +40,7 @@ class CloudAutoSendTest {
     private val codes = mutableMapOf<String, Int>()
     private var etag: String? = OURS
     private var reached = true
+    private var bytes: Int? = null
 
     private val answering =
         Interceptor { chain ->
@@ -50,6 +53,7 @@ class CloudAutoSendTest {
                 .code(codes[chain.request().method] ?: 201)
                 .message("")
                 .apply { etag?.let { header("ETag", it) } }
+                .apply { bytes?.let { header("Content-Length", it.toString()) } }
                 .body("".toResponseBody())
                 .build()
         }
@@ -207,6 +211,67 @@ class CloudAutoSendTest {
             assertEquals(CloudProblem.Changed, vault.problem)
             assertNull(vault.sentAt())
             assertFalse(staged.exists())
+        }
+
+    @Test
+    fun ourOwnFileIsKnownByItsSizeWhenItsMarkWasNeverTold() =
+        runTest {
+            setUp()
+            stageByHand()
+            etag = "\"new\""
+            vault.going = 7
+            bytes = 7
+            assertEquals(Carried.Done, carry())
+            assertEquals("\"new\"", vault.mark)
+            assertNull(vault.going)
+        }
+
+    @Test
+    fun aFileOfAnotherSizeIsNotOurs() =
+        runTest {
+            setUp()
+            stageByHand()
+            etag = "\"theirs\""
+            vault.going = 7
+            bytes = 8
+            assertEquals(Carried.Failed, carry())
+            assertEquals(CloudProblem.Changed, vault.problem)
+        }
+
+    @Test
+    fun noAnswerAfterTheSendKeepsWhatIsKnown() {
+        setUp()
+        vault.going = 7
+        vault.learn(DavLook.Failed(CloudProblem.Unreachable))
+        assertEquals(OURS, vault.mark)
+        assertEquals(7L, vault.going)
+    }
+
+    @Test
+    fun aCopyGivenUpIsQueuedAgainWhenTheAppOpens() =
+        runTest {
+            setUp()
+            stageByHand()
+            vault.print = "1"
+            auto()
+            settle()
+            assertEquals(listOf(false), queued)
+        }
+
+    @Test
+    fun aRestoreThatFailsLeavesWhatWaitedWaiting() =
+        runTest {
+            setUp()
+            stageByHand()
+            val auto = auto()
+            settle()
+            try {
+                auto.restoring { throw IOException("a damaged zip") }
+                fail("the failure is for the caller to tell")
+            } catch (_: IOException) {
+                settle()
+            }
+            assertTrue(staged.exists())
         }
 
     @Test

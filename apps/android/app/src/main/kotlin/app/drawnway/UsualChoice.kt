@@ -20,12 +20,14 @@ internal class Habits(
     val kept: () -> Int = { takenKept().toInt() },
 )
 
-/** The choices of the driver with the route of [plan] they take. With no other beside it nothing was chosen. */
+/** The choices of the driver with the route of [plan] they take, when they picked it from others. */
 internal fun Preferences.taking(
     plan: RoadPlan,
     habits: Habits,
 ): Preferences {
-    val reason = if (usualFirst && plan.choices.size > 1) habits.reasons(plan).getOrNull(plan.selected) else null
+    // One taken as the app offered it, with no tap on it, tells nothing: counted, a habit would feed itself.
+    val chose = plan.choices.size > 1 && plan.byDriver
+    val reason = if (usualFirst && chose) habits.reasons(plan).getOrNull(plan.selected) else null
     return if (reason == null) this else copy(takenFor = (takenFor + reason).takeLast(habits.kept()))
 }
 

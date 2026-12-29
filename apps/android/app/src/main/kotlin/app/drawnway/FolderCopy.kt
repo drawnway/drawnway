@@ -260,13 +260,25 @@ internal fun copyPrint(state: UiState): Int =
         state.ownAlerts,
     ).toString().hashCode()
 
+/** Whether both hold the very same of what goes in a copy, which most changes on a trip leave alone. */
+private fun sameToCopy(
+    before: UiState,
+    after: UiState,
+): Boolean =
+    listOf<(UiState) -> Any?>({ it.preferences }, { it.saved }, { it.places }, { it.marks }, { it.refused }, { it.trips }, { it.ownAlerts })
+        .all { it(before) === it(after) }
+
 /** The same number over time, with what is kept outside the state of the app: the recorded voices and the drives planned. */
 internal fun copyPrints(
     states: Flow<UiState>,
     voices: Flow<VoicePacksState>,
     plans: Flow<List<PlannedDrive>>,
 ): Flow<Int> =
-    combine(states.map(::copyPrint), voices.map { now -> now.packs.map { it.id } }.distinctUntilChanged(), plans) { print, packs, planned ->
+    combine(
+        states.distinctUntilChanged(::sameToCopy).map(::copyPrint),
+        voices.map { now -> now.packs.map { it.id } }.distinctUntilChanged(),
+        plans,
+    ) { print, packs, planned ->
         listOf(print, packs, planned).hashCode()
     }
 

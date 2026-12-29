@@ -1,6 +1,7 @@
 package app.drawnway
 
 import android.util.Log
+import app.drawnway.nav.DavFolder
 import app.drawnway.nav.DavLook
 import app.drawnway.nav.DavService
 import kotlinx.coroutines.CancellationException
@@ -8,6 +9,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -58,6 +60,8 @@ internal class CloudAutoSend(
     private var lastPrint: String? = null
 
     init {
+        // One given up after many tries, as a server at home is while the driver is away, goes when the app opens.
+        scope.launch(io) { staging.withLock { if (vault.auto && File(waiting, STAGED).exists()) queue.send(now = false) } }
         scope.launch {
             changes.distinctUntilChanged().collectLatest { print ->
                 lastPrint = print.toString()
@@ -85,21 +89,36 @@ internal class CloudAutoSend(
             }
         }
 
-    /** Stages again what [drop] threw away, after a tap that did not end well. */
-    suspend fun again() = withContext(io) { stage(now = false) }
+    /** What is on the phone now adds up to this. */
+    val print: String? get() = lastPrint
 
-    /** What is on the phone now was just sent by hand. */
-    suspend fun sent() = withContext(io) { lastPrint?.let { vault.print = it } }
+    /** Runs [work] with nothing waiting. What waited is made again unless the server ends up with it, as [done] tells. */
+    suspend fun <T> aside(
+        done: (T) -> Boolean,
+        work: suspend () -> T,
+    ): T {
+        drop()
+        var ended = false
+        try {
+            return work().also { ended = done(it) }
+        } finally {
+            if (!ended) withContext(NonCancellable + io) { stage(now = false) }
+        }
+    }
+
+    /** What added up to [print] is on the server. */
+    suspend fun sent(print: String?) = withContext(io) { print?.let { vault.print = it } }
 
     /** Runs [restore] and takes what it changed as already on the server, so it is not sent back. */
-    suspend fun restoring(restore: suspend () -> Note): Note {
-        drop()
+    suspend fun restoring(restore: suspend () -> Note): Note = aside(done = { true }) { settled(restore) }
+
+    private suspend fun settled(restore: suspend () -> Note): Note {
         val done = CompletableDeferred<Boolean>()
         restored =
             scope.launch {
                 if (done.await()) {
                     delay(SETTLE_MS)
-                    sent()
+                    sent(lastPrint)
                 }
             }
         return try {
@@ -160,23 +179,35 @@ internal suspend fun sendWaiting(
     /** Encrypts the copy when the driver chose that after it was made. */
     seal: (File) -> Unit,
     nowMs: () -> Long,
+): Delivery = cloudSending.withLock { if (vault.auto) trySending(vault, service, copy, seal, nowMs) else Delivery.Stop }
+
+// A key of the phone that went bad can fail with any exception.
+@Suppress("TooGenericExceptionCaught")
+private suspend fun trySending(
+    vault: CloudVault,
+    service: DavService,
+    copy: File,
+    seal: (File) -> Unit,
+    nowMs: () -> Long,
 ): Delivery {
-    if (!vault.auto) return Delivery.Stop
     val folder = vault.folder()
     val problem =
         try {
             seal(copy)
-            if (folder == null) CloudProblem.Storage else service.putOver(folder, copy, vault.mark)
+            if (folder == null) CloudProblem.Storage else sendOver(vault, service, folder, copy)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: IOException) {
-            Log.w(TAG, "The copy to send could not be read (${e.javaClass.simpleName})")
-            CloudProblem.Backup
+            unread(e)
+        } catch (e: RuntimeException) {
+            unread(e)
         }
-    val mark = folder?.takeIf { problem == null }?.let { service.look(it) as? DavLook.There }?.mark
+    val there = folder?.takeIf { problem == null }?.let { service.look(it) }
     currentCoroutineContext().ensureActive()
     vault.whileAuto {
         this.problem = problem
-        if (problem == null) {
-            this.mark = mark
+        if (there != null) {
+            learn(there)
             sent(nowMs())
         }
     }
@@ -185,4 +216,24 @@ internal suspend fun sendWaiting(
         CloudProblem.Unreachable -> Delivery.Again
         else -> Delivery.Stop
     }
+}
+
+private fun unread(cause: Exception): CloudProblem {
+    Log.w(TAG, "The copy to send could not be read (${cause.javaClass.simpleName})")
+    return CloudProblem.Backup
+}
+
+/** Sends [copy] unless the file there is of another phone. */
+private suspend fun sendOver(
+    vault: CloudVault,
+    service: DavService,
+    folder: DavFolder,
+    copy: File,
+): CloudProblem? {
+    // The last send may have ended with nobody told: the file is ours when it is as large as what went.
+    vault.going?.let { bytes ->
+        val there = service.look(folder)
+        if (there is DavLook.There && there.bytes == bytes) vault.whileAuto { learn(there) }
+    }
+    return service.putOver(folder, copy, vault.mark) { vault.whileAuto { going = copy.length() } }
 }

@@ -83,5 +83,5 @@ internal fun RoadPlan.wellLitAt(
 ): RoadPlan {
     if (choices !== asked.choices) return this
     val marked = copy(wellLit = choices.getOrNull(index))
-    return if (take && selected == asked.selected) marked.selecting(index) else marked
+    return if (take && !byDriver && selected == asked.selected) marked.selecting(index) else marked
 }

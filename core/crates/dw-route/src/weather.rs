@@ -40,7 +40,10 @@ pub enum WeatherKind {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WeatherAhead {
     pub kind: WeatherKind,
+    /// The last place without it.
     pub from: Meters,
+    /// The first place known to have it. It begins somewhere between the two.
+    pub certain: Meters,
     pub to: Meters,
     /// When the driver gets to `from`, in seconds since 1970.
     pub at_unix: i64,
@@ -153,6 +156,7 @@ pub fn read_weather(
             found.push(WeatherAhead {
                 kind,
                 from: Meters::new(from),
+                certain: Meters::new(along),
                 to: Meters::new(along),
                 at_unix: at_unix_from,
             });

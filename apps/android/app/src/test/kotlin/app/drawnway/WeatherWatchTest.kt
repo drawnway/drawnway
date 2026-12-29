@@ -29,7 +29,7 @@ class WeatherWatchTest {
             load = 1uL,
             seconds = 1_000.0,
         )
-    private val rain = WeatherAhead(WeatherKind.HEAVY_RAIN, fromM = 1_000.0, toM = 2_000.0, atUnix = 0L)
+    private val rain = WeatherAhead(WeatherKind.HEAVY_RAIN, fromM = 1_000.0, certainM = 1_500.0, toM = 2_000.0, atUnix = 0L)
 
     private fun driving(on: Boolean) = UiState(phase = Phase.Driving, route = route, preferences = Preferences(weatherAhead = on))
 
@@ -55,6 +55,7 @@ class WeatherWatchTest {
     private class Asked(
         val seconds: Double?,
         val start: Point,
+        val end: Point,
     )
 
     private inner class Watched(
@@ -73,7 +74,7 @@ class WeatherWatchTest {
                     state,
                     drive,
                     forecast = { line, seconds ->
-                        asked += Asked(seconds, line.first())
+                        asked += Asked(seconds, line.first(), line.last())
                         Forecast(listOf(rain), null).takeIf { answers }
                     },
                     tell = { told += it },
@@ -110,7 +111,7 @@ class WeatherWatchTest {
         }
 
     @Test
-    fun `a failure tells nothing and is tried again at the next round`() =
+    fun `a failure tells nothing and is tried again soon`() =
         runTest {
             val watched = Watched(this, on = true, answers = false)
             watched.drive.value = left(LENGTH_M)
@@ -118,7 +119,7 @@ class WeatherWatchTest {
             assertEquals(0, watched.told.size)
 
             watched.answers = true
-            advanceTimeBy(WEATHER_EVERY_MS + 1)
+            advanceTimeBy(WEATHER_AGAIN_MS + 1)
 
             assertEquals(1, watched.told.size)
         }
@@ -134,7 +135,29 @@ class WeatherWatchTest {
             val asked = watched.asked.single()
             assertEquals(750.0, asked.seconds!!, 0.001)
             assertEquals(0.0225, asked.start.lng, 1e-9)
-            assertEquals(listOf(rain.copy(fromM = 3_500.0, toM = 4_500.0)), watched.told.single())
+            assertEquals(listOf(rain.copy(fromM = 3_500.0, certainM = 4_000.0, toM = 4_500.0)), watched.told.single())
+        }
+
+    @Test
+    fun `of a long route only the near part is asked about`() =
+        runTest {
+            val watched = Watched(this, on = false)
+            val long =
+                route.copy(
+                    lengthMeters = 1_000_000.0,
+                    line = listOf(Point(0.0, 0.0), Point(0.0, 5.0), Point(0.0, 10.0)),
+                    along = listOf(0.0, 500_000.0, 1_000_000.0),
+                    seconds = 100_000.0,
+                )
+            watched.state.value = driving(true).copy(route = long)
+            runCurrent()
+            watched.drive.value = left(600_000.0)
+            runCurrent()
+
+            val asked = watched.asked.single()
+            assertEquals(4.0, asked.start.lng, 1e-9)
+            assertEquals(5.5, asked.end.lng, 1e-9)
+            assertEquals(15_000.0, asked.seconds!!, 0.001)
         }
 
     @Test

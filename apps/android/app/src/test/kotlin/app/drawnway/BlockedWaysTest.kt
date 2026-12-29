@@ -46,6 +46,8 @@ class BlockedWaysTest {
         assertEquals(quick.choice, opened.chosen)
         assertEquals(listOf(null, 3), opened.unlit)
         assertEquals(listOf(both), opened.blocked)
+        // The ways found afterwards join the list and do not take its place.
+        assertTrue(opened.byDriver)
 
         // The one picked goes first, and what it let through opens the other as well.
         val all = plan.unblocked(0, setOf(1u, 2u))

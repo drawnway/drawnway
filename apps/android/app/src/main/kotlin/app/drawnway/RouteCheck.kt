@@ -254,7 +254,7 @@ internal class CheckServices(
     /** Asks the map service for the banned turns and limits of size. Null with no answer. */
     val mapRules: suspend (String) -> ByteArray? = { null },
     /** The files of closed roads for some tiles, asked for or only from the device. Null when they are not known. */
-    val closedRoads: suspend (List<RoadTile>, Boolean) -> ClosedFiles? = { _, _ -> null },
+    val closedRoads: suspend (List<RoadTile>, Boolean) -> FoundTiles? = { _, _ -> null },
     /** Tells the core what to say before it is reached, on the route of a load. */
     val warn: suspend (ULong, List<WarnedStretch>) -> Unit = { _, _ -> },
     /** A way that stays out of whole zones. */
@@ -272,7 +272,7 @@ internal fun checkServices(
     match: suspend (List<String>) -> RoadAnswer,
     roads: StateFlow<KnownRoads?>,
     compute: CoroutineDispatcher,
-    closedRoads: ClosedRoads,
+    closedRoads: TileFiles,
     warn: suspend (ULong, List<WarnedStretch>) -> Unit = { _, _ -> },
 ) = CheckServices(
     online,
@@ -345,7 +345,7 @@ private class Here(
     val checked: RouteCheck,
     val rules: String?,
     val options: RouteOptions,
-    val hours: ClosedFiles?,
+    val hours: FoundTiles?,
 )
 
 /** What the service answered about a route, to read again when the list of refused places changes. */

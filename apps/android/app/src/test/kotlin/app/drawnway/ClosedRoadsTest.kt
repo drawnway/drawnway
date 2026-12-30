@@ -37,7 +37,7 @@ class ClosedRoadsTest {
     private var held: CompletableDeferred<Unit>? = null
 
     private val roads by lazy {
-        ClosedRoads(
+        TileFiles(
             disk.root.resolve("closed"),
             StandardTestDispatcher(scope.testScheduler),
             fetch = { path ->

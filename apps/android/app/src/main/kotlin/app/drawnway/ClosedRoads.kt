@@ -18,159 +18,20 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.IOException
 
 private const val TAG = "ClosedRoads"
-private const val DAY_MS = 24L * 60 * 60 * 1000
-
-/** The files are written again every week. */
-private const val FRESH_MS = 7 * DAY_MS
-
-/** A file that nothing brought again in this long is dropped. */
-private const val KEPT_MS = 180 * DAY_MS
-
-/** After a file could not be had the network is left alone for this long. */
-private const val MISSED_WAIT_MS = 60_000L
 
 /** With the wait doubled each time, the last try is about an hour after the first. */
 private const val MOST_FILLS = 7
-
-/** As the list writes a tile: `47/72`. */
-private val TILE_NAME = Regex("""\d{1,3}/\d{1,3}""")
-
-/** Enough of a file to tell a web page by. */
-private const val PAGE_START = 64
-
-/** The tiles that have a file at all. In every other no road closes. */
-private const val LIST = "tiles.txt"
-
-/** The files for a few tiles, all there are, and whether each was as new as it gets. */
-internal class ClosedFiles(
-    val files: List<ByteArray>,
-    val fresh: Boolean,
-)
-
-/**
- * The roads that close at some hours, in the files published for the app: one for each part of the
- * map that has any. They stay on the device, so a closure is known with no network too, and which
- * road is asked about is told to nobody.
- */
-internal class ClosedRoads(
-    private val folder: File,
-    private val io: CoroutineDispatcher,
-    /** A published file, by its name under the folder of closed roads. */
-    private val fetch: suspend (String) -> ByteArray?,
-    /** Whether the driver lets the app ask for what is not on the device. */
-    private val mayAsk: () -> Boolean,
-    private val wallClock: () -> Long,
-    private val notKept: (IOException) -> Unit = { Log.w(TAG, "The closed roads cannot be kept", it) },
-) {
-    private val gate = Mutex()
-    private var missedAt: Long? = null
-
-    /**
-     * What is known of [tiles], or null when that of one of them is not: a road of it may be closed.
-     * With [ask] what is missing or a week old is brought first.
-     */
-    suspend fun of(
-        tiles: List<RoadTile>,
-        ask: Boolean,
-    ): ClosedFiles? {
-        // What is on the device waits for no download of another part of the map.
-        val here = read(tiles, ask = false)
-        return if (!ask || here?.fresh == true) here else gate.withLock { read(tiles, ask = true) }
-    }
-
-    private suspend fun read(
-        tiles: List<RoadTile>,
-        ask: Boolean,
-    ): ClosedFiles? {
-        val list = kept(LIST, LIST, ask) ?: return null
-        val listed = list.first.tileNames()
-        val files =
-            tiles.filter { "${it.x}/${it.y}" in listed }.map { tile ->
-                kept("${tile.x}-${tile.y}.json", "${tile.x}/${tile.y}.json", ask) ?: return null
-            }
-        return ClosedFiles(files.map { it.first }, list.second && files.all { it.second })
-    }
-
-    /** The file and whether it is new, or null when it cannot be had. */
-    private suspend fun kept(
-        name: String,
-        path: String,
-        ask: Boolean,
-    ): Pair<ByteArray, Boolean>? {
-        val file = File(folder, name)
-        // The time first: a file replaced in between is then taken for older than it is, never for newer.
-        val writtenAt = file.lastModified()
-        val old = withContext(io) { read(file) }
-        if (old != null && wallClock() - writtenAt < FRESH_MS) return old to true
-        val waits = missedAt?.let { wallClock() - it < MISSED_WAIT_MS } == true
-        val asks = ask && !waits && mayAsk()
-        val fresh =
-            if (asks) {
-                fetch(path)?.takeIf { it.isPublished(name) }.also { missedAt = if (it == null) wallClock() else null }
-            } else {
-                null
-            }
-        if (fresh == null) return old?.let { it to false }
-        val written =
-            withContext(io) {
-                if (name == LIST) folder.listFiles()?.filter { wallClock() - it.lastModified() > KEPT_MS }?.forEach(File::delete)
-                write(file, fresh)
-            }
-        // Of use now. What is not on the device has to be brought again.
-        return fresh to written
-    }
-
-    private fun read(file: File): ByteArray? =
-        try {
-            file.takeIf(File::isFile)?.readBytes()
-        } catch (e: IOException) {
-            Log.w(TAG, "What was kept of the closed roads cannot be read", e)
-            null
-        }
-
-    /** Whether the file is in its place. */
-    private fun write(
-        file: File,
-        bytes: ByteArray,
-    ): Boolean {
-        val part = File(folder, "${file.name}.part")
-        return try {
-            if (!folder.isDirectory && !folder.mkdirs()) throw IOException("no folder for the closed roads")
-            part.writeBytes(bytes)
-            // Put in place whole: half a file would be no file of closed roads.
-            if (!part.renameTo(file)) throw IOException("the file cannot take its place")
-            true
-        } catch (e: IOException) {
-            notKept(e)
-            false
-        }
-    }
-
-    private fun ByteArray.tileNames(): Set<String> =
-        decodeToString().lineSequence().map(String::trim).filterTo(HashSet(), String::isNotEmpty)
-
-    /** Whether it is what is published, and not the page of a network that wants a login, which would say that no road closes. */
-    private fun ByteArray.isPublished(name: String): Boolean =
-        if (name == LIST) {
-            tileNames().let { names -> names.isNotEmpty() && names.all(TILE_NAME::matches) }
-        } else {
-            isNotEmpty() && !decodeToString(endIndex = minOf(size, PAGE_START)).trimStart().startsWith('<')
-        }
-}
 
 /**
  * Keeps the files for the regions on the device, so that a closure is known there with no network.
  * One at a time, so that a drive that asks for its own waits for no more than one. False when any
  * of them is still missing or old.
  */
-internal suspend fun ClosedRoads.keepFor(
+internal suspend fun TileFiles.keepFor(
     outlines: Collection<List<List<Point>>>,
     tilesIn: (Point, Point) -> List<RoadTile>,
 ): Boolean {
@@ -196,7 +57,7 @@ internal suspend fun untilFilled(fill: suspend () -> Boolean) {
 /** On a drive with no route, hands the core the closed roads of the area once it wants them, one reading at a time. */
 internal class ClosedAround(
     private val scope: CoroutineScope,
-    private val roads: ClosedRoads,
+    private val roads: TileFiles,
     private val due: suspend () -> AroundDue?,
     private val take: suspend (List<ByteArray>, Point) -> Unit,
 ) {
@@ -219,7 +80,7 @@ internal fun closedRoadsOf(
     state: StateFlow<UiState>,
     wallClock: () -> Long,
     fetch: suspend (String) -> ByteArray?,
-) = ClosedRoads(
+) = TileFiles(
     File(files, "closed"),
     io,
     fetch = { path -> fetch(BuildConfig.CLOSED_ROADS_URL + path) },
@@ -229,7 +90,7 @@ internal fun closedRoadsOf(
 
 internal fun closedAroundOf(
     scope: CoroutineScope,
-    roads: ClosedRoads,
+    roads: TileFiles,
     dispatchers: DriveDispatchers,
     core: () -> Core?,
     state: StateFlow<UiState>,
@@ -255,7 +116,7 @@ internal fun closedAroundOf(
 /** When the app starts, a region is kept or lookups are allowed, brings what closes in the regions on the device. */
 internal suspend fun keepClosedRoads(
     regions: Regions,
-    roads: ClosedRoads,
+    roads: TileFiles,
     state: StateFlow<UiState>,
 ) {
     val kept = regions.state.map { now -> now.rows.filter { it.keptBytes > 0 }.mapTo(HashSet()) { it.entry.id } }

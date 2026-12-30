@@ -14,6 +14,9 @@ use crate::way_match::geometry_of;
 /// How far a corner taken out of a boundary may lie from it, at first and at most.
 const FINEST_M: f64 = 5.0;
 const ROUGHEST_M: f64 = 1_000.0;
+/// Each try is this much rougher than the one before. With large steps the few that leave a boundary
+/// of thousands of corners both short enough and not across itself are jumped over.
+const ROUGHER: f64 = 1.25;
 
 /// A zone that at least one of the routes enters.
 #[derive(Debug, Clone, PartialEq)]
@@ -22,6 +25,8 @@ pub struct ZoneEntered {
     pub areas: Vec<Polygon>,
     /// The routes that enter it, by their place in the list asked about.
     pub routes: Vec<usize>,
+    /// One of them begins or ends in it, so no way around it would do.
+    pub holds_an_end: bool,
 }
 
 /// The query for the low emission zones around `routes`, which begin at one place. It holds the
@@ -59,7 +64,16 @@ pub fn read_zones_entered(
             ))
         })
         .filter_map(|zone| {
-            let enters = |samples: &Vec<_>| zone_stretches(zone, 0, None, samples, &mut Vec::new());
+            let mut holds_an_end = false;
+            let mut enters = |samples: &Vec<(f64, LatLng)>| {
+                let mut stretches = Vec::new();
+                let is_in = zone_stretches(zone, 0, None, samples, &mut stretches);
+                let length = samples.last().map_or(0.0, |(along, _)| *along);
+                holds_an_end |= stretches
+                    .iter()
+                    .any(|stretch| stretch.from.get() <= 0.0 || stretch.to.get() >= length);
+                is_in
+            };
             let routes: Vec<usize> = samples
                 .iter()
                 .enumerate()
@@ -69,6 +83,7 @@ pub fn read_zones_entered(
             (!routes.is_empty()).then(|| ZoneEntered {
                 areas: areas_of(zone).unwrap_or_default(),
                 routes,
+                holds_an_end,
             })
         });
     Ok(entered.take(MAX_ZONES).collect())
@@ -120,7 +135,7 @@ fn area_of(ring: Vec<LatLng>) -> Option<Polygon> {
         if let Ok(area) = Polygon::zone(line.simplified(Meters::new(tolerance))) {
             return Some(area);
         }
-        tolerance *= 2.0;
+        tolerance *= ROUGHER;
     }
     None
 }
@@ -196,11 +211,53 @@ mod tests {
             panic!("{found:?}")
         };
         assert_eq!(zone.routes, vec![1]);
+        assert!(!zone.holds_an_end);
         let [area] = zone.areas.as_slice() else {
             panic!("{:?}", zone.areas)
         };
         assert!(area.contains(at(1_100.0, 0.0)) && area.contains(at(1_900.0, 0.0)));
         assert!(!area.contains(at(2_100.0, 0.0)));
+    }
+
+    #[test]
+    fn a_zone_a_route_begins_or_ends_in_says_so_even_with_no_area() {
+        // A boundary that crosses itself is closed and yet no area.
+        let crossed: [(f64, f64); 5] = [
+            (1_000.0, -300.0),
+            (2_000.0, 300.0),
+            (2_000.0, -300.0),
+            (1_000.0, 300.0),
+            (1_000.0, -300.0),
+        ];
+        let through = read(&[zone(1, &[("outer", &crossed)])], &[route(&THROUGH)]);
+        let from_it = [(1_100.0, 0.0), (1_100.0, 3_000.0)];
+        let to_it = [(1_100.0, 3_000.0), (1_100.0, 0.0)];
+        assert!(through[0].areas.is_empty() && !through[0].holds_an_end);
+        for ends in [from_it, to_it] {
+            let found = read(&[zone(1, &[("outer", &crossed)])], &[route(&ends)]);
+            assert!(
+                found[0].areas.is_empty() && found[0].holds_an_end,
+                "{ends:?}"
+            );
+        }
+    }
+
+    /// As the zone around a large city: thousands of corners, and two sides so near each other that
+    /// most ways of taking corners out make them cross.
+    #[test]
+    fn a_boundary_that_few_ways_of_making_it_simpler_suit_still_gives_its_area() {
+        let wall = |far: f64, skipped: i32| {
+            (skipped..=1_200).map(move |step| {
+                let turn = f64::from(step) / 1_200.0 * 0.9 * std::f64::consts::TAU;
+                let far = far + if step % 2 == 0 { 0.0 } else { 22.0 };
+                (far * turn.cos(), far * turn.sin())
+            })
+        };
+        let mut ring: Vec<_> = wall(9_000.0, 0).chain(wall(8_980.0, 37).rev()).collect();
+        ring.push(ring[0]);
+        let into_it = [(0.0, 9_000.0), (0.0, 0.0)];
+        let found = read(&[zone(1, &[("outer", &ring)])], &[route(&into_it)]);
+        assert_eq!(found[0].areas.len(), 1);
     }
 
     #[test]

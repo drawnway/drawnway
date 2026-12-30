@@ -44,7 +44,7 @@ internal class FloodsOff(
         base: RoadChoice?,
     ): Driest? =
         on(choices, base)?.let(choices::zip)?.let { ways ->
-            ways.getOrNull(driest(ways))?.let { Driest(it.first, ways.placesMet(), ways.othersFloodMore(it), ways.wetter()) }
+            ways.getOrNull(driest(ways))?.let { Driest(it.first, ways.placesMet(), ways.othersFloodMore(it), ways.wetter(), choices) }
         }
 }
 
@@ -56,6 +56,8 @@ internal class Driest(
     val drier: Boolean = false,
     /** Those that flood more than it. */
     val wetter: List<RoadChoice> = emptyList(),
+    /** All those looked at. */
+    val among: List<RoadChoice> = emptyList(),
 )
 
 /**

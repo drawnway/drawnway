@@ -122,6 +122,14 @@ class FloodsTest {
         }
 
     @Test
+    fun aWayBesideOneThatNoServiceCoversIsStillAskedAbout() =
+        scope.runTest {
+            finder.on(listOf(way, FloodWay(LINE, 1_100.0, LENGTH_M)))
+
+            assertEquals(listOf("forecast", "warnings", "open warnings"), asked)
+        }
+
+    @Test
     fun aListThatCannotBeReadIsAskedForOnceForAllTheWays() =
         scope.runTest {
             preferences = preferences.copy(weatherAhead = false)

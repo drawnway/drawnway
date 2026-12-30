@@ -36,6 +36,14 @@ fn shared(parts: &[(f64, f64)], old: &Polyline, new: &Polyline) -> Vec<(f64, f64
             let turned = goes.difference(new.bearing_around(hit.along, near));
             turned.min(180.0 - turned) <= SAME_ROAD_DEG
         });
+        // One for each time it passes, the nearest: the ends of the segments beside it are near too.
+        found.dedup_by(|next, last| {
+            let same_pass = next.along.get() - last.along.get() <= 2.0 * SAME_ROAD_M;
+            if same_pass && next.lateral.get() < last.lateral.get() {
+                *last = *next;
+            }
+            same_pass
+        });
         found.into_iter().map(|hit| hit.along.get()).collect()
     };
     let mut found: Vec<(f64, f64)> = Vec::new();
@@ -356,5 +364,22 @@ mod tests {
         // Nor does what is carried grow with every new route.
         let again = next.for_next_route(&new, &new).for_next_route(&new, &new);
         assert_eq!(again.told.len(), 2, "{:?}", again.told);
+    }
+
+    #[test]
+    fn what_was_told_does_not_grow_with_each_new_route() {
+        let at = |step: u32| LatLng::new(0.0, f64::from(step) * 10.0 / DEGREE_M).unwrap();
+        let line = Polyline::new((0..=500).map(at).collect()).unwrap();
+        let mut warning = FloodWarning::default();
+        warning.take(&[part(1_000.0, 1_010.0)]);
+        assert_eq!(told(&mut warning, 0, 900).len(), 1);
+        for _ in 0..5 {
+            warning = warning.for_next_route(&line, &line);
+        }
+        let [(from, to)] = warning.told.as_slice() else {
+            panic!("{:?}", warning.told)
+        };
+        assert!((from - 1_000.0).abs() < 0.1, "{from}");
+        assert!((to - 1_010.0).abs() < 0.1, "{to}");
     }
 }

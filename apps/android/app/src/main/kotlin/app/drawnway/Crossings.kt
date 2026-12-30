@@ -294,8 +294,9 @@ internal fun List<Counted>.withDriestFirst(
     return first + rest
 }
 
-/** Those known to flood more, with what [driest] tells: the one the driver picked may not be among the routes it looked at. */
-internal fun RoadPlan.wetterWith(driest: Driest?): List<RoadChoice> = wetter + driest?.wetter.orEmpty()
+/** Those known to flood more, by what [driest] tells, and by what was known of one it did not look at. */
+internal fun RoadPlan.wetterWith(driest: Driest?): List<RoadChoice> =
+    wetter.filter { known -> driest?.among.orEmpty().none { it === known } } + driest?.wetter.orEmpty()
 
 /** The plan with these routes in place of its own. The one the driver selected stays selected. */
 internal fun RoadPlan.withRoutes(routes: List<Counted>): RoadPlan {

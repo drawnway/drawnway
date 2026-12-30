@@ -117,7 +117,10 @@ class CrossingsTest {
         val (picked, other, better) = listOf(way(1.0), way(2.0), way(3.0))
         val plan = RoadPlan(choices = listOf(other, picked), wetter = listOf(picked)).picking(1)
 
-        assertEquals(listOf(picked, other), plan.wetterWith(Driest(better, emptyList(), wetter = listOf(other))))
+        val among = listOf(better, other)
+        assertEquals(listOf(picked, other), plan.wetterWith(Driest(better, emptyList(), wetter = listOf(other), among = among)))
+        // Looked at again, it no longer floods more.
+        assertEquals(emptyList<RoadChoice>(), plan.wetterWith(Driest(better, emptyList(), among = among + picked)))
         assertEquals(listOf(picked), plan.wetterWith(null))
     }
 

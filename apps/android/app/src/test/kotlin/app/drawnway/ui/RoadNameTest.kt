@@ -68,11 +68,21 @@ class RoadNameTest {
     @Test
     fun theMapIsReadAgainAfterAStretchOrAWhileWithNoName() {
         val reads = NameReads()
-        assertTrue(reads.isDue(at(0.0, 0.0), nowMs = 0, found = false))
+        assertTrue(reads.isDue(at(0.0, 0.0), nowMs = 0, found = false, named = false))
         reads.read(at(0.0, 0.0), nowMs = 1_000)
-        assertFalse(reads.isDue(at(0.0, 990.0), nowMs = 60_000, found = true))
-        assertTrue(reads.isDue(at(0.0, 1_001.0), nowMs = 2_000, found = true))
-        assertFalse(reads.isDue(at(0.0, 20.0), nowMs = 2_000, found = false))
-        assertTrue(reads.isDue(at(0.0, 20.0), nowMs = 6_000, found = false))
+        assertFalse(reads.isDue(at(0.0, 990.0), nowMs = 60_000, found = true, named = true))
+        assertTrue(reads.isDue(at(0.0, 1_001.0), nowMs = 2_000, found = true, named = true))
+        assertFalse(reads.isDue(at(0.0, 20.0), nowMs = 2_000, found = false, named = false))
+        assertTrue(reads.isDue(at(0.0, 20.0), nowMs = 6_000, found = false, named = false))
+    }
+
+    @Test
+    fun withNoNameUnderTheVehicleTheMapIsReadAgainSoonerAsItLoadsWhatIsOnScreen() {
+        val reads = NameReads()
+        reads.read(at(0.0, 0.0), nowMs = 0)
+        assertTrue(reads.isDue(at(0.0, 210.0), nowMs = 5_000, found = true, named = false))
+        assertFalse(reads.isDue(at(0.0, 210.0), nowMs = 4_000, found = true, named = false))
+        assertFalse(reads.isDue(at(0.0, 190.0), nowMs = 60_000, found = true, named = false))
+        assertFalse(reads.isDue(at(0.0, 210.0), nowMs = 60_000, found = true, named = true))
     }
 }

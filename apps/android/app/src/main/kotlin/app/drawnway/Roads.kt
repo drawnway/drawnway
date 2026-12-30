@@ -29,8 +29,8 @@ sealed interface PlaceSearch {
 internal class Roads(
     private val state: MutableStateFlow<UiState>,
     private val service: RoadService,
-    /** Where the search is ranked around when nobody knows where the driver is: what the map shows. */
-    private val near: () -> Point?,
+    /** Where a search by name looks first when nobody says where the driver is. */
+    val near: () -> Point?,
     /** Searches the regions kept on the device, for when the service cannot be reached. */
     private val finder: PlaceFinder,
     private val houses: HouseNumbers,

@@ -11,7 +11,7 @@ internal class RefusedListViewModel : ViewModel() {
     fun editorOf(session: DriveSession): RefusedListEditor {
         held?.let { (of, editor) -> if (of === session) return editor }
         val streets =
-            NativeRefusedStreets(session.roadService, near = { session.maps.visible?.middleWhenClose() }, compute = Dispatchers.Default)
+            NativeRefusedStreets(session.roadService, near = session.roads.near, compute = Dispatchers.Default)
         val editor =
             RefusedListEditor(
                 viewModelScope,

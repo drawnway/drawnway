@@ -82,7 +82,7 @@ class LowEmissionOffTest {
     @Test
     fun aZoneWithNoKnownBoundaryIsToldAndNotAskedAbout() =
         runTest {
-            val answer = off(listOf(first), listOf(EmissionZone(emptyList(), listOf(0u), holdsAnEnd = false)))
+            val answer = off(listOf(first), listOf(EmissionZone(emptyList(), listOf(0u), avoidable = true)))
 
             assertEquals(Problem.LowEmissionNoWay, answer.notice)
             assertEquals(emptyList<Any>(), asked)
@@ -91,7 +91,7 @@ class LowEmissionOffTest {
     @Test
     fun aTripInsideAZoneIsNotToldThatNoWayAroundWasFound() =
         runTest {
-            val inside = EmissionZone(emptyList(), listOf(0u), holdsAnEnd = true)
+            val inside = EmissionZone(emptyList(), listOf(0u), avoidable = false)
 
             assertEquals(Problem.LowEmissionInside, off(listOf(first), listOf(inside)).notice)
             assertEquals(emptyList<Any>(), asked)
@@ -100,7 +100,7 @@ class LowEmissionOffTest {
     @Test
     fun afterTheLastTryAZoneThatHoldsAnEndIsNamedAsThat() =
         runTest {
-            val inside = EmissionZone(emptyList(), listOf(0u), holdsAnEnd = true)
+            val inside = EmissionZone(emptyList(), listOf(0u), avoidable = false)
             val found = arrayOf(listOf(zone(INNER, 0u), inside), listOf(zone(OUTER, 0u), inside), listOf(inside))
 
             assertEquals(Problem.LowEmissionInside, off(listOf(first), *found, around = routes(other)).notice)
@@ -145,7 +145,7 @@ class LowEmissionOffTest {
     private fun zone(
         outline: List<Point>,
         vararg routes: UInt,
-    ) = EmissionZone(listOf(outline), routes.toList(), holdsAnEnd = false)
+    ) = EmissionZone(listOf(outline), routes.toList(), avoidable = true)
 
     private fun routes(vararg choices: RoadChoice) = PlanAnswer.Routes(choices.toList(), emptyList(), emptyList())
 

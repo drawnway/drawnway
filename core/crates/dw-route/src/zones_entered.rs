@@ -25,8 +25,8 @@ pub struct ZoneEntered {
     pub areas: Vec<Polygon>,
     /// The routes that enter it, by their place in the list asked about.
     pub routes: Vec<usize>,
-    /// One of them begins or ends in it, so no way around it would do.
-    pub holds_an_end: bool,
+    /// They enter a part of it where none of them begins or ends, so another way could stay out.
+    pub avoidable: bool,
 }
 
 /// The query for the low emission zones around `routes`, which begin at one place. It holds the
@@ -64,29 +64,48 @@ pub fn read_zones_entered(
             ))
         })
         .filter_map(|zone| {
+            let mut stretches = Vec::new();
             let mut holds_an_end = false;
-            let mut enters = |samples: &Vec<(f64, LatLng)>| {
-                let mut stretches = Vec::new();
-                let is_in = zone_stretches(zone, 0, None, samples, &mut stretches);
-                let length = samples.last().map_or(0.0, |(along, _)| *along);
-                holds_an_end |= stretches
-                    .iter()
-                    .any(|stretch| stretch.from.get() <= 0.0 || stretch.to.get() >= length);
-                is_in
+            let mut entering = Vec::new();
+            for (index, samples) in samples.iter().enumerate() {
+                stretches.clear();
+                if zone_stretches(zone, 0, None, samples, &mut stretches) {
+                    entering.push(index);
+                    let length = samples.last().map_or(0.0, |(along, _)| *along);
+                    holds_an_end |= stretches
+                        .iter()
+                        .any(|stretch| stretch.from.get() <= 0.0 || stretch.to.get() >= length);
+                }
+            }
+            if entering.is_empty() {
+                return None;
+            }
+            let areas = areas_of(zone).unwrap_or_default();
+            // With no area to look at, the zone is one part.
+            let avoidable = if areas.is_empty() {
+                !holds_an_end
+            } else {
+                areas.iter().any(|area| is_only_crossed(area, routes))
             };
-            let routes: Vec<usize> = samples
-                .iter()
-                .enumerate()
-                .filter(|(_, samples)| enters(samples))
-                .map(|(index, _)| index)
-                .collect();
-            (!routes.is_empty()).then(|| ZoneEntered {
-                areas: areas_of(zone).unwrap_or_default(),
-                routes,
-                holds_an_end,
+            Some(ZoneEntered {
+                areas,
+                routes: entering,
+                avoidable,
             })
         });
     Ok(entered.take(MAX_ZONES).collect())
+}
+
+/// Whether a route goes through `area` and none begins or ends in it.
+fn is_only_crossed(area: &Polygon, routes: &[Polyline]) -> bool {
+    let ends = |route: &Polyline| {
+        let points = route.points();
+        [points.first(), points.last()]
+            .into_iter()
+            .flatten()
+            .any(|&end| area.contains(end))
+    };
+    !routes.iter().any(ends) && routes.iter().any(|route| !area.stretches(route).is_empty())
 }
 
 /// The areas inside the outer boundaries of a zone. A hole in it is taken as part of it. None
@@ -211,7 +230,7 @@ mod tests {
             panic!("{found:?}")
         };
         assert_eq!(zone.routes, vec![1]);
-        assert!(!zone.holds_an_end);
+        assert!(zone.avoidable);
         let [area] = zone.areas.as_slice() else {
             panic!("{:?}", zone.areas)
         };
@@ -220,7 +239,7 @@ mod tests {
     }
 
     #[test]
-    fn a_zone_a_route_begins_or_ends_in_says_so_even_with_no_area() {
+    fn a_zone_a_route_begins_or_ends_in_is_not_avoidable_even_with_no_area() {
         // A boundary that crosses itself is closed and yet no area.
         let crossed: [(f64, f64); 5] = [
             (1_000.0, -300.0),
@@ -232,14 +251,33 @@ mod tests {
         let through = read(&[zone(1, &[("outer", &crossed)])], &[route(&THROUGH)]);
         let from_it = [(1_100.0, 0.0), (1_100.0, 3_000.0)];
         let to_it = [(1_100.0, 3_000.0), (1_100.0, 0.0)];
-        assert!(through[0].areas.is_empty() && !through[0].holds_an_end);
+        assert!(through[0].areas.is_empty() && through[0].avoidable);
         for ends in [from_it, to_it] {
             let found = read(&[zone(1, &[("outer", &crossed)])], &[route(&ends)]);
-            assert!(
-                found[0].areas.is_empty() && found[0].holds_an_end,
-                "{ends:?}"
-            );
+            assert!(found[0].areas.is_empty() && !found[0].avoidable, "{ends:?}");
         }
+    }
+
+    #[test]
+    fn a_part_the_route_never_enters_does_not_make_a_zone_avoidable() {
+        let square = |east: f64| {
+            [
+                (east, -300.0),
+                (east + 500.0, -300.0),
+                (east + 500.0, 300.0),
+                (east, 300.0),
+                (east, -300.0),
+            ]
+        };
+        let around_the_start = square(-250.0);
+        let far_away = square(9_000.0);
+        let on_the_way = square(1_000.0);
+        let avoidable = |parts: &[&[(f64, f64)]]| {
+            let members: Vec<_> = parts.iter().map(|part| ("outer", *part)).collect();
+            read(&[zone(1, &members)], &[route(&THROUGH)])[0].avoidable
+        };
+        assert!(!avoidable(&[&around_the_start, &far_away]));
+        assert!(avoidable(&[&around_the_start, &on_the_way]));
     }
 
     /// As the zone around a large city: thousands of corners, and two sides so near each other that

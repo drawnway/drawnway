@@ -94,7 +94,8 @@ internal suspend fun offEmissionZones(
     return when {
         zones.isEmpty() -> answer
         clear.isNotEmpty() -> answer.with(choices = clear)
-        rounds == 0 -> answer.with(notice = zones.whyEntered())
+        zones.none { it.avoidable } -> answer.with(notice = Problem.LowEmissionInside)
+        rounds == 0 -> answer.with(notice = Problem.LowEmissionNoWay)
         else -> askedAround(answer, zones, apart, around) { offEmissionZones(it, entered, apart, rounds - 1, around) }
     }
 }
@@ -107,7 +108,7 @@ private suspend fun askedAround(
     checked: suspend (PlanAnswer.Routes) -> PlanAnswer.Routes,
 ): PlanAnswer.Routes {
     // One whose boundary cannot be told cannot be gone around, which matters only when it could be.
-    if (zones.any { it.outlines.isEmpty() && !it.holdsAnEnd }) return answer.with(notice = Problem.LowEmissionNoWay)
+    if (zones.any { it.outlines.isEmpty() && it.avoidable }) return answer.with(notice = Problem.LowEmissionNoWay)
     val off = apart(answer.lowEmission + zones.flatMap { it.outlines })
     // Nothing more to keep off than before: what is still entered holds a place of the trip.
     val other = if (off.size <= answer.lowEmission.size) PlanAnswer.Failed(Problem.InsideZone) else around(off)
@@ -116,9 +117,6 @@ private suspend fun askedAround(
         is PlanAnswer.Failed -> answer.with(notice = noticeOf(other.problem))
     }
 }
-
-/** A trip that begins or ends in every zone it enters has no way around to be looked for. */
-private fun List<EmissionZone>.whyEntered(): Problem = if (all { it.holdsAnEnd }) Problem.LowEmissionInside else Problem.LowEmissionNoWay
 
 private fun noticeOf(problem: Problem): Problem =
     when (problem) {

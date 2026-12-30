@@ -189,8 +189,8 @@ pub struct EmissionZone {
     pub outlines: Vec<Vec<Point>>,
     /// The routes that enter it, by their place in the list asked about.
     pub routes: Vec<u32>,
-    /// One of them begins or ends in it, so no way around it would do.
-    pub holds_an_end: bool,
+    /// They enter a part of it where none of them begins or ends, so another way could stay out.
+    pub avoidable: bool,
 }
 
 fn lines_of(routes: &[Vec<u8>]) -> Result<Vec<dw_geo::Polyline>, CoreError> {
@@ -241,7 +241,7 @@ pub fn emission_zones(routes: Vec<Vec<u8>>, answer: &[u8]) -> Result<Vec<Emissio
                 .into_iter()
                 .filter_map(|index| u32::try_from(index).ok())
                 .collect(),
-            holds_an_end: zone.holds_an_end,
+            avoidable: zone.avoidable,
         })
         .collect())
 }

@@ -88,11 +88,13 @@ microphone. Set to follow the daylight, the map also goes dark in a long tunnel.
 lock, reorder, undo, and open a saved plan again to change it. Cut a saved route in two, join two of them, or compare two on
 one map: distance, crossings without a traffic light, tolls, climb. Climbs along the line, and the rain, fog, storm or strong wind you
 meet on it if you leave now. Set a time
-to leave, or start from an appointment in the calendar, if you allow it. Compare other ways for one
+to leave, or start from an appointment in the calendar, if you allow it. While it rains hard, the
+calculated route that floods least goes first, and the others stay in the list. Compare other ways for one
 leg of the drawing and keep the rest. Put routes in folders and drive them as the stages of a trip.
 
 **The road ahead.** Lanes to take on calculated routes, limits that hold only at some hours, low
-emission zones, with a switch to keep off them, the start of a lane for cars with several people, school zones, cameras near the route, low sun in your eyes, a preference for lit streets at
+emission zones, with a switch to keep off them, places that flood, shown and told only while it rains hard on your
+way or an official flood warning holds there, the start of a lane for cars with several people, school zones, cameras near the route, low sun in your eyes, a preference for lit streets at
 night, and a break suggested with rest places ahead. Each depends on what the open map knows
 there. Mark a hole, a bump or a camera of your own with a tap and
 be told the next time you pass. Each kind of alert has its own sound switch. Found a road closed? Mark it, and the way back to your line avoids it. Before you start,

@@ -97,13 +97,14 @@ class ElectricDriveTest {
         val drive = MutableStateFlow<DriveState?>(null)
         val charge = ChargeActions(startPercent = 40)
         val kept = mutableListOf<Int>()
+        var waysAsked = 0
         private val dispatcher = StandardTestDispatcher(scope.testScheduler)
         val electric =
             ElectricDrive(
                 state,
                 drive,
                 charge,
-                ElectricOutside({}, {}, {}, state::showCharger, {}, { kept += it }),
+                ElectricOutside({}, {}, { waysAsked++ }, state::showCharger, {}, { kept += it }),
                 scope.backgroundScope,
                 DriveDispatchers(dispatcher, dispatcher, dispatcher, dispatcher),
             ) { _, battery, _, _ -> Meter(battery.nowPercent, next) }
@@ -164,6 +165,7 @@ class ElectricDriveTest {
             testScheduler.runCurrent()
 
             assertFalse(trip.state.value.toCharger)
+            assertEquals("to the charger, and then back to the line", 2, trip.waysAsked)
         }
 
     @Test

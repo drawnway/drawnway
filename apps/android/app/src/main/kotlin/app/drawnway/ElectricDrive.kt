@@ -140,11 +140,6 @@ internal class ElectricDrive(
     private fun reset() {
         dropMeter()
         built = null
-        letGo()
-    }
-
-    /** Nothing is known of the charge any more, so the driver is on the way to no charger either. */
-    private fun letGo() {
         if (detouring) outside.setStop(false)
         if (shown.value.target != null) outside.show(state.value.route, null)
         shown.value = ChargeView()
@@ -178,7 +173,9 @@ internal class ElectricDrive(
         shown.update { it.copy(asking = false) }
         val battery = car.battery(charge.percent.value)
         if (battery == null) {
-            letGo()
+            // On the way to a charger the path held leads there: the way back to the line takes its place.
+            if (detouring) back()
+            shown.value = ChargeView()
             return
         }
         building =

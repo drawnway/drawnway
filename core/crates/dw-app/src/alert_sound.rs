@@ -16,6 +16,7 @@ pub enum AlertSound {
     SunGlare,
     SchoolZones,
     ClosedRoads,
+    Floods,
 }
 
 impl AlertSound {
@@ -40,6 +41,7 @@ impl AlertSound {
             Status::Toll => Some(Self::Tolls),
             Status::SunGlare => Some(Self::SunGlare),
             Status::ClosedRoad => Some(Self::ClosedRoads),
+            Status::FloodProne => Some(Self::Floods),
             _ => None,
         }
     }

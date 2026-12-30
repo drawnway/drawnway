@@ -86,6 +86,7 @@ status-hole = hole ahead
 status-level-crossing = level crossing ahead
 status-unpaved = unpaved road ahead
 status-rough-paving = rough paving ahead
+status-flood-prone = stretch that floods in heavy rain ahead
 status-closed-road = road closed ahead
 average-zone-limit = average speed zone, limit { $limit }
 stretch-length = { $said }, for { $distance }

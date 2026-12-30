@@ -66,6 +66,7 @@ pub(crate) fn model(locale: Locale) -> Model {
         crossing_alerts: true,
         rough_alerts: true,
         closed_alerts: true,
+        flood_alerts: true,
         road_limit: RoadLimitShown::default(),
         sign_warning: false,
         way_back: crate::WayBackMode::default(),
@@ -2591,6 +2592,65 @@ fn a_rough_stretch_is_told_once_before_it_starts() {
         "Unpaved road ahead, for 400 meters",
     ];
     assert_eq!(drive.spoken, said);
+}
+
+fn floods_on(stretches: &[(f64, f64)]) -> Input {
+    let ahead = stretches.iter().map(|&(from, to)| dw_route::FloodStretch {
+        from: Meters::new(from),
+        to: Meters::new(to),
+    });
+    Input::SetFloodsAhead(ahead.collect())
+}
+
+#[test]
+fn a_place_that_floods_is_shown_and_said_once_before_it_starts() {
+    let route = route();
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(floods_on(&[(800.0, 1_200.0)]), 0);
+    let at = drive.along(route.line(), 0.0, 400.0, 1_000);
+    assert!(drive.model.drive_view().unwrap().hazard.is_none());
+    let at = drive.along(route.line(), 400.0, 700.0, at);
+    let ahead = drive.model.drive_view().unwrap().hazard.unwrap();
+    assert_eq!(ahead.kind, crate::HazardKind::Flood);
+    assert_eq!(ahead.length, Some(Meters::new(400.0)));
+    // The same place in the next reading is not told again.
+    drive.send(floods_on(&[(800.0, 1_200.0)]), at);
+    drive.along(route.line(), 700.0, 1_500.0, at);
+    assert_eq!(hazards_told(&drive), 1);
+    let said = ["Stretch that floods in heavy rain ahead, for 400 meters"];
+    assert_eq!(drive.spoken, said);
+}
+
+#[test]
+fn a_place_that_floods_is_told_when_its_switch_goes_on_before_it() {
+    let route = route();
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(Input::SetHazardAlerts(crate::HazardKind::Flood, false), 0);
+    drive.send(floods_on(&[(800.0, 1_200.0)]), 0);
+    let at = drive.along(route.line(), 0.0, 600.0, 1_000);
+    assert_eq!(hazards_told(&drive), 0);
+    assert!(drive.model.drive_view().unwrap().hazard.is_none());
+    drive.send(Input::SetHazardAlerts(crate::HazardKind::Flood, true), at);
+    drive.along(route.line(), 600.0, 700.0, at);
+    assert_eq!(hazards_told(&drive), 1);
+}
+
+#[test]
+fn a_place_that_floods_on_the_route_left_behind_is_not_told_on_the_new_one() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(floods_on(&[(800.0, 1_200.0)]), 0);
+    let path = line(&[(2_000.0, 0.0)]);
+    let now = drive.along(&path, 0.0, 300.0, 1_000);
+    drive.send(
+        Input::ChangeRoute {
+            route: route(),
+            kind: RouteKind::Drawn,
+            rerouted: false,
+        },
+        now,
+    );
+    drive.along(&path, 300.0, 780.0, now + 1_000);
+    assert_eq!(hazards_told(&drive), 0);
 }
 
 #[test]

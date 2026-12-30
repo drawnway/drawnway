@@ -89,6 +89,8 @@ pub enum Status {
     RoughPaving,
     /// The road ahead is closed to cars at this hour.
     ClosedRoad,
+    /// A stretch that floods is coming up, and it rains hard there.
+    FloodProne,
     /// A speed camera stands near the route, not on it: it may be of another road.
     CameraNear,
     /// The route is about to enter a low emission zone.
@@ -254,6 +256,7 @@ impl Prompt {
                 | Status::AverageZoneEnd
                 | Status::LevelCrossing
                 | Status::ClosedRoad
+                | Status::FloodProne
                 | Status::CameraNear
                 | Status::LowEmissionZone
                 | Status::SchoolZone

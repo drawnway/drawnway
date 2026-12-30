@@ -128,6 +128,7 @@ may hold different words in different languages, as word order differs.
 | `status-level-crossing` | Level crossing ahead |
 | `status-unpaved` | Unpaved road ahead |
 | `status-rough-paving` | Rough paving ahead |
+| `status-flood-prone` | Stretch that floods in heavy rain ahead |
 | `status-closed-road` | Road closed ahead |
 | `status-camera-near` | Speed camera near the route |
 | `status-low-emission` | Low emission zone ahead |
@@ -316,6 +317,7 @@ may hold different words in different languages, as word order differs.
 | `status-level-crossing` | Passagem de nível à frente |
 | `status-unpaved` | Estrada de terra à frente |
 | `status-rough-paving` | Paralelepípedo à frente |
+| `status-flood-prone` | Trecho que alaga com chuva forte à frente |
 | `status-closed-road` | Via interditada à frente |
 | `status-camera-near` | Radar perto da rota |
 | `status-low-emission` | Zona de baixa emissão à frente |
@@ -504,6 +506,7 @@ may hold different words in different languages, as word order differs.
 | `status-level-crossing` | Paso a nivel más adelante |
 | `status-unpaved` | Camino sin asfaltar más adelante |
 | `status-rough-paving` | Empedrado más adelante |
+| `status-flood-prone` | Tramo que se inunda con lluvia fuerte más adelante |
 | `status-closed-road` | Vía cortada más adelante |
 | `status-camera-near` | Radar cerca de la ruta |
 | `status-low-emission` | Zona de bajas emisiones más adelante |
@@ -692,6 +695,7 @@ may hold different words in different languages, as word order differs.
 | `status-level-crossing` | 前方有铁路道口 |
 | `status-unpaved` | 前方为未铺装路面 |
 | `status-rough-paving` | 前方为石块路面 |
+| `status-flood-prone` | 前方路段遇强降雨易积水 |
 | `status-closed-road` | 前方道路封闭 |
 | `status-camera-near` | 路线附近有测速摄像头 |
 | `status-low-emission` | 前方是低排放区 |

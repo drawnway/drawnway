@@ -1,0 +1,135 @@
+//! The warning before a place that floods. Such stretches come only for the parts of the route
+//! where it rains hard, and a city has many: each is shown, and one is said for a run of them.
+
+use dw_geo::{Kph, Meters};
+use dw_route::FloodStretch;
+
+use crate::alerts::{HazardAhead, HazardAlert, HazardKind};
+
+/// One this close after the last one said is part of the same run.
+const RUN_M: f64 = 2_000.0;
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct FloodWarning {
+    /// In the order they are met.
+    ahead: Vec<FloodStretch>,
+    /// Where the last one told of ends. One that starts before this was already told.
+    told_to: Option<f64>,
+    /// Where the last one said ends.
+    said_to: Option<f64>,
+}
+
+impl FloodWarning {
+    /// Takes what is known now in place of what was. What was told of stays told.
+    pub(crate) fn take(&mut self, found: &[FloodStretch]) {
+        self.ahead = found
+            .iter()
+            .copied()
+            .filter(|part| {
+                let (from, to) = (part.from.get(), part.to.get());
+                from.is_finite() && to.is_finite() && from < to
+            })
+            .collect();
+        self.ahead
+            .sort_by(|a, b| a.from.get().total_cmp(&b.from.get()));
+    }
+
+    fn next(&self, along: Meters) -> Option<FloodStretch> {
+        let ahead = self.ahead.iter();
+        ahead.copied().find(|part| part.from.get() >= along.get())
+    }
+
+    /// The stretch to tell the driver of now, once for each, with how long it goes on.
+    pub(crate) fn advance(&mut self, along: Meters, speed: Kph) -> Option<(HazardAlert, Meters)> {
+        let kind = HazardKind::Flood;
+        let next = self.next(along)?;
+        let (from, to) = (next.from.get(), next.to.get());
+        let told = self.told_to.is_some_and(|told| from < told);
+        if told || from - along.get() > kind.warn_distance(speed) {
+            return None;
+        }
+        self.told_to = Some(to);
+        let spoken = self.said_to.is_none_or(|said| from - said > RUN_M);
+        if spoken {
+            self.said_to = Some(to);
+        }
+        Some((HazardAlert { kind, spoken }, Meters::new(to - from)))
+    }
+
+    /// The sentence was not taken: the next one of its run is said in its place.
+    pub(crate) const fn unsaid(&mut self) {
+        self.said_to = None;
+    }
+
+    /// The stretch the driver was told of and has not reached yet.
+    pub(crate) fn hazard_ahead(&self, along: Meters) -> Option<HazardAhead> {
+        let next = self.next(along)?;
+        self.told_to
+            .filter(|&told| next.from.get() < told)
+            .map(|_| HazardAhead {
+                kind: HazardKind::Flood,
+                distance: Meters::new(next.from.get() - along.get()),
+                length: Some(Meters::new(next.to.get() - next.from.get())),
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn part(from: f64, to: f64) -> FloodStretch {
+        FloodStretch {
+            from: Meters::new(from),
+            to: Meters::new(to),
+        }
+    }
+
+    /// Where each is told of on the way at a steady speed, and whether it is said.
+    fn told(warning: &mut FloodWarning, from: u32, to: u32) -> Vec<(f64, bool)> {
+        (from..to)
+            .step_by(10)
+            .filter_map(|along| {
+                let along = f64::from(along);
+                let (alert, _) = warning.advance(Meters::new(along), Kph::new(60.0))?;
+                Some((along, alert.spoken))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn each_is_told_once_and_a_run_of_them_is_said_once() {
+        let mut warning = FloodWarning::default();
+        warning.take(&[
+            part(6_000.0, 6_100.0),
+            part(1_000.0, 1_500.0),
+            part(2_000.0, 2_100.0),
+        ]);
+        let all = told(&mut warning, 0, 7_000);
+        let said: Vec<bool> = all.iter().map(|one| one.1).collect();
+        assert_eq!(said, [true, false, true], "{all:?}");
+        assert!(all[0].0 < 700.0, "{all:?}");
+    }
+
+    #[test]
+    fn a_new_reading_does_not_tell_the_same_place_again() {
+        let mut warning = FloodWarning::default();
+        warning.take(&[part(1_000.0, 1_500.0)]);
+        assert_eq!(told(&mut warning, 0, 900).len(), 1);
+        warning.take(&[part(1_000.0, 1_500.0), part(9_000.0, 9_100.0)]);
+        assert_eq!(told(&mut warning, 900, 1_500), []);
+        let ahead = warning.hazard_ahead(Meters::new(950.0)).unwrap();
+        assert_eq!(ahead.distance, Meters::new(50.0));
+        assert_eq!(ahead.length, Some(Meters::new(500.0)));
+        assert_eq!(warning.hazard_ahead(Meters::new(1_600.0)), None);
+    }
+
+    #[test]
+    fn a_sentence_not_taken_is_said_for_the_next_of_the_run() {
+        let mut warning = FloodWarning::default();
+        warning.take(&[part(1_000.0, 1_100.0), part(2_000.0, 2_100.0)]);
+        assert_eq!(told(&mut warning, 0, 1_050).len(), 1);
+        warning.unsaid();
+        assert!(told(&mut warning, 1_050, 2_000)[0].1);
+    }
+}

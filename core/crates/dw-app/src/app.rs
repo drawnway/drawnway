@@ -6,8 +6,8 @@ use dw_nav::{
     RouteKind, Side, Stage, Trip, WayBackAsk, WayBackNext,
 };
 use dw_route::{
-    CarpoolStretch, ClosedRoad, LineNote, Maneuver, ManeuverKind, RoadLimits, RoadPoints,
-    RoadRules, Route, SignStyle, SpeedLimitSource, WeatherAhead, road_here_request,
+    CarpoolStretch, ClosedRoad, FloodStretch, LineNote, Maneuver, ManeuverKind, RoadLimits,
+    RoadPoints, RoadRules, Route, SignStyle, SpeedLimitSource, WeatherAhead, road_here_request,
 };
 use dw_voice::{
     Catalog, Cue, Locale, Priority, Prompt, SpokenPrice, Status, Units, Verbosity, VoiceError,
@@ -22,6 +22,7 @@ use crate::assist::{Assist, Assists, LowEmissionAhead, RulesAhead, TollAhead, da
 use crate::clock::Clock;
 use crate::closed::{Closed, Notice};
 use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
+use crate::flood::FloodWarning;
 use crate::free::{FreeDrive, Thing};
 use crate::kept::{KeptAhead, KeptStretch};
 use crate::notes::NotesAhead;
@@ -135,6 +136,9 @@ pub enum Input {
     /// Only the dangerous kinds are told. It replaces what was known and lasts as long as the
     /// route does. Without a trip on a route it is dropped.
     SetWeatherAhead(Vec<WeatherAhead>),
+    /// The stretches of the route of the trip under way that flood, only those where it rains
+    /// hard, in meters along it. It replaces what was known and lasts as long as the route does.
+    SetFloodsAhead(Vec<FloodStretch>),
     /// The turns the driver missed on earlier trips, to be told of from farther away. They
     /// replace those known before.
     SetMissedTurns(Vec<LatLng>),
@@ -317,6 +321,8 @@ pub struct Settings {
     pub rough_alerts: bool,
     /// Whether to warn, on a drive with no route, of a road ahead that is closed at this hour.
     pub closed_alerts: bool,
+    /// Whether to warn of a place ahead that floods, while it rains hard there.
+    pub flood_alerts: bool,
     /// What of the limit of the road is shown.
     pub road_limit: RoadLimitShown,
     /// Whether going over the signs of the road is warned of with no speed chosen.
@@ -357,6 +363,7 @@ impl Default for Settings {
             crossing_alerts: true,
             rough_alerts: true,
             closed_alerts: true,
+            flood_alerts: true,
             road_limit: RoadLimitShown::default(),
             sign_warning: false,
             way_back: WayBackMode::default(),
@@ -384,6 +391,7 @@ impl Settings {
             HazardKind::LevelCrossing => self.crossing_alerts,
             HazardKind::Unpaved | HazardKind::RoughPaving => self.rough_alerts,
             HazardKind::ClosedRoad => self.closed_alerts,
+            HazardKind::Flood => self.flood_alerts,
         }
     }
 
@@ -393,6 +401,7 @@ impl Settings {
             HazardKind::LevelCrossing => self.crossing_alerts = on,
             HazardKind::Unpaved | HazardKind::RoughPaving => self.rough_alerts = on,
             HazardKind::ClosedRoad => self.closed_alerts = on,
+            HazardKind::Flood => self.flood_alerts = on,
         }
     }
 
@@ -433,6 +442,7 @@ pub struct Model {
     /// Which rough stretch the driver was told of. It outlives a new set of limits for the
     /// same route, so nothing is said twice.
     rough: RoughWarning,
+    floods: FloodWarning,
     /// What the driver wrote on the same route.
     notes: NotesAhead,
     weather: WeatherOnWay,
@@ -518,6 +528,7 @@ impl Model {
             countries: Vec::new(),
             road_limits: None,
             rough: RoughWarning::default(),
+            floods: FloodWarning::default(),
             notes: NotesAhead::default(),
             weather: WeatherOnWay::default(),
             own: OwnAlerts::default(),
@@ -735,9 +746,14 @@ impl Model {
             .as_deref()
             .and_then(|limits| self.rough.ahead(limits, along))
             .filter(|hazard| settings.warns(hazard.kind));
+        let flood = self
+            .floods
+            .hazard_ahead(along)
+            .filter(|hazard| settings.warns(hazard.kind));
         point
             .into_iter()
             .chain(rough)
+            .chain(flood)
             .min_by(|a, b| a.distance.get().total_cmp(&b.distance.get()))
     }
 
@@ -1114,6 +1130,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         }
         Input::SetLineNotes(notes) => model.notes = NotesAhead::new(notes),
         Input::SetWeatherAhead(found) => take_weather(model, &found),
+        Input::SetFloodsAhead(found) => take_floods(model, &found),
         Input::SetBreakReminder(minutes) => set_break_reminder(model, minutes),
         Input::SetRoadPoints(points) => take_road_points(model, &points),
         Input::SetWayBack(path) => take_way_back(model, path, false, now, &mut output),
@@ -1288,6 +1305,17 @@ fn take_road_points(model: &mut Model, points: &RoadPoints) {
         .filter(|t| t.kind() != RouteKind::Direct)
     {
         trip.learn_lights(&points.signals);
+    }
+}
+
+/// Keeps the places that flood on the route of the trip. A trip straight to a place has none.
+fn take_floods(model: &mut Model, found: &[FloodStretch]) {
+    let on_route = model
+        .trip
+        .as_ref()
+        .is_some_and(|trip| trip.kind() != RouteKind::Direct);
+    if on_route {
+        model.floods.take(found);
     }
 }
 
@@ -1492,6 +1520,7 @@ fn begin(
     model.countries.clear();
     model.road_limits = None;
     model.rough = RoughWarning::default();
+    model.floods = FloodWarning::default();
     model.kept = KeptAhead::default();
     model.when_quiet = None;
     model.notes = NotesAhead::default();
@@ -1556,6 +1585,7 @@ fn change_route(
     model.countries.clear();
     model.road_limits = None;
     model.rough = RoughWarning::default();
+    model.floods = FloodWarning::default();
     model.kept = KeptAhead::default();
     model.notes = NotesAhead::default();
     model.weather = model.weather.for_next_route(along);
@@ -1657,6 +1687,7 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
     watch_road(model, now, output);
     watch_own(model, now, output);
     watch_surface(model, now, output);
+    watch_floods(model, now, output);
     watch_notes(model, now, output);
     watch_schools(model, now, output);
     watch_low_emission(model, now, output);
@@ -1802,6 +1833,28 @@ fn watch_surface(model: &mut Model, now: Timestamp, output: &mut Output) {
     if let Some(prompt) = stretch_prompt(kind.status(), length, settings.verbosity, settings.units)
     {
         say(model, &prompt, now, output);
+    }
+}
+
+/// Tells the driver of the places ahead that flood, while it rains hard there.
+fn watch_floods(model: &mut Model, now: Timestamp, output: &mut Output) {
+    // With the switch off nothing is marked as told, so a place ahead is told when it goes on.
+    let Some(cursor) = cursor_on_route(model).filter(|_| model.settings.flood_alerts) else {
+        return;
+    };
+    let Some((alert, length)) = model.floods.advance(cursor.along, cursor.speed) else {
+        return;
+    };
+    output.events.push(Event::HazardAhead);
+    if !alert.spoken {
+        return;
+    }
+    let settings = model.settings;
+    let status = alert.kind.status();
+    let said = stretch_prompt(status, length, settings.verbosity, settings.units)
+        .is_some_and(|prompt| say(model, &prompt, now, output));
+    if !said {
+        model.floods.unsaid();
     }
 }
 

@@ -45,6 +45,9 @@ const ROUGH_WARN: (f64, (f64, f64)) = (12.0, (150.0, 400.0));
 /// Before a closed road there is another way to be chosen, and a lane to be reached for it.
 const CLOSED_WARN: (f64, (f64, f64)) = (20.0, (200.0, 500.0));
 
+/// There may be another way to take, and it rains: more notice than of any other.
+const FLOOD_WARN: (f64, (f64, f64)) = (30.0, (300.0, 1_000.0));
+
 /// What may be said about speed cameras, by the law of where the route runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum CameraRule {
@@ -137,6 +140,8 @@ pub enum HazardKind {
     RoughPaving,
     /// Where the road ahead is closed to cars at this hour.
     ClosedRoad,
+    /// Where a stretch begins that floods, while it rains hard there.
+    Flood,
 }
 
 impl HazardKind {
@@ -155,6 +160,7 @@ impl HazardKind {
             Self::Unpaved => Status::Unpaved,
             Self::RoughPaving => Status::RoughPaving,
             Self::ClosedRoad => Status::ClosedRoad,
+            Self::Flood => Status::FloodProne,
         }
     }
 
@@ -164,6 +170,7 @@ impl HazardKind {
             Self::LevelCrossing => CROSSING_WARN,
             Self::Unpaved | Self::RoughPaving => ROUGH_WARN,
             Self::ClosedRoad => CLOSED_WARN,
+            Self::Flood => FLOOD_WARN,
         };
         (speed.get() / 3.6 * seconds).clamp(least, most)
     }

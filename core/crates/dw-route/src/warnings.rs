@@ -186,6 +186,8 @@ pub struct OfficialWarning {
     pub level: WarningLevel,
     /// As the service wrote it, in its language.
     pub title: String,
+    /// It is of flooding, and more than the lowest step the service gives to rain.
+    pub floods: bool,
     pub from: Meters,
     pub to: Meters,
     /// When it ends, in seconds since 1970.
@@ -209,6 +211,7 @@ struct Unreadable;
 struct Told {
     level: WarningLevel,
     title: String,
+    floods: bool,
     starts: i64,
     ends: i64,
 }
@@ -273,6 +276,7 @@ pub fn warnings_along(
             source: answer.question.source,
             level: told.level,
             title: told.title,
+            floods: told.floods,
             from,
             to,
             until_unix: told.ends,
@@ -312,6 +316,7 @@ fn joined(mut found: Vec<OfficialWarning>) -> Vec<OfficialWarning> {
             before.source == warning.source
                 && before.level == warning.level
                 && before.title == warning.title
+                && before.floods == warning.floods
                 && before.until_unix == warning.until_unix
                 && warning.from.get() <= before.to.get()
         });
@@ -329,6 +334,7 @@ fn joined(mut found: Vec<OfficialWarning>) -> Vec<OfficialWarning> {
                 && wider.level >= warning.level
                 && wider.source == warning.source
                 && wider.title == warning.title
+                && wider.floods >= warning.floods
                 && wider.from.get() <= warning.from.get()
                 && wider.to.get() >= warning.to.get()
                 && wider.until_unix >= warning.until_unix
@@ -391,6 +397,7 @@ fn nws_warning(warning: &Value) -> Result<Option<Told>, Unreadable> {
         return Ok(None);
     };
     Ok(Some(Told {
+        floods: title.to_lowercase().contains("flood"),
         level: match text("severity").ok_or(Unreadable)? {
             "Moderate" => WarningLevel::Moderate,
             "Severe" => WarningLevel::Severe,
@@ -461,17 +468,35 @@ fn inmet_warning(warning: &Value) -> Result<Option<Told>, Unreadable> {
     let Some(title) = title_of(text("descricao")?) else {
         return Ok(None);
     };
+    let level = match text("severidade")? {
+        "Perigo Potencial" => WarningLevel::Moderate,
+        "Perigo" => WarningLevel::Severe,
+        "Grande Perigo" => WarningLevel::Extreme,
+        _ => return Err(Unreadable),
+    };
     Ok(Some(Told {
-        level: match text("severidade")? {
-            "Perigo Potencial" => WarningLevel::Moderate,
-            "Perigo" => WarningLevel::Severe,
-            "Grande Perigo" => WarningLevel::Extreme,
-            _ => return Err(Unreadable),
-        },
+        level,
+        // The lowest step is in force on most days of a rainy season, and calls the risk low.
+        floods: level > WarningLevel::Moderate && tells_of_floods(warning.get("riscos")),
         title,
         starts: time("inicio")?,
         ends: time("fim")?,
     }))
+}
+
+/// What may come of the weather: a text, or a list of them.
+fn tells_of_floods(risks: Option<&Value>) -> bool {
+    let floods = |text: &str| {
+        let text = text.to_lowercase();
+        ["alagamento", "inundaç", "enchente", "enxurrada"]
+            .iter()
+            .any(|word| text.contains(word))
+    };
+    match risks {
+        Some(Value::String(text)) => floods(text),
+        Some(Value::Array(list)) => list.iter().filter_map(Value::as_str).any(floods),
+        _ => false,
+    }
 }
 
 /// The areas of a warning, written as `GeoJSON` inside a text. None when one cannot be read.
@@ -687,6 +712,28 @@ mod tests {
         let all = format!(r#"{{"hoje":[{past},{dry},{closed}],"futuro":[{later}]}}"#);
         let found = told(&brazil(), &[&all]);
         assert_eq!((found.ahead.len(), found.complete), (0, true), "{found:?}");
+    }
+
+    #[test]
+    fn only_a_warning_worse_than_the_lowest_step_is_of_floods() {
+        let floods = |level: &str, risks: &str| {
+            let risks = format!(r#"{{"riscos":{risks},"encerrado""#);
+            let warning = inmet("Chuvas Intensas", level, -47.0, TODAY);
+            let warning = warning.replacen(r#"{"encerrado""#, &risks, 1);
+            let found = told(&brazil(), &[&format!(r#"{{"hoje":[{warning}]}}"#)]);
+            found.ahead.first().unwrap().floods
+        };
+        assert!(floods(
+            "Perigo",
+            r#"["Risco de queda de árvores e de Alagamentos."]"#
+        ));
+        assert!(floods("Grande Perigo", r#""Risco de inundações""#));
+        assert!(!floods("Perigo", r#"["Risco de queda de árvores."]"#));
+        // This one says the risk is low, and is in force on most days.
+        assert!(!floods(
+            "Perigo Potencial",
+            r#"["Baixo risco de alagamentos."]"#
+        ));
     }
 
     #[test]

@@ -47,27 +47,30 @@ pub fn road_under<'a>(
     heading: Bearing,
     shown: Option<&str>,
 ) -> Option<&'a str> {
-    let around: Vec<(&str, f64)> = roads
-        .iter()
-        .map(|road| (road.name.as_str(), road.away_from(at, heading)))
-        .filter(|&(_, away)| away <= OTHER_CARRIAGEWAY_M)
-        .collect();
-    let counted = |&(name, away): &(&str, f64)| {
-        if shown == Some(name) {
+    let mut under: Option<(&str, f64)> = None;
+    let mut beside: Option<&str> = None;
+    let mut names_differ = false;
+    for road in roads {
+        let name = road.name.as_str();
+        let away = road.away_from(at, heading);
+        if away > OTHER_CARRIAGEWAY_M {
+            continue;
+        }
+        names_differ |= beside.is_some_and(|other| other != name);
+        beside = Some(name);
+        let counted = if shown == Some(name) {
             away - KEEP_M
         } else {
             away
+        };
+        if away <= ON_ROAD_M && under.is_none_or(|(_, best)| counted < best) {
+            under = Some((name, counted));
         }
-    };
-    let under = around
-        .iter()
-        .filter(|&&(_, away)| away <= ON_ROAD_M)
-        .min_by(|one, other| counted(one).total_cmp(&counted(other)));
-    if let Some(&(name, _)) = under {
-        return Some(name);
     }
-    let &(only, _) = around.first()?;
-    around.iter().all(|&(name, _)| name == only).then_some(only)
+    match under {
+        Some((name, _)) => Some(name),
+        None => beside.filter(|_| !names_differ),
+    }
 }
 
 #[cfg(test)]

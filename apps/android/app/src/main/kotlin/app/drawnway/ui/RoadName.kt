@@ -110,9 +110,12 @@ internal fun rememberRoadName(
                     if (reads.isDue(state.position, nowMs, found = roads != null)) {
                         // The map is read on the main thread, as it must be. The rest is done off it.
                         val features = loaded.featuresOf(NAMES_LAYER, Expression.has("name"))
-                        val around = withContext(computeDispatcher) { namedRoads(features, state.position) }
-                        roads?.close()
-                        roads = if (around.isEmpty()) null else NamedRoads(around)
+                        withContext(computeDispatcher) {
+                            val around = namedRoads(features, state.position)
+                            roads?.close()
+                            // Kept in here: a cancelled wait would lose what it was to return.
+                            roads = if (around.isEmpty()) null else NamedRoads(around)
+                        }
                         reads.read(state.position, nowMs)
                     }
                     val shown = name.value

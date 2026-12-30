@@ -426,17 +426,33 @@ fn mercator_lat(point: LatLng) -> f64 {
 
 /// The place on the line through `points` nearest to `position`, and how far it is. One point
 /// is a line of no length. None with no points.
+///
+/// Measured on the flat plane around `position`, so that a leg of hundreds of kilometers is
+/// right where the position is and not where the leg starts.
 #[must_use]
 pub fn nearest_on(points: &[LatLng], position: LatLng) -> Option<(LatLng, Meters)> {
+    let scale = position.lat().to_radians().cos();
     let next = points.iter().skip(1).chain(points.last());
-    let segments = points.iter().zip(next).map(|(&a, &b)| Segment {
-        index: 0,
-        a,
-        b,
-        start: 0.0,
-        end: 0.0,
-    });
-    closest(segments, position).map(|found| (found.point, found.lateral))
+    let mut best: Option<(LatLng, LatLng, f64, f64)> = None;
+    for (&a, &b) in points.iter().zip(next) {
+        let (bx, by) = (a.lng_to(b) * scale, b.lat() - a.lat());
+        let (px, py) = (a.lng_to(position) * scale, position.lat() - a.lat());
+        let length_squared = bx * bx + by * by;
+        let t = if length_squared > 0.0 {
+            ((px * bx + py * by) / length_squared).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let (dx, dy) = (px - bx * t, py - by * t);
+        let distance_squared = dx * dx + dy * dy;
+        if best.is_none_or(|(.., closest)| distance_squared < closest) {
+            best = Some((a, b, t, distance_squared));
+        }
+    }
+    best.map(|(a, b, t, _)| {
+        let place = a.lerp(b, t);
+        (place, position.distance_to(place))
+    })
 }
 
 /// The closest of `segments` to `position`, the first of those as close. None with none.
@@ -473,6 +489,14 @@ mod tests {
         assert_eq!(end, p(0.01, 0.01));
         assert_eq!(nearest_on(&line[..1], p(0.0, 0.01)).unwrap().0, p(0.0, 0.0));
         assert_eq!(nearest_on(&[], p(0.0, 0.0)), None);
+    }
+
+    #[test]
+    fn a_long_straight_line_far_north_is_measured_around_the_position() {
+        // A degree of longitude is much shorter at the end of this line than at its start.
+        let line = [p(65.0, 0.0), p(75.0, 25.0)];
+        let (_, away) = nearest_on(&line, p(73.5, 19.4)).unwrap();
+        assert!((away.get() - 47_600.0).abs() < 500.0, "{away:?}");
     }
 
     #[test]

@@ -151,6 +151,22 @@ class ElectricDriveTest {
         }
 
     @Test
+    fun turningTheElectricCarOffOnTheWayToAChargerLetsGoOfIt() =
+        runTest {
+            val place = NearbyPlace("Fast", NearbyKind.CHARGING, Point(0.0, 0.005), 500.0, 40.0, null, null, null)
+            val trip = Trip(demo = false, this, ChargerAhead(place, Point(0.0, 0.005), 30.0))
+            trip.go(this)
+            trip.electric.actions.go()
+
+            val now = trip.state.value
+            trip.state.value = now.copy(preferences = now.preferences.copy(electricCar = ElectricCar(on = false)))
+            trip.drive.value = after(450.0)
+            testScheduler.runCurrent()
+
+            assertFalse(trip.state.value.toCharger)
+        }
+
+    @Test
     fun aDemonstrationUsesNoCharge() =
         runTest {
             val trip = Trip(demo = true, this)

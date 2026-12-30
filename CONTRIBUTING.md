@@ -40,8 +40,9 @@ For a change that touches the Android app or the interface it calls (`dw-ffi`), 
 ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:ktlintCheck :app:detekt :app:checkNoPhoneHome
 ```
 
-A change to a trip can also be driven from start to stop on an emulator with the app installed.
-It needs [Maestro](https://docs.maestro.dev), and CI does not run it:
+A change to a trip can also be driven from start to stop on an emulator with Android 13 or
+later. Install the app and go through its first steps once before. It needs
+[Maestro](https://docs.maestro.dev), and CI does not run it:
 
 ```
 tools/run_trip.sh

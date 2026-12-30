@@ -16,29 +16,31 @@ const SAME_M: f64 = 50.0;
 const SAMPLES: u8 = 21;
 const LAST_SAMPLE: f64 = 20.0;
 const SAME_ROAD_M: f64 = 25.0;
-/// Along the same road both routes go about as far.
-const LEAST_PROGRESS: f64 = 0.8;
+/// Both routes go about the same way along the same road.
+const SAME_ROAD_DEG: f64 = 30.0;
 
-/// The parts of a stretch of `old` that `new` goes along too, in meters along `new`.
+/// The parts of a stretch of `old` that `new` goes along too, either way, in meters along `new`.
 fn shared((from, to): (f64, f64), old: &Polyline, new: &Polyline) -> Vec<(f64, f64)> {
     let step = (to - from) / LAST_SAMPLE;
     let on_new = |sample| {
-        let found = new.project(old.point_at(Meters::new(from + step * f64::from(sample))));
-        (found.lateral.get() <= SAME_ROAD_M).then_some(found.along.get())
+        let at = Meters::new(from + step * f64::from(sample));
+        let found = new.project(old.point_at(at));
+        // A street that only crosses it is as near, and goes another way.
+        let around = Meters::new(SAME_ROAD_M);
+        let turned = old
+            .bearing_around(at, around)
+            .difference(new.bearing_around(found.along, around));
+        let same_road =
+            found.lateral.get() <= SAME_ROAD_M && turned.min(180.0 - turned) <= SAME_ROAD_DEG;
+        same_road.then_some(found.along.get())
     };
     let points: Vec<Option<f64>> = (0..SAMPLES).map(on_new).collect();
     let mut parts: Vec<(f64, f64)> = Vec::new();
     for pair in points.windows(2) {
-        // With a way around between them two points of it are not one stretch, and neither are
-        // those of a street that only crosses it.
+        // With a way around between them two points of it are not one stretch.
         let &[Some(a), Some(b)] = pair else { continue };
         let (low, high) = (a.min(b), a.max(b));
-        let gone = high - low;
-        // Where the new route begins or ends, one of the two may lie beyond it.
-        let at_an_end = low <= 1.0 || high >= new.length().get() - 1.0;
-        let beyond = if at_an_end { SAME_ROAD_M } else { 0.0 };
-        let enough = (step * LEAST_PROGRESS - beyond).max(1.0);
-        if gone < enough || gone > step * 1.5 + SAME_M {
+        if high - low > step * 1.5 + SAME_M {
             continue;
         }
         match parts.last_mut() {
@@ -289,13 +291,19 @@ mod tests {
     fn a_street_that_only_crosses_one_told_of_is_another_place() {
         let at = |east: f64, north: f64| LatLng::new(north / DEGREE_M, east / DEGREE_M).unwrap();
         let old = Polyline::new(vec![at(0.0, 0.0), at(5_000.0, 0.0)]).unwrap();
-        let new = Polyline::new(vec![at(1_200.0, -900.0), at(1_200.0, 900.0)]).unwrap();
         let mut warning = FloodWarning::default();
         warning.take(&[part(1_000.0, 1_400.0)]);
         assert_eq!(told(&mut warning, 0, 900).len(), 1);
-        let mut next = warning.for_next_route(&old, &new);
-        next.take(&[part(800.0, 1_000.0)]);
-        assert_eq!(told(&mut next, 0, 790).len(), 1);
+        // Straight across, and slanting off from where the new route begins.
+        for (new, ahead) in [
+            ([at(1_200.0, -900.0), at(1_200.0, 900.0)], (800.0, 1_000.0)),
+            ([at(1_200.0, -10.0), at(2_200.0, 990.0)], (20.0, 200.0)),
+        ] {
+            let new = Polyline::new(new.to_vec()).unwrap();
+            let mut next = warning.for_next_route(&old, &new);
+            next.take(&[part(ahead.0, ahead.1)]);
+            assert_eq!(told(&mut next, 0, 790).len(), 1, "{ahead:?}");
+        }
     }
 
     #[test]
@@ -310,5 +318,18 @@ mod tests {
         next.take(&[part(6_000.0, 6_500.0)]);
         let all = told(&mut next, 0, 5_990);
         assert!(all[0].1, "{all:?}");
+    }
+
+    #[test]
+    fn a_very_short_stretch_is_not_told_again_on_the_next_route() {
+        let at = |east: f64| LatLng::new(0.0, east / DEGREE_M).unwrap();
+        let old = Polyline::new(vec![at(0.0), at(5_000.0)]).unwrap();
+        let new = Polyline::new(vec![at(900.0), at(5_000.0)]).unwrap();
+        let mut warning = FloodWarning::default();
+        warning.take(&[part(1_000.0, 1_010.0)]);
+        assert_eq!(told(&mut warning, 0, 900).len(), 1);
+        let mut next = warning.for_next_route(&old, &new);
+        next.take(&[part(100.0, 110.0)]);
+        assert_eq!(told(&mut next, 0, 200), []);
     }
 }

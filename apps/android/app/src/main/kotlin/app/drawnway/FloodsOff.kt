@@ -83,12 +83,13 @@ internal suspend fun driestFirst(
     }
     val best = ways[driest(ways)]
     val first = best.first
+    // Only against those in the list: one met on the way to them tells the driver nothing.
+    val offered = ways.filter { way -> way.first === first || answer.choices.any { it === way.first } }
     return answer.with(
         choices = listOf(first) + answer.choices.filter { it !== first },
         floods = ways.placesMet(),
-        // Only against those in the list: one met on the way to them tells the driver nothing.
-        wetter = ways.wetter(),
-        drier = first.takeIf { ways.filter { way -> answer.choices.any { it === way.first } }.othersFloodMore(best) },
+        wetter = offered.wetter(),
+        drier = first.takeIf { offered.othersFloodMore(best) },
     )
 }
 
@@ -111,17 +112,15 @@ private fun List<Pair<RoadChoice, Floods>>.placesMet(): List<FloodPlace> =
 /**
  * The way [kept] off the places that flood, unless it runs along a street to avoid and [other], which
  * may flood, does not, or it is too long a detour from that one. A way through a place that floods
- * is better than none, and a dry one in hand waits only so long for the other, unless it is a
- * long detour even from the whole trip, which takes [tripS].
+ * is better than none. The other is always waited for: only it tells how long a detour is from here,
+ * and the service gives up on its own.
  */
 internal suspend fun dryOrClear(
     kept: PlanAnswer.Routes?,
-    tripS: Double?,
     other: suspend () -> PlanAnswer,
 ): PlanAnswer {
     val dry = kept?.takeIf { it.isClear() }
-    val inReason = dry != null && tripS != null && dry.isWorthIt(tripS)
-    val found = (if (!inReason) other() else withTimeoutOrNull(PATIENCE_MS) { other() }) ?: return kept ?: other()
+    val found = other()
     val usual = (found as? PlanAnswer.Routes)?.takeIf { it.isClear() }
     val better = usual != null && dry?.isWorthIt(usual.choices.minOf { choice -> choice.timeS }) != true
     return if (kept == null || better) found else kept

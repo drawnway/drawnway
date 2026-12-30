@@ -48,7 +48,7 @@ private val FloodBlue = Color(0xFF0277BD)
 /** What floods on the way shown, while it rains hard there. */
 internal val LocalFloods = compositionLocalOf<WayFloods?> { null }
 
-/** The areas and the roads that flood, under the route, with a sign on each the route goes through. */
+/** The areas and the roads that flood, under the route, with a sign where the route enters them. */
 @Composable
 internal fun FloodLayers(
     style: Style?,
@@ -73,7 +73,12 @@ internal fun FloodLayers(
                 ),
             )
         }
-        val signs = places.mapNotNull { it.driven.firstOrNull() }.map { Feature.fromGeometry(GeoPoint.fromLngLat(it.lng, it.lat)) }
+        val signs =
+            shown
+                ?.floods
+                ?.entered
+                .orEmpty()
+                .map { Feature.fromGeometry(GeoPoint.fromLngLat(it.lng, it.lat)) }
         loaded.getSourceAs<GeoJsonSource>(SIGNS)?.setGeoJson(FeatureCollection.fromFeatures(signs))
     }
 }

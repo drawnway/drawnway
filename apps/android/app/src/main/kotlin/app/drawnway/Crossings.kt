@@ -111,11 +111,18 @@ internal class CrossingCounts(
         val sorted = if (preferences.routeChoice == RouteChoice.Comfortable) byComfort(found) else found
         val driest = driestOf(sorted.map { it.choice }, plan.choices.firstOrNull())
         val floods = driest?.floods ?: plan.floods
+        val drier = if (driest == null) plan.drier else driest.choice.takeIf { driest.drier }
         val ordered = sorted.withDriestFirst(plan, driest)
-        val improved = plan.withRoutes(ordered).copy(floods = floods)
+        val improved = plan.withRoutes(ordered).copy(floods = floods, drier = drier)
         state.update { now ->
             // The driver may have moved on to other routes, which is not undone.
-            if (now.plan.choices === plan.choices) now.copy(plan = now.plan.withRoutes(ordered).copy(floods = floods)) else now
+            if (now.plan.choices ===
+                plan.choices
+            ) {
+                now.copy(plan = now.plan.withRoutes(ordered).copy(floods = floods, drier = drier))
+            } else {
+                now
+            }
         }
         return improved
     }

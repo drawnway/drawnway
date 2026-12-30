@@ -549,6 +549,7 @@ internal class RoadTrips(
                                     notice = answer.notice,
                                     emissionKnown = answer.emissionKnown,
                                     floods = answer.floods,
+                                    drier = answer.drier,
                                 ),
                         )
                         answer.notice?.let { notice -> state.update { it.copy(problem = notice) } }

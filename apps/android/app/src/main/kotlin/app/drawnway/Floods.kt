@@ -107,7 +107,7 @@ internal class FloodFinder(
         wet: List<List<FloodStretch>>,
     ): List<Floods>? {
         val tiles = withContext(compute) { ways.zip(wet).flatMap { (way, parts) -> floodTiles(way.line, parts) }.distinct() }
-        if (tiles.isEmpty()) return ways.map { Floods(emptyList(), 0.0, emptyList(), emptyList()) }
+        if (tiles.isEmpty()) return ways.map { Floods(emptyList(), 0.0, emptyList(), emptyList(), emptyList()) }
         val found = files.of(tiles, ask = true)?.files ?: return null
         return withContext(compute) { ways.zip(wet) { way, parts -> floodsAlong(found, way.line, parts) } }
     }

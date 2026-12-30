@@ -116,7 +116,13 @@ internal fun ChoiceList(
         plan.choices.forEachIndexed { index, choice ->
             val unlit = plan.unlit.getOrNull(index).takeIf { countUnlit }
             val why =
-                whyOf(reasons.getOrNull(index), lit = choice === plan.wellLit, cheapest = index == cheapest, usual = choice === plan.usual)
+                whyOf(
+                    reasons.getOrNull(index),
+                    drier = choice === plan.drier,
+                    lit = choice === plan.wellLit,
+                    cheapest = index == cheapest,
+                    usual = choice === plan.usual,
+                )
             val via = names.getOrNull(index)
             val told = toldBy(why, via, stringResource(R.string.reason_other), alone = plan.choices.size == 1)
             ChoiceRow(choice, told, unlit, costs.getOrNull(index), selected = plan.lookedAt == null && index == plan.selected) {
@@ -145,11 +151,13 @@ private fun ChoiceReason.text(): Int =
 @Composable
 private fun whyOf(
     reason: ChoiceReason?,
+    drier: Boolean,
     lit: Boolean,
     cheapest: Boolean,
     usual: Boolean,
 ): String =
     listOfNotNull(
+        if (drier) stringResource(R.string.reason_drier) else null,
         reason?.let { stringResource(it.text()) },
         if (lit) stringResource(R.string.reason_better_lit) else null,
         if (cheapest) stringResource(R.string.reason_cheapest) else null,

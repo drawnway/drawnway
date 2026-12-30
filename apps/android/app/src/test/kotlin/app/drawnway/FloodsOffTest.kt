@@ -14,7 +14,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
 
-private val DRY = Floods(emptyList(), 0.0, emptyList(), emptyList())
+private val DRY = Floods(emptyList(), 0.0, emptyList(), emptyList(), emptyList())
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FloodsOffTest {
@@ -41,6 +41,7 @@ class FloodsOffTest {
             val answer = dry(listOf(first, second))
 
             assertEquals(listOf(second, first), answer.choices)
+            assertSame(second, answer.drier)
             // Kept off when the way is asked for again on the road.
             assertEquals(wet(1.0).places, answer.floods)
             assertEquals(emptyList<Any>(), asked)
@@ -75,7 +76,9 @@ class FloodsOffTest {
         runTest {
             floods[first] = wet(1.0)
 
-            assertEquals(listOf(first), dry(listOf(first), PlanAnswer.Failed(Problem.NoRoad)).choices)
+            val alone = dry(listOf(first), PlanAnswer.Failed(Problem.NoRoad))
+            assertEquals(listOf(first), alone.choices)
+            assertNull(alone.drier)
             assertEquals(listOf(first), dry(listOf(first), routes(choice(seconds = 9_000.0))).choices)
         }
 
@@ -147,7 +150,13 @@ class FloodsOffTest {
 
     private fun wet(lat: Double): Floods {
         val at = Point(lat, 0.0)
-        return Floods(listOf(FloodStretch(100.0, 400.0)), 300.0, listOf(FloodPlace(listOf(at, at), false, 0u, listOf(at))), emptyList())
+        return Floods(
+            listOf(FloodStretch(100.0, 400.0)),
+            300.0,
+            listOf(at),
+            listOf(FloodPlace(listOf(at, at), false, 0u, listOf(at))),
+            emptyList(),
+        )
     }
 
     private fun choice(seconds: Double = 600.0) =

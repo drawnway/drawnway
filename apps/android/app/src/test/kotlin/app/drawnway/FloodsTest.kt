@@ -227,7 +227,7 @@ class FloodsTest {
         assertNull(driving.copy(phase = Phase.Arrived).floodsNow)
     }
 
-    private fun wetAt(fromM: Double) = Floods(listOf(FloodStretch(fromM, fromM + 300.0)), 300.0, emptyList(), emptyList())
+    private fun wetAt(fromM: Double) = Floods(listOf(FloodStretch(fromM, fromM + 300.0)), 300.0, emptyList(), emptyList(), emptyList())
 
     private fun heavy(
         fromM: Double,

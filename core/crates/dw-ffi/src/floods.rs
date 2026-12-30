@@ -64,6 +64,8 @@ pub struct Floods {
     pub ahead: Vec<FloodStretch>,
     /// How far the way goes through them, in meters.
     pub flooded_m: f64,
+    /// Where the way enters each of `ahead`, for a sign on the map.
+    pub entered: Vec<Point>,
     pub places: Vec<FloodPlace>,
     pub sources: Vec<FloodSource>,
 }
@@ -137,7 +139,7 @@ pub fn floods_along(
     let files: Vec<&[u8]> = files.iter().map(Vec::as_slice).collect();
     let wet: Vec<_> = wet.into_iter().map(Into::into).collect();
     let found = dw_route::floods_along(&files, &whole(line)?, &wet)?;
-    let points = |list: Vec<LatLng>| list.into_iter().map(Point::from).collect();
+    let points = |list: Vec<LatLng>| -> Vec<Point> { list.into_iter().map(Point::from).collect() };
     let places = found.places.into_iter().map(|place| {
         let (shape, is_area) = match place.shape {
             dw_route::FloodShape::Road(points) => (points, false),
@@ -158,6 +160,7 @@ pub fn floods_along(
     Ok(Floods {
         ahead: found.ahead.into_iter().map(Into::into).collect(),
         flooded_m: found.flooded.get(),
+        entered: points(found.entered),
         places: places.collect(),
         sources: sources.collect(),
     })

@@ -54,6 +54,8 @@ data class RoadPlan(
     val byDriver: Boolean = false,
     /** The one of [choices] with clearly more street lights, found out at night only. */
     val wellLit: RoadChoice? = null,
+    /** The one of [choices] that goes first because others flood more, while it rains hard there. */
+    val drier: RoadChoice? = null,
     /** The one of [choices] of the kind the driver usually takes. */
     val usual: RoadChoice? = null,
     /** For each of [choices], the refused places it still enters. */

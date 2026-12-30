@@ -74,7 +74,8 @@ internal class LitChoices(
 
 /**
  * The plan with the better lit route of [asked] marked, unless it has moved on to other routes.
- * With [take] it is selected as well, unless the driver picked one while the map was asked.
+ * With [take] it is selected as well, unless the driver picked one while the map was asked, or
+ * another goes first because it floods less.
  */
 internal fun RoadPlan.wellLitAt(
     asked: RoadPlan,
@@ -83,5 +84,6 @@ internal fun RoadPlan.wellLitAt(
 ): RoadPlan {
     if (choices !== asked.choices) return this
     val marked = copy(wellLit = choices.getOrNull(index))
-    return if (take && !byDriver && selected == asked.selected) marked.selecting(index) else marked
+    val open = !byDriver && drier == null
+    return if (take && open && selected == asked.selected) marked.selecting(index) else marked
 }

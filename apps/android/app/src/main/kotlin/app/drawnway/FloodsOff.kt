@@ -44,7 +44,7 @@ internal class FloodsOff(
         base: RoadChoice?,
     ): Driest? =
         on(choices, base)?.let(choices::zip)?.let { ways ->
-            ways.getOrNull(driest(ways))?.let { Driest(it.first, ways.placesMet()) }
+            ways.getOrNull(driest(ways))?.let { Driest(it.first, ways.placesMet(), ways.othersFloodMore(it)) }
         }
 }
 
@@ -52,6 +52,8 @@ internal class FloodsOff(
 internal class Driest(
     val choice: RoadChoice,
     val floods: List<FloodPlace>,
+    /** Another one floods more, which is worth telling. */
+    val drier: Boolean = false,
 )
 
 /**
@@ -77,9 +79,17 @@ internal suspend fun driestFirst(
         last = floods.first()
         left--
     }
-    val first = ways[driest(ways)].first
-    return answer.with(choices = listOf(first) + answer.choices.filter { it !== first }, floods = ways.placesMet())
+    val best = ways[driest(ways)]
+    val first = best.first
+    return answer.with(
+        choices = listOf(first) + answer.choices.filter { it !== first },
+        floods = ways.placesMet(),
+        drier = first.takeIf { ways.othersFloodMore(best) },
+    )
 }
+
+private fun List<Pair<RoadChoice, Floods>>.othersFloodMore(best: Pair<RoadChoice, Floods>): Boolean =
+    any { it.second.floodedM > best.second.floodedM }
 
 private fun driest(ways: List<Pair<RoadChoice, Floods>>): Int =
     driestWay(ways.map { (choice, floods) -> FloodedWay(choice.timeS, floods.floodedM) }).toInt()

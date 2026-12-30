@@ -45,6 +45,8 @@ internal sealed interface PlanAnswer {
         val emissionKnown: Boolean = false,
         /** The places that flood met on the ways looked at, while it rains hard there. */
         val floods: List<FloodPlace> = emptyList(),
+        /** The one of [choices] put first because others flood more. */
+        val drier: RoadChoice? = null,
     ) : PlanAnswer {
         fun with(
             choices: List<RoadChoice> = this.choices,
@@ -54,7 +56,8 @@ internal sealed interface PlanAnswer {
             notice: Problem? = this.notice,
             emissionKnown: Boolean = this.emissionKnown,
             floods: List<FloodPlace> = this.floods,
-        ) = Routes(choices, stops, streets, entered, endsOn, lowEmission, notice, emissionKnown, floods)
+            drier: RoadChoice? = this.drier,
+        ) = Routes(choices, stops, streets, entered, endsOn, lowEmission, notice, emissionKnown, floods, drier)
     }
 
     class Failed(

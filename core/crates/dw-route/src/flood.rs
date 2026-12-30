@@ -80,6 +80,9 @@ pub struct Floods {
     pub ahead: Vec<FloodStretch>,
     /// How far the way goes through them, without the dry parts between those told as one.
     pub flooded: Meters,
+    /// Where the way enters each of `ahead`: a street is often many roads on the map, and one
+    /// sign tells of them all.
+    pub entered: Vec<LatLng>,
     pub places: Vec<FloodPlace>,
     pub sources: Vec<FloodSource>,
 }
@@ -259,6 +262,8 @@ pub fn floods_along(
             .sum(),
     );
     floods.ahead = joined(met, JOINED_M);
+    let ahead = floods.ahead.iter();
+    floods.entered = ahead.map(|part| line.point_at(part.from)).collect();
     Ok(floods)
 }
 
@@ -586,6 +591,8 @@ mod tests {
         let found = floods_along(&[&file], &line(), &[stretch(6_000.0, 9_000.0)]).unwrap();
         assert_eq!(found.ahead.len(), 1);
         assert!((found.ahead[0].from.get() - 6_000.0).abs() < 1.0);
+        assert_eq!(found.entered.len(), 1);
+        assert!(found.entered[0].distance_to(at(6_000.0, 0.0)).get() < 1.0);
         assert!((found.ahead[0].to.get() - 7_260.0).abs() < 30.0);
         // Without the 200 m between the two.
         assert!((found.flooded.get() - 1_060.0).abs() < 60.0);

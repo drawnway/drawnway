@@ -1,9 +1,16 @@
 package app.drawnway
 
+import app.drawnway.core.Forbidden
 import app.drawnway.core.ProblemKind
 import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RouteProblem
 import app.drawnway.core.WarnedStretch
+import app.drawnway.core.WayAround
+import app.drawnway.core.forbiddenOn
+import app.drawnway.core.isForbidden
+import app.drawnway.core.isOfSize
+import app.drawnway.core.letsGo
+import app.drawnway.core.toBeRecalculated
 import kotlin.math.abs
 
 private const val SAME_PROBLEM_M = 1.0
@@ -104,7 +111,7 @@ internal fun UiState.question(): List<RouteProblem> {
     val others = known.problems - forbidden
     val left = known.asDrawn?.unanswered(others, answerMark(open, refused)) ?: others
     // A vehicle that may not fit is asked about also with the questions turned off.
-    val asked = forbidden + left.filter { preferences.askToRecalculate || it.isOfSize }
+    val asked = forbidden + left.filter { preferences.askToRecalculate || isOfSize(it.kind) }
     return known.problems.filter { it in asked }
 }
 
@@ -116,28 +123,7 @@ internal fun RouteCheckState.isAskedAbout(route: LoadedRoute): Boolean =
     route.canBeChecked() || problems.any { it.kind == ProblemKind.CLOSED_NOW }
 
 /** Where the law lets no car through. Not the driver's to keep, unlike a street on their own list. */
-internal val RouteProblem.isForbidden: Boolean
-    get() =
-        when (kind) {
-            ProblemKind.WRONG_WAY,
-            ProblemKind.NOT_FOR_CARS,
-            ProblemKind.BANNED_TURN,
-            ProblemKind.CLOSED_NOW,
-            -> true
-
-            ProblemKind.NO_ROAD,
-            ProblemKind.LOW_BRIDGE,
-            ProblemKind.NARROW_ROAD,
-            ProblemKind.WEAK_ROAD,
-            ProblemKind.REFUSED_STREET,
-            ProblemKind.REFUSED_SPOT,
-            ProblemKind.REFUSED_AREA,
-            -> false
-        }
-
-/** A limit of the map the vehicle does not meet. The map can be wrong, so the driver may keep the route. */
-private val RouteProblem.isOfSize: Boolean
-    get() = kind == ProblemKind.LOW_BRIDGE || kind == ProblemKind.NARROW_ROAD || kind == ProblemKind.WEAK_ROAD
+internal val RouteProblem.isForbidden: Boolean get() = isForbidden(kind)
 
 /**
  * The stretches to say before they are reached, for the route of a load: whatever is on the line the
@@ -147,56 +133,29 @@ internal fun UiState.warned(): Pair<ULong, List<WarnedStretch>> {
     val load = route?.load ?: 0uL
     val wanted = preferences.keptWarnings && (phase == Phase.Ready || phase == Phase.Driving)
     val problems = if (wanted) problemsOnMap().filterNot { it.refused in lifted } else emptyList()
-    return load to problems.map { WarnedStretch(it.fromM, it.toM, it.kind) }
+    return load to problems.map { it.stretch() }
 }
 
-/** Stretches closer than this are one piece of trouble: there is no road to join between them. */
-private const val JOINED_M = 60.0
+/** The forbidden stretches, with those that no way around could leave as drawn. */
+internal fun List<RouteProblem>.toBeRecalculated(): Set<RouteProblem> =
+    if (isEmpty()) emptySet() else toBeRecalculated(map { it.stretch() }).mapTo(LinkedHashSet()) { this[it.toInt()] }
 
-/**
- * The forbidden stretches, with those that have no road right beside them. A way around that
- * had to come back to the line where it lies on no road could not be found.
- */
-internal fun List<RouteProblem>.toBeRecalculated(): Set<RouteProblem> {
-    val found = filterTo(LinkedHashSet()) { it.isForbidden }
-    if (found.isEmpty()) return found
-    val inOrder = filter { it.isForbidden || it.kind == ProblemKind.NO_ROAD }.sortedBy { it.fromM }
-    // Forwards and then backwards, so that a chain of them is taken whole.
-    val pairs = inOrder.zipWithNext().filter { (one, next) -> next.fromM - one.toM <= JOINED_M }
-    pairs.forEach { (one, next) -> if (one in found) found += next }
-    pairs.asReversed().forEach { (one, next) -> if (next in found) found += one }
-    return found
-}
-
-/** What a forbidden stretch means for setting off. */
-internal enum class Forbidden {
-    None,
-
-    /** A way around may be had: the trip waits for it. */
-    First,
-
-    /** The corrected line is there and the one as drawn is chosen: the trip waits for the other choice. */
-    Choose,
-
-    /** A way around could not be asked for, with no network or no answer. The driver is told and may go. */
-    Unsolved,
-
-    /** There is no way around. The driver is told and may go. */
-    Remains,
-}
+private fun RouteProblem.stretch() = WarnedStretch(fromM, toM, kind)
 
 /** Whether the line that is open enters a forbidden stretch, and whether that can be helped. */
 internal fun UiState.forbidden(): Forbidden {
-    val open = route?.takeIf { routeCheck.of(it).isAskedAbout(it) } ?: return Forbidden.None
-    if (problemsOnMap().none { it.isForbidden }) return Forbidden.None
-    if (open.corrected) return Forbidden.Remains
-    return when (versionsShown()?.status) {
-        null, VersionStatus.Asking -> Forbidden.First
-        VersionStatus.Ready -> Forbidden.Choose
-        VersionStatus.TooMany, VersionStatus.Failed -> Forbidden.Unsolved
-        VersionStatus.NoneFound -> Forbidden.Remains
-    }
+    val open = route?.takeIf { routeCheck.of(it).isAskedAbout(it) } ?: return Forbidden.NONE
+    return forbiddenOn(problemsOnMap().map { it.kind }, open.corrected, versionsShown()?.status?.wayAround)
 }
 
+private val VersionStatus.wayAround: WayAround
+    get() =
+        when (this) {
+            VersionStatus.Asking -> WayAround.ASKED
+            VersionStatus.Ready -> WayAround.FOUND
+            VersionStatus.NoneFound -> WayAround.NONE_FOUND
+            VersionStatus.TooMany, VersionStatus.Failed -> WayAround.UNKNOWN
+        }
+
 /** Whether the trip may start. While another way is asked for it would be on the old one, and the answer lost. */
-internal fun UiState.mayStart(): Boolean = !findingRoad && forbidden().let { it != Forbidden.First && it != Forbidden.Choose }
+internal fun UiState.mayStart(): Boolean = !findingRoad && letsGo(forbidden())

@@ -1,5 +1,7 @@
 package app.drawnway.ui
 
+import app.drawnway.core.NamedRoad
+import app.drawnway.core.NamedRoads
 import app.drawnway.core.Point
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,6 +21,13 @@ class RoadNameTest {
         name: String,
         east: Double,
     ) = NamedRoad(name, listOf(listOf(at(east, -500.0), at(east, 500.0))))
+
+    private fun roadUnder(
+        at: Point,
+        headingDeg: Double,
+        roads: List<NamedRoad>,
+        shown: String?,
+    ): String? = NamedRoads(roads).use { it.under(at, headingDeg, shown) }
 
     private val main = northward("Main Street", 0.0)
     private val crossing = NamedRoad("Cross Street", listOf(listOf(at(-300.0, 0.0), at(300.0, 0.0))))

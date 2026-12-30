@@ -8,6 +8,7 @@ import app.drawnway.core.RouteCheck
 import app.drawnway.core.RouteCorrection
 import app.drawnway.core.RouteCorrectionAnswer
 import app.drawnway.core.RouteProblem
+import app.drawnway.core.awayFromWay
 import app.drawnway.nav.RoadAnswer
 import app.drawnway.nav.RoadProblem
 import kotlinx.coroutines.delay
@@ -186,11 +187,6 @@ internal fun RefusedPlace.points(): List<Point> =
         is RefusedPlace.Area -> corners
     }
 
-private fun Point.awayFrom(
-    way: List<Point>,
-    reachM: Double,
-): Double? = nearestOnLine(way, this, reachM)?.let { metersBetween(this, it) }
-
 /**
  * The entries to name on the preview: those the line enters, those lifted, and those near [way],
  * the places a calculated route goes through, which its requests keep off. What the trip meets
@@ -200,21 +196,13 @@ internal fun UiState.avoidedHere(
     way: List<Point>,
     entered: Set<UInt>,
 ): List<RefusedEntry> {
-    val corridorM = corridorOf(way)
-    return refused
-        .filter { it.enabled }
-        .mapNotNull { entry ->
+    val listed = refused.filter { it.enabled }
+    if (listed.isEmpty()) return listed
+    val away = awayFromWay(listed.map { it.place.points() }, way)
+    return listed
+        .mapIndexedNotNull { index, entry ->
             val met = entry.id in lifted || entry.id in entered
-            val awayM =
-                if (met) {
-                    0.0
-                } else {
-                    entry.place
-                        .points()
-                        .mapNotNull { it.awayFrom(way, corridorM) }
-                        .minOrNull()
-                }
-            awayM?.let { entry to it }
+            (if (met) 0.0 else away[index])?.let { entry to it }
         }.sortedBy { it.second }
         .map { it.first }
 }

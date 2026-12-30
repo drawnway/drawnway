@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import app.drawnway.core.Forbidden
 import app.drawnway.ui.TripActions
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -91,4 +92,4 @@ private fun UiState.isChecked(): Boolean = routeCheck.of(route).let { it.check !
 
 /** Whether the route [id] is ready and nothing about it waits for an answer. */
 internal fun UiState.startsUnasked(id: String): Boolean =
-    phase == Phase.Ready && route?.id == id && (routeCheck.of(route).problems.isEmpty() || route.corrected) && forbidden() == Forbidden.None
+    phase == Phase.Ready && route?.id == id && (routeCheck.of(route).problems.isEmpty() || route.corrected) && forbidden() == Forbidden.NONE

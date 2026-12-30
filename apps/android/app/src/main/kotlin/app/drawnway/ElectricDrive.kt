@@ -6,6 +6,7 @@ import app.drawnway.core.DriveState
 import app.drawnway.core.LiveCharge
 import app.drawnway.core.NearbyPlace
 import app.drawnway.core.Point
+import app.drawnway.core.isAtCharger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,9 +19,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
-
-/** This near to a charger the driver is at it. */
-private const val AT_CHARGER_M = 120.0
 
 /** What the screen shows of the battery during and after a drive. */
 data class ChargeView(
@@ -157,7 +155,7 @@ internal class ElectricDrive(
         } else if (now.confident) {
             val at = shown.value.target?.position
             meter?.moved(now.position, route.lengthMeters - now.remainingM, now.offRoute)?.let(::publish)
-            shown.update { it.copy(atCharger = at != null && metersBetween(now.position, at) <= AT_CHARGER_M) }
+            shown.update { it.copy(atCharger = at != null && isAtCharger(now.position, at)) }
         }
     }
 

@@ -6,6 +6,7 @@ import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RefusedException
 import app.drawnway.core.RefusedPlace
 import app.drawnway.core.StreetStretch
+import app.drawnway.core.spotsToAvoid
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

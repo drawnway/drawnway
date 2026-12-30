@@ -3,10 +3,12 @@ package app.drawnway
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import app.drawnway.core.CameraAhead
+import app.drawnway.core.FirstAhead
 import app.drawnway.core.HazardAhead
 import app.drawnway.core.HazardKind
 import app.drawnway.core.OwnAlertAhead
 import app.drawnway.core.OwnAlertKind
+import app.drawnway.core.firstAhead
 
 /** The one thing on the road ahead to warn of, wherever the trip is shown. */
 internal sealed interface RoadAhead {
@@ -23,24 +25,18 @@ internal sealed interface RoadAhead {
     ) : RoadAhead
 }
 
-/**
- * What comes first on the road is told first. A camera hides what is not nearer than it, unless it is
- * only near the route or has no distance: a stretch where speed is checked may last long.
- */
+/** What to warn of first, as the core tells. */
 internal fun roadAhead(
     camera: CameraAhead?,
     hazard: HazardAhead?,
     own: OwnAlertAhead?,
-): RoadAhead? {
-    val hazardM = hazard?.distanceM ?: Double.POSITIVE_INFINITY
-    val ownM = own?.distanceM ?: Double.POSITIVE_INFINITY
-    val cameraM = camera?.takeUnless { it.near }?.distanceM ?: Double.POSITIVE_INFINITY
-    return when {
-        hazard != null && hazardM < cameraM && hazardM <= ownM -> RoadAhead.Hazard(hazard)
-        own != null && ownM < cameraM -> RoadAhead.Own(own)
-        else -> camera?.let(RoadAhead::Camera)
+): RoadAhead? =
+    when (firstAhead(camera, hazard, own)) {
+        FirstAhead.CAMERA -> camera?.let(RoadAhead::Camera)
+        FirstAhead.HAZARD -> hazard?.let(RoadAhead::Hazard)
+        FirstAhead.OWN -> own?.let(RoadAhead::Own)
+        null -> null
     }
-}
 
 /** The line of the notification for a mark of the driver's own, with the distance in it. */
 @get:StringRes

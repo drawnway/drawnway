@@ -209,41 +209,46 @@ fn points(places: &[LatLng]) -> Vec<Point> {
     places.iter().copied().map(Point::from).collect()
 }
 
+/// What an entry refuses, for the core.
+pub(crate) fn place_of(refused: RefusedPlace) -> Result<dw_route::RefusedPlace, RefusedError> {
+    Ok(match refused {
+        RefusedPlace::Spot { point } => dw_route::RefusedPlace::Spot(place(point)?),
+        RefusedPlace::Area { corners } => {
+            dw_route::RefusedPlace::Area(Polygon::zone(places(corners)?)?)
+        }
+        RefusedPlace::Street {
+            points,
+            stretch,
+            one_way,
+        } => {
+            let stretch = stretch
+                .map(|line| Polyline::new(places(line)?).map_err(|_| RefusedError::BadStreet))
+                .transpose()?;
+            dw_route::RefusedPlace::Street(dw_route::RefusedStreet {
+                points: places(points)?,
+                stretch,
+                one_way,
+            })
+        }
+    })
+}
+
+/// One entry for the core.
+pub(crate) fn entry_of(entry: RefusedEntry) -> Result<dw_route::RefusedEntry, RefusedError> {
+    Ok(dw_route::RefusedEntry {
+        id: entry.id,
+        name: entry.name,
+        enabled: entry.enabled,
+        place: place_of(entry.place)?,
+        hours: entry.hours.map(TryInto::try_into).transpose()?,
+    })
+}
+
 /// The list of the core made of these entries.
 pub(crate) fn list_of(entries: Vec<RefusedEntry>) -> Result<Refused, RefusedError> {
     let entries = entries
         .into_iter()
-        .map(|entry| {
-            let place = match entry.place {
-                RefusedPlace::Spot { point } => dw_route::RefusedPlace::Spot(place(point)?),
-                RefusedPlace::Area { corners } => {
-                    dw_route::RefusedPlace::Area(Polygon::zone(places(corners)?)?)
-                }
-                RefusedPlace::Street {
-                    points,
-                    stretch,
-                    one_way,
-                } => {
-                    let stretch = stretch
-                        .map(|line| {
-                            Polyline::new(places(line)?).map_err(|_| RefusedError::BadStreet)
-                        })
-                        .transpose()?;
-                    dw_route::RefusedPlace::Street(dw_route::RefusedStreet {
-                        points: places(points)?,
-                        stretch,
-                        one_way,
-                    })
-                }
-            };
-            Ok(dw_route::RefusedEntry {
-                id: entry.id,
-                name: entry.name,
-                enabled: entry.enabled,
-                place,
-                hours: entry.hours.map(TryInto::try_into).transpose()?,
-            })
-        })
+        .map(entry_of)
         .collect::<Result<_, RefusedError>>()?;
     Ok(Refused::new(entries)?)
 }

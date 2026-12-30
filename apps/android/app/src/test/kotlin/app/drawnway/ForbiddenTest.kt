@@ -1,5 +1,6 @@
 package app.drawnway
 
+import app.drawnway.core.Forbidden
 import app.drawnway.core.Point
 import app.drawnway.core.ProblemKind
 import app.drawnway.core.RouteCheck
@@ -55,7 +56,7 @@ class ForbiddenTest {
         val state = found(closed, asks = false)
         assertEquals(listOf(closed), state.question())
         assertEquals(setOf(closed), listOf(closed).toBeRecalculated())
-        assertEquals(Forbidden.First, state.forbidden())
+        assertEquals(Forbidden.FIRST, state.forbidden())
     }
 
     @Test
@@ -63,12 +64,12 @@ class ForbiddenTest {
         val drawn = found(problem(ProblemKind.CLOSED_NOW, 400.0))
         val calculated = route.copy(calculated = true)
         val state = drawn.copy(route = calculated, routeCheck = drawn.routeCheck.copy(route = calculated))
-        assertEquals(Forbidden.First, state.forbidden())
-        assertEquals(Forbidden.First, state.with(VersionStatus.Asking).forbidden())
-        assertEquals(Forbidden.Unsolved, state.with(VersionStatus.Failed).forbidden())
+        assertEquals(Forbidden.FIRST, state.forbidden())
+        assertEquals(Forbidden.FIRST, state.with(VersionStatus.Asking).forbidden())
+        assertEquals(Forbidden.UNSOLVED, state.with(VersionStatus.Failed).forbidden())
         // Its other stretches follow the map's own roads.
         val other = found(wrongWay)
-        assertEquals(Forbidden.None, other.copy(route = calculated, routeCheck = other.routeCheck.copy(route = calculated)).forbidden())
+        assertEquals(Forbidden.NONE, other.copy(route = calculated, routeCheck = other.routeCheck.copy(route = calculated)).forbidden())
     }
 
     @Test
@@ -100,23 +101,23 @@ class ForbiddenTest {
     @Test
     fun theTripWaitsWhileAWayAroundMayBeHad() {
         val state = found(wrongWay)
-        assertEquals(Forbidden.First, state.forbidden())
-        assertEquals(Forbidden.First, state.with(VersionStatus.Asking).forbidden())
+        assertEquals(Forbidden.FIRST, state.forbidden())
+        assertEquals(Forbidden.FIRST, state.with(VersionStatus.Asking).forbidden())
         // Corrected, but the line as drawn was chosen again.
-        assertEquals(Forbidden.Choose, state.with(VersionStatus.Ready).forbidden())
+        assertEquals(Forbidden.CHOOSE, state.with(VersionStatus.Ready).forbidden())
         val corrected = state.with(VersionStatus.Ready).copy(route = route.copy(corrected = true))
-        assertEquals(Forbidden.None, corrected.forbidden())
+        assertEquals(Forbidden.NONE, corrected.forbidden())
     }
 
     @Test
     fun withNoWayAroundTheDriverIsToldAndMayGo() {
         val state = found(wrongWay)
-        assertEquals(Forbidden.Remains, state.with(VersionStatus.NoneFound).forbidden())
+        assertEquals(Forbidden.REMAINS, state.with(VersionStatus.NoneFound).forbidden())
         // Not the same as no way: it was never found out.
-        assertEquals(Forbidden.Unsolved, state.with(VersionStatus.Failed).forbidden())
-        assertEquals(Forbidden.Unsolved, state.with(VersionStatus.TooMany).forbidden())
+        assertEquals(Forbidden.UNSOLVED, state.with(VersionStatus.Failed).forbidden())
+        assertEquals(Forbidden.UNSOLVED, state.with(VersionStatus.TooMany).forbidden())
         val partly = state.with(VersionStatus.Ready, left = listOf(wrongWay)).copy(route = route.copy(corrected = true))
-        assertEquals(Forbidden.Remains, partly.forbidden())
+        assertEquals(Forbidden.REMAINS, partly.forbidden())
     }
 
     @Test
@@ -124,14 +125,14 @@ class ForbiddenTest {
         val fixed = route.copy(corrected = true)
         val state = found(wrongWay)
         val opened = state.copy(route = fixed, routeCheck = state.routeCheck.copy(route = fixed))
-        assertEquals(Forbidden.Remains, opened.forbidden())
+        assertEquals(Forbidden.REMAINS, opened.forbidden())
         val recalled = RouteVersions("a", false, state.refusedNow(), VersionStatus.Ready, asked = emptyList())
-        assertEquals(Forbidden.Remains, opened.copy(versions = recalled).forbidden())
+        assertEquals(Forbidden.REMAINS, opened.copy(versions = recalled).forbidden())
     }
 
     @Test
     fun whatIsTheDriversToDecideHoldsNoTripBack() {
-        assertEquals(Forbidden.None, found(noRoad, problem(ProblemKind.REFUSED_STREET, 300.0)).forbidden())
+        assertEquals(Forbidden.NONE, found(noRoad, problem(ProblemKind.REFUSED_STREET, 300.0)).forbidden())
         assertTrue(found(noRoad, asks = false).question().isEmpty())
     }
 }

@@ -50,9 +50,9 @@ class AvoidedEndsTest {
 
     @Test
     fun `a street is looked at only when a place can be on it`() {
-        assertEquals(true, rivoli.passesNear(listOf(Point(48.8610, 2.3350))))
-        assertEquals(false, rivoli.passesNear(listOf(Point(48.8738, 2.2950))))
-        assertEquals(false, rivoli.copy(enabled = false).passesNear(listOf(LOUVRE)))
+        assertEquals(listOf(rivoli), listOf(rivoli).thatHold(listOf(Point(48.8610, 2.3350))))
+        assertEquals(emptyList<RefusedEntry>(), listOf(rivoli).thatHold(listOf(Point(48.8738, 2.2950))))
+        assertEquals(emptyList<RefusedEntry>(), listOf(rivoli.copy(enabled = false)).thatHold(listOf(LOUVRE)))
     }
 
     @Test

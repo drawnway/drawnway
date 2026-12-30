@@ -1,6 +1,7 @@
 package app.drawnway
 
 import androidx.annotation.StringRes
+import app.drawnway.core.Forbidden
 import java.time.LocalDateTime
 
 /**
@@ -42,7 +43,7 @@ enum class Hint(
  */
 internal fun UiState.hint(now: LocalDateTime = LocalDateTime.now()): Hint? {
     val quiet = !preferences.hints || problem != null || place != null
-    val asked = question().isNotEmpty() || forbidden() != Forbidden.None || (phase == Phase.Idle && offers(now) > 0)
+    val asked = question().isNotEmpty() || forbidden() != Forbidden.NONE || (phase == Phase.Idle && offers(now) > 0)
     return if (quiet || asked) null else Hint.entries.firstOrNull { it !in preferences.hintsSeen && it.fits(this) }
 }
 

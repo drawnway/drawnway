@@ -424,6 +424,21 @@ fn mercator_lat(point: LatLng) -> f64 {
     point.lat().clamp(-MAX_LATITUDE, MAX_LATITUDE)
 }
 
+/// The place on the line through `points` nearest to `position`, and how far it is. One point
+/// is a line of no length. None with no points.
+#[must_use]
+pub fn nearest_on(points: &[LatLng], position: LatLng) -> Option<(LatLng, Meters)> {
+    let next = points.iter().skip(1).chain(points.last());
+    let segments = points.iter().zip(next).map(|(&a, &b)| Segment {
+        index: 0,
+        a,
+        b,
+        start: 0.0,
+        end: 0.0,
+    });
+    closest(segments, position).map(|found| (found.point, found.lateral))
+}
+
 /// The closest of `segments` to `position`, the first of those as close. None with none.
 pub(crate) fn closest(
     segments: impl Iterator<Item = Segment>,
@@ -447,6 +462,25 @@ pub(crate) fn closest(
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    #[test]
+    fn the_nearest_place_is_on_a_side_at_an_end_or_the_only_point() {
+        let line = [p(0.0, 0.0), p(0.0, 0.01), p(0.01, 0.01)];
+        let (place, away) = nearest_on(&line, p(0.001, 0.005)).unwrap();
+        assert!(place.distance_to(p(0.0, 0.005)).get() < 0.1, "{place:?}");
+        assert!((away.get() - 111.2).abs() < 0.5, "{away:?}");
+        let (end, _) = nearest_on(&line, p(0.02, 0.01)).unwrap();
+        assert_eq!(end, p(0.01, 0.01));
+        assert_eq!(nearest_on(&line[..1], p(0.0, 0.01)).unwrap().0, p(0.0, 0.0));
+        assert_eq!(nearest_on(&[], p(0.0, 0.0)), None);
+    }
+
+    #[test]
+    fn the_nearest_place_is_found_across_the_date_line() {
+        let line = [p(0.0, 179.999), p(0.0, -179.999)];
+        let (_, away) = nearest_on(&line, p(0.0001, -179.9995)).unwrap();
+        assert!(away.get() < 12.0, "{away:?}");
+    }
 
     #[test]
     fn a_point_kept_knows_how_far_along_the_full_line_it_is() {

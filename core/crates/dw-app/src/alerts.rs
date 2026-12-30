@@ -169,6 +169,47 @@ impl HazardKind {
     }
 }
 
+/// Which of the things on the road ahead is the one to warn of, wherever the trip is shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FirstAhead {
+    Camera,
+    Hazard,
+    /// A mark of the driver's own.
+    Own,
+}
+
+/// Where a camera ahead is, as far as it may be told.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CameraPlace {
+    pub distance: Option<Meters>,
+    /// It stands near the route, not on it.
+    pub near: bool,
+}
+
+/// What comes first on the road is told first. A camera hides what is not nearer than it, unless
+/// it is only near the route or has no distance: a stretch where speed is checked may last long.
+#[must_use]
+pub fn first_ahead(
+    camera: Option<CameraPlace>,
+    hazard: Option<Meters>,
+    own: Option<Meters>,
+) -> Option<FirstAhead> {
+    let far = f64::INFINITY;
+    let camera_m = camera
+        .filter(|camera| !camera.near)
+        .and_then(|camera| camera.distance)
+        .map_or(far, Meters::get);
+    let hazard_m = hazard.map_or(far, Meters::get);
+    let own_m = own.map_or(far, Meters::get);
+    if hazard.is_some() && hazard_m < camera_m && hazard_m <= own_m {
+        Some(FirstAhead::Hazard)
+    } else if own.is_some() && own_m < camera_m {
+        Some(FirstAhead::Own)
+    } else {
+        camera.map(|_| FirstAhead::Camera)
+    }
+}
+
 /// The bump, crossing or rough stretch coming up, for the screen.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct HazardAhead {
@@ -527,6 +568,56 @@ mod tests {
     use dw_route::WatchedWay;
 
     use super::*;
+
+    #[test]
+    fn the_first_thing_on_the_road_is_the_one_to_warn_of() {
+        let m = |meters| Some(Meters::new(meters));
+        let camera = |distance: Option<Meters>, near| Some(CameraPlace { distance, near });
+        for (at, hazard, own, first) in [
+            (None, None, None, None),
+            (
+                camera(m(200.0), false),
+                None,
+                None,
+                Some(FirstAhead::Camera),
+            ),
+            (
+                camera(m(200.0), false),
+                m(100.0),
+                m(150.0),
+                Some(FirstAhead::Hazard),
+            ),
+            (
+                camera(m(200.0), false),
+                m(150.0),
+                m(100.0),
+                Some(FirstAhead::Own),
+            ),
+            (None, m(100.0), m(100.0), Some(FirstAhead::Hazard)),
+            // As near as a camera is not nearer than it.
+            (
+                camera(m(100.0), false),
+                m(100.0),
+                m(100.0),
+                Some(FirstAhead::Camera),
+            ),
+            // One near the route, or in a stretch with no distance, hides nothing.
+            (
+                camera(m(50.0), true),
+                m(300.0),
+                None,
+                Some(FirstAhead::Hazard),
+            ),
+            (camera(None, false), None, m(300.0), Some(FirstAhead::Own)),
+            (camera(m(50.0), true), None, None, Some(FirstAhead::Camera)),
+        ] {
+            assert_eq!(
+                first_ahead(at, hazard, own),
+                first,
+                "{at:?} {hazard:?} {own:?}"
+            );
+        }
+    }
 
     /// How many cameras are told of on a line north that comes back south along itself.
     fn told(watches: Option<f64>) -> Vec<f64> {

@@ -163,6 +163,8 @@ dependencies {
     implementation(libs.jna) { artifact { type = "aar" } }
 
     testImplementation(libs.junit)
+    // The unit tests call the core too. The same library as above, with the native part for a computer.
+    testImplementation(libs.jna)
     testImplementation(libs.archunit)
     // Use the Gson version already selected by the map SDK.
     testImplementation(libs.gson)
@@ -239,6 +241,10 @@ abstract class UniffiBindgenTask
         @get:OutputDirectory
         abstract val outputDir: DirectoryProperty
 
+        /** The library the bindings were read from, for the unit tests to call the core with. */
+        @get:OutputDirectory
+        abstract val libraryDir: DirectoryProperty
+
         @TaskAction
         fun generate() {
             val root = workspace.get().asFile
@@ -248,6 +254,8 @@ abstract class UniffiBindgenTask
                 commandLine("cargo", "build", "--locked", "-p", "dw-ffi")
             }
             val extension = if (System.getProperty("os.name").lowercase().contains("mac")) "dylib" else "so"
+            val library = root.resolve("target/debug/libdw_ffi.$extension")
+            library.copyTo(libraryDir.get().asFile.resolve(library.name), overwrite = true)
             val out = outputDir.get().asFile
             out.deleteRecursively()
             exec.exec {
@@ -294,6 +302,7 @@ val generateCoreBindings =
         description = "Generates the Kotlin bindings of the Rust core."
         sources.from(coreSources)
         workspace.set(coreDir)
+        libraryDir.set(layout.buildDirectory.dir("core-host"))
     }
 
 // The classes of the generated bindings are plain data holders that nothing mutates, but
@@ -371,6 +380,15 @@ val phoneHomeGroups =
 tasks.withType<Test>().configureEach {
     inputs.files(coreSources).withPropertyName("coreSources").withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("drawnway.core", coreDir.dir("crates").asFile.path)
+    val host = generateCoreBindings.flatMap { it.libraryDir }
+    inputs.dir(host).withPropertyName("coreLibrary").withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty(
+        "jna.library.path",
+        layout.buildDirectory
+            .dir("core-host")
+            .get()
+            .asFile.path,
+    )
     systemProperty(
         "drawnway.sources",
         layout.projectDirectory

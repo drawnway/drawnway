@@ -5,6 +5,7 @@ import app.drawnway.core.CoreException
 import app.drawnway.core.FoundPlace
 import app.drawnway.core.Point
 import app.drawnway.core.StreetStretch
+import app.drawnway.core.awayFromWay
 import app.drawnway.core.foundStreets
 import app.drawnway.core.streetPoints
 import app.drawnway.nav.RoadAnswer
@@ -87,6 +88,8 @@ internal fun streetsNear(
     own: List<AvoidedStreet>,
     way: List<Point>,
 ): List<AvoidedStreet> {
-    val reachM = corridorOf(way)
-    return kept.filter { street -> own.none(street::isSameAs) && street.points.any { nearestOnLine(way, it, reachM) != null } }
+    val others = kept.filter { own.none(it::isSameAs) }
+    if (others.isEmpty()) return others
+    val away = awayFromWay(others.map { it.points }, way)
+    return others.filterIndexed { index, _ -> away[index] != null }
 }

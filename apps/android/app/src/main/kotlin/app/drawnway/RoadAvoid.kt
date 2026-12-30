@@ -11,14 +11,6 @@ internal const val MAX_AVOIDED = 10
 /** How near the route line a long press has to land to mean the road under it. */
 internal const val AVOID_REACH_M = 40.0
 
-/** A kept spot this near an end or a stop is left out: avoided, its own street could not be reached. */
-private const val END_CLEAR_M = 100.0
-
-/** How far from the straight line a kept spot still counts for a route: a share of its length, bounded. */
-private const val MIN_CORRIDOR_M = 5_000.0
-private const val MAX_CORRIDOR_M = 50_000.0
-private const val CORRIDOR_SHARE = 4
-
 /** How near a saved place, or a road on the map, has to be to lend a spot its name. */
 internal const val NAME_REACH_M = 30.0
 
@@ -79,30 +71,6 @@ internal fun nearestOnLine(
     }
     return best
 }
-
-/**
- * The spots one route request avoids: the plan's [own] first, then the [kept] ones near the
- * [way], which is the straight line from the start through the stops to the destination, the
- * nearest first. A spot far from it is not sent at all.
- */
-internal fun spotsToAvoid(
-    own: List<Point>,
-    kept: List<Point>,
-    way: List<Point>,
-): List<Point> {
-    val corridorM = corridorOf(way)
-    val near =
-        kept
-            .filter { spot -> own.none { metersBetween(it, spot) <= AVOID_REACH_M } && way.none { metersBetween(it, spot) <= END_CLEAR_M } }
-            .mapNotNull { spot -> nearestOnLine(way, spot, corridorM)?.let { spot to metersBetween(spot, it) } }
-            .sortedBy { it.second }
-            .map { it.first }
-    return (own + near).take(MAX_AVOIDED)
-}
-
-/** How far to the side of the straight [way] a road can still be on the route. */
-internal fun corridorOf(way: List<Point>): Double =
-    (way.zipWithNext(::metersBetween).sum() / CORRIDOR_SHARE).coerceIn(MIN_CORRIDOR_M, MAX_CORRIDOR_M)
 
 /** The name of a saved or recent place at [spot]. */
 internal fun placeNameAt(

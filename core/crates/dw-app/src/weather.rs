@@ -61,18 +61,26 @@ pub(crate) struct WeatherOnWay {
     ahead: Vec<Ahead>,
     /// What the driver was told of. It outlives a new forecast and a new route.
     told: Vec<Stretch>,
-    /// What the last forecast with any had that was not told yet, while none is in use.
+    /// What the forecasts before the one in use had that was not told yet.
     untold: Vec<Stretch>,
 }
 
 impl WeatherOnWay {
     /// What is known to be ahead beside what was told, so that the two are not taken for one.
     fn untold(&self) -> Vec<Stretch> {
-        if self.ahead.is_empty() {
-            return self.untold.clone();
-        }
-        let untold = self.ahead.iter().filter(|ahead| !ahead.known);
-        untold.map(|ahead| ahead.stretch).collect()
+        // One the last forecast does not have may come back with the next.
+        let gone = |before: &&Stretch| {
+            let same = |ahead: &Ahead| {
+                ahead.stretch.danger == before.danger
+                    && before.gap(&ahead.stretch) <= SAME_WEATHER_M
+            };
+            !self.ahead.iter().any(same)
+        };
+        let ahead = self.ahead.iter().filter(|ahead| !ahead.known);
+        ahead
+            .map(|ahead| ahead.stretch)
+            .chain(self.untold.iter().filter(gone).copied())
+            .collect()
     }
 
     /// Takes a forecast in place of the one before.

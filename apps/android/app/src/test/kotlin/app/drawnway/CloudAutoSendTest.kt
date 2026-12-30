@@ -254,6 +254,19 @@ class CloudAutoSendTest {
         }
 
     @Test
+    fun aBusyServerAskedWhetherTheFileIsOursIsTriedAgain() =
+        runTest {
+            setUp()
+            stageByHand()
+            vault.going = "sent before, with no answer"
+            codes["GET"] = 503
+            etag = "\"newer\""
+            assertEquals(Carried.Retry, carry())
+            assertEquals(CloudProblem.Busy, vault.problem)
+            assertTrue(staged.exists())
+        }
+
+    @Test
     fun aFileAsLargeThatHoldsSomethingElseIsNotOurs() =
         runTest {
             setUp()

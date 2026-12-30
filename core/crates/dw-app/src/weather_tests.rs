@@ -357,3 +357,32 @@ fn a_storm_that_begins_far_into_an_ice_told_of_is_told_on_its_own() {
     assert_eq!(storms(&drive), 1);
     assert_eq!(drive.weather().len(), 2);
 }
+
+#[test]
+fn a_storm_not_told_yet_is_not_forgotten_by_a_forecast_with_only_what_was_told() {
+    let ice = (WeatherKind::Ice, 0.0, 15_000.0);
+    let storm = (WeatherKind::Storm, 7_500.0, 30_000.0);
+    let mut drive = Drive::new();
+    drive.send(forecast(&[ice, storm]));
+    drive.to(0.0, 200.0);
+    drive.send(forecast(&[ice]));
+    drive.to(220.0, 400.0);
+    drive.send(forecast(&[ice, storm]));
+    drive.to(420.0, 9_000.0);
+    assert_eq!(drive.weather().len(), 2, "{:?}", drive.weather());
+}
+
+#[test]
+fn rain_told_as_part_of_an_ice_is_not_told_after_a_forecast_without_it() {
+    let ice = (WeatherKind::Ice, 1_000.0, 15_000.0);
+    let rain = (WeatherKind::HeavyRain, 1_500.0, 15_000.0);
+    let mut drive = Drive::new();
+    drive.send(forecast(&[ice, rain]));
+    drive.send(forecast(&[ice, rain]));
+    drive.to(0.0, 200.0);
+    drive.send(forecast(&[ice]));
+    drive.to(220.0, 400.0);
+    drive.send(forecast(&[ice, rain]));
+    drive.to(420.0, 9_000.0);
+    assert_eq!(drive.weather().len(), 1, "{:?}", drive.weather());
+}

@@ -2,6 +2,7 @@ package app.drawnway
 
 import android.util.Log
 import app.drawnway.nav.DavFolder
+import app.drawnway.nav.DavLook
 import app.drawnway.nav.DavService
 import app.drawnway.nav.endPrint
 import kotlinx.coroutines.CancellationException
@@ -259,6 +260,7 @@ private suspend fun sendOver(
     // The last send may have ended with nobody told: the file is ours when it ends as what went.
     if (vault.going != null) {
         val there = service.lookAtEnd(folder)
+        if (there is DavLook.Failed) return there.problem
         vault.whileAuto { learnSent(there) }
     }
     val end = copy.inputStream().use { it.endPrint() }

@@ -189,6 +189,28 @@ pub fn off_floods(
     Ok(dw_route::off_floods(request, &found))
 }
 
+/// One of some ways between the same places.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FloodedWay {
+    pub seconds: f64,
+    pub ahead: Vec<FloodStretch>,
+}
+
+/// Which of some ways to offer first: the first one, or one much drier that is no unreasonable
+/// detour.
+#[uniffi::export]
+#[must_use]
+pub fn driest_way(ways: Vec<FloodedWay>) -> u32 {
+    let ways: Vec<_> = ways
+        .into_iter()
+        .map(|way| {
+            let ahead = way.ahead.into_iter().map(Into::into).collect();
+            (way.seconds, ahead)
+        })
+        .collect();
+    u32::try_from(dw_route::driest(&ways)).unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -224,6 +246,20 @@ mod tests {
         let body = r#"{"locations":[{"lat":0.0,"lon":0.0},{"lat":0.0,"lon":0.1}]}"#;
         let asked = off_floods(body, floods.places).unwrap().unwrap();
         assert!(asked.contains("exclude_polygons"), "{asked}");
+    }
+
+    #[test]
+    fn a_dry_way_goes_before_one_that_floods() {
+        let ahead = vec![FloodStretch {
+            from_m: 0.0,
+            to_m: 90.0,
+        }];
+        let ways = [ahead, Vec::new()].map(|ahead| FloodedWay {
+            seconds: 60.0,
+            ahead,
+        });
+        assert_eq!(driest_way(ways.to_vec()), 1);
+        assert_eq!(driest_way(Vec::new()), 0);
     }
 
     #[test]

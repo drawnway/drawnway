@@ -24,6 +24,11 @@ const JOINED_M: f64 = 300.0;
 const CELL_DEG: f64 = 0.02;
 /// The way is looked at for its cells at least this often.
 const CELL_STEP_M: f64 = 1_000.0;
+/// A way around takes at most so many times as long as the first one, and this much more.
+const DETOUR_TIMES: f64 = 1.5;
+const DETOUR_MORE_S: f64 = 300.0;
+/// And floods for less than this share of what the first one does.
+const WORTH_SHARE: f64 = 0.5;
 /// Points of the way through a place are no farther apart than this.
 const DRIVEN_STEP_M: f64 = 80.0;
 /// Places read of one set of files. A tile of the densest cities has a few thousand.
@@ -337,6 +342,31 @@ pub fn off_floods(body: &str, places: &[FloodPlace]) -> Option<String> {
     Some(request.to_string())
 }
 
+/// Which of some ways between the same places to offer first, each given by how long it takes, in
+/// seconds, and by its stretches that flood. The first one, unless it floods and another floods
+/// for less than half as far and is no unreasonable detour: then the driest of those.
+#[must_use]
+pub fn driest(ways: &[(f64, Vec<FloodStretch>)]) -> usize {
+    let flooded = |stretches: &[FloodStretch]| -> f64 {
+        let lengths = stretches.iter().map(|part| part.to.get() - part.from.get());
+        lengths.sum()
+    };
+    let Some((seconds, first)) = ways.first() else {
+        return 0;
+    };
+    let (longest, wettest) = (
+        seconds * DETOUR_TIMES + DETOUR_MORE_S,
+        flooded(first) * WORTH_SHARE,
+    );
+    let better = ways.iter().enumerate().skip(1).filter_map(|(index, way)| {
+        let wet = flooded(&way.1);
+        (way.0 <= longest && wet < wettest).then_some((index, wet))
+    });
+    better
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map_or(0, |(index, _)| index)
+}
+
 /// The corners of a ring of a request, which writes the longitude first.
 fn corners_of(ring: &Value) -> Vec<LatLng> {
     let corner = |pair: &Value| LatLng::new(pair.get(1)?.as_f64()?, pair.get(0)?.as_f64()?).ok();
@@ -503,6 +533,32 @@ mod tests {
             &[warning(false, 0.0, 9_000.0), warning(true, 500.0, 600.0)],
         );
         assert_eq!(wet, [stretch(100.0, 300.0), stretch(500.0, 600.0)]);
+    }
+
+    #[test]
+    fn a_drier_way_goes_first_when_the_detour_is_reasonable() {
+        let wet = |meters: f64| vec![stretch(100.0, 100.0 + meters)];
+        for (ways, first) in [
+            (vec![], 0),
+            // A dry first way stays, whatever the others are like.
+            (vec![(600.0, vec![]), (500.0, vec![])], 0),
+            (vec![(600.0, wet(400.0)), (1_200.0, vec![])], 1),
+            // Half as long again and five minutes more is too far around.
+            (vec![(600.0, wet(400.0)), (1_201.0, vec![])], 0),
+            // Hardly better is not better, and of two the driest goes first.
+            (vec![(600.0, wet(400.0)), (600.0, wet(300.0))], 0),
+            (
+                vec![
+                    (600.0, wet(400.0)),
+                    (600.0, wet(100.0)),
+                    (700.0, vec![]),
+                    (650.0, vec![]),
+                ],
+                2,
+            ),
+        ] {
+            assert_eq!(driest(&ways), first, "{ways:?}");
+        }
     }
 
     fn body(ends: &[(f64, f64)]) -> String {

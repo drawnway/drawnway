@@ -12,10 +12,10 @@ use crate::{ProblemKind, RouteError, RouteProblem};
 
 /// The perimeter of all areas of one request together. The service takes 10,000 m, and
 /// measures on a slightly larger globe.
-const MAX_PERIMETER_M: f64 = 9_950.0;
+pub(crate) const MAX_PERIMETER_M: f64 = 9_950.0;
 /// The corners of all areas of one request together, each ring closed. The default of the
 /// service: <https://github.com/valhalla/valhalla/blob/master/scripts/valhalla_build_config>.
-const MAX_RING_POINTS: usize = 100;
+pub(crate) const MAX_RING_POINTS: usize = 100;
 /// Two excluded points this close are one.
 const SAME_POINT_M: f64 = 1.0;
 /// The distance between the points a part of a street is left out by: about a city block.
@@ -125,7 +125,7 @@ pub fn off_zones(body: &str, zones: &[Polygon]) -> Option<String> {
 }
 
 /// The places of a list of locations of a request.
-fn positions(list: &Value) -> Vec<LatLng> {
+pub(crate) fn positions(list: &Value) -> Vec<LatLng> {
     let place = |at: &Value| LatLng::new(at.get("lat")?.as_f64()?, at.get("lon")?.as_f64()?).ok();
     list.as_array()
         .into_iter()
@@ -140,9 +140,9 @@ fn rounded(degrees: f64) -> f64 {
 }
 
 /// A point to leave out, and the direction of the road that is refused there if only one is.
-type Away = (LatLng, Option<Bearing>);
+pub(crate) type Away = (LatLng, Option<Bearing>);
 
-fn excluded((point, heading): Away) -> Value {
+pub(crate) fn excluded((point, heading): Away) -> Value {
     let mut place = json!({"lat": rounded(point.lat()), "lon": rounded(point.lng())});
     if let (Some(heading), Some(place)) = (heading, place.as_object_mut()) {
         place.insert("heading".to_owned(), json!(heading.degrees().round()));
@@ -151,7 +151,7 @@ fn excluded((point, heading): Away) -> Value {
 }
 
 /// An area as the service takes it: a ring of longitude and latitude, closed.
-fn ring(area: &Polygon) -> Value {
+pub(crate) fn ring(area: &Polygon) -> Value {
     let corners = area.corners();
     let closed = corners.iter().chain(corners.first());
     closed

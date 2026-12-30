@@ -77,8 +77,8 @@ class RouteCheckerTest {
     private val readWith = mutableListOf<List<RefusedEntry>>()
 
     /** The files of closed roads on the device, and those that can be brought. Null when there are none. */
-    private var keptHours: ClosedFiles? = null
-    private var publishedHours: ClosedFiles? = null
+    private var keptHours: FoundTiles? = null
+    private var publishedHours: FoundTiles? = null
     private val minutes = MutableStateFlow(0)
 
     private val core =
@@ -223,7 +223,7 @@ class RouteCheckerTest {
         checking {
             val following = checker.follow()
             online = false
-            keptHours = ClosedFiles(listOf(byteArrayOf(1)), fresh = true)
+            keptHours = FoundTiles(listOf(byteArrayOf(1)), fresh = true)
             runCurrent()
 
             assertEquals(listOf(ProblemKind.CLOSED_NOW), state.value.question().map { it.kind })
@@ -241,8 +241,8 @@ class RouteCheckerTest {
     fun aFileOfClosedRoadsThatIsOldIsUsedUntilTheNewOneArrives() =
         checking {
             val following = checker.follow()
-            keptHours = ClosedFiles(listOf(byteArrayOf(1)), fresh = false)
-            publishedHours = ClosedFiles(emptyList(), fresh = true)
+            keptHours = FoundTiles(listOf(byteArrayOf(1)), fresh = false)
+            publishedHours = FoundTiles(emptyList(), fresh = true)
             runCurrent()
 
             assertEquals(emptyList<ProblemKind>(), state.value.question().map { it.kind })
@@ -254,11 +254,11 @@ class RouteCheckerTest {
     fun aRoadThatOpensWhileTheRouteIsLookedAtIsNoLongerClosed() =
         checking {
             val following = checker.follow()
-            keptHours = ClosedFiles(listOf(byteArrayOf(1)), fresh = true)
+            keptHours = FoundTiles(listOf(byteArrayOf(1)), fresh = true)
             runCurrent()
             assertEquals(listOf(ProblemKind.CLOSED_NOW), state.value.question().map { it.kind })
 
-            keptHours = ClosedFiles(emptyList(), fresh = true)
+            keptHours = FoundTiles(emptyList(), fresh = true)
             runCurrent()
             assertEquals(listOf(ProblemKind.CLOSED_NOW), state.value.question().map { it.kind })
             minutes.value = 1
@@ -275,13 +275,13 @@ class RouteCheckerTest {
             val made = RouteVersions("a", false, emptyList(), VersionStatus.Ready, asked = listOf(problem), left = left)
             state.update { it.copy(route = route.copy(corrected = true), versions = made) }
             val following = checker.follow()
-            keptHours = ClosedFiles(listOf(byteArrayOf(1)), fresh = true)
+            keptHours = FoundTiles(listOf(byteArrayOf(1)), fresh = true)
             runCurrent()
             minutes.value = 1
             runCurrent()
             assertEquals(left, state.value.problemsOnMap())
 
-            keptHours = ClosedFiles(emptyList(), fresh = true)
+            keptHours = FoundTiles(emptyList(), fresh = true)
             minutes.value = 2
             runCurrent()
             assertEquals(listOf(stays), state.value.problemsOnMap())

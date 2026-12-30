@@ -15,6 +15,7 @@ mod budget_tests;
 mod clock;
 mod closed;
 mod effect;
+mod flood;
 mod free;
 #[cfg(test)]
 mod free_tests;

@@ -2,6 +2,7 @@ package app.drawnway
 
 internal const val KEY_ABOARD = "aboard"
 internal const val KEY_AVOID_LOW_EMISSION = "avoid_low_emission"
+internal const val KEY_AVOID_FLOODS = "avoid_floods"
 internal const val KEY_LIGHT_CROSSINGS = "light_crossings"
 internal const val KEY_LIGHT_DETOUR = "light_detour"
 
@@ -15,6 +16,7 @@ internal fun MutableMap<String, String>.putRouting(chosen: Preferences) =
         put(KEY_AVOID_FERRIES, avoidFerries.toString())
         put(KEY_AVOID_UNPAVED, avoidUnpaved.toString())
         put(KEY_AVOID_LOW_EMISSION, avoidLowEmission.toString())
+        put(KEY_AVOID_FLOODS, avoidFloods.toString())
         put(KEY_ABOARD, aboard.name)
         putAll(electricCar.toValues())
         put(KEY_UNLIT_COUNTS, unlitCounts.toString())
@@ -35,6 +37,7 @@ internal fun Preferences.withRouting(
     avoidFerries = values.switch(KEY_AVOID_FERRIES, kept.avoidFerries),
     avoidUnpaved = values.switch(KEY_AVOID_UNPAVED, kept.avoidUnpaved),
     avoidLowEmission = values.switch(KEY_AVOID_LOW_EMISSION, kept.avoidLowEmission),
+    avoidFloods = values.switch(KEY_AVOID_FLOODS, kept.avoidFloods),
     aboard = values.choiceOr(KEY_ABOARD, kept.aboard),
     electricCar = ElectricCar.of(values, kept.electricCar),
     unlitCounts = values.switch(KEY_UNLIT_COUNTS, kept.unlitCounts),

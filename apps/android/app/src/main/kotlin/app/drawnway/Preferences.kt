@@ -343,6 +343,8 @@ data class Preferences(
     val roughAlerts: Boolean = true,
     /** Warn, on a drive with no route, of a road ahead that is closed to cars at this hour. */
     val closedAlerts: Boolean = true,
+    /** Places that flood are shown and told of, only where it rains hard. */
+    val floodAlerts: Boolean = true,
     /** A picture of the roads at a junction that is easy to get wrong. */
     val junctionView: Boolean = true,
     /** The name of the road the vehicle is on, under it on the map. */
@@ -370,6 +372,8 @@ data class Preferences(
     val avoidFerries: Boolean = false,
     val avoidUnpaved: Boolean = false,
     val avoidLowEmission: Boolean = false,
+    /** Where it rains hard, a calculated route that floods less goes first. */
+    val avoidFloods: Boolean = true,
     /** How many people are usually in the car, for the carpool lanes a route may take. */
     val aboard: Aboard = Aboard.One,
     /** A comfortable route goes around crossings of a larger road without a light. */

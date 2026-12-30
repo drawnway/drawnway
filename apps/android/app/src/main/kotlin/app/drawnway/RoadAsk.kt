@@ -2,11 +2,13 @@ package app.drawnway
 
 import app.drawnway.core.AvoidedStreet
 import app.drawnway.core.CoreException
+import app.drawnway.core.FloodPlace
 import app.drawnway.core.FoundPlace
 import app.drawnway.core.Place
 import app.drawnway.core.Point
 import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RoadChoice
+import app.drawnway.core.offFloods
 import app.drawnway.core.requestReachingFurther
 import app.drawnway.core.roadChoices
 import app.drawnway.core.roadRouteRequest
@@ -41,6 +43,12 @@ internal sealed interface PlanAnswer {
         val notice: Problem? = null,
         /** Whether the low emission zones on these routes were looked for. */
         val emissionKnown: Boolean = false,
+        /** The places that flood met on the ways looked at, while it rains hard there. */
+        val floods: List<FloodPlace> = emptyList(),
+        /** The one of [choices] put first because others flood more. */
+        val drier: RoadChoice? = null,
+        /** Those of [choices] that flood more than the driest. */
+        val wetter: List<RoadChoice> = emptyList(),
     ) : PlanAnswer {
         fun with(
             choices: List<RoadChoice> = this.choices,
@@ -49,7 +57,10 @@ internal sealed interface PlanAnswer {
             lowEmission: List<List<Point>> = this.lowEmission,
             notice: Problem? = this.notice,
             emissionKnown: Boolean = this.emissionKnown,
-        ) = Routes(choices, stops, streets, entered, endsOn, lowEmission, notice, emissionKnown)
+            floods: List<FloodPlace> = this.floods,
+            drier: RoadChoice? = this.drier,
+            wetter: List<RoadChoice> = this.wetter,
+        ) = Routes(choices, stops, streets, entered, endsOn, lowEmission, notice, emissionKnown, floods, drier, wetter)
     }
 
     class Failed(
@@ -81,6 +92,8 @@ private class Way(
     val best: Boolean,
     /** Whole zones kept off, by their boundaries. */
     val zones: List<List<Point>> = plan.zones,
+    /** Places that flood, kept off as far as the service takes them. */
+    val floods: List<FloodPlace> = emptyList(),
 ) {
     val points = listOf(from) + ends
     val stops = ends.dropLast(1)
@@ -89,7 +102,8 @@ private class Way(
     fun with(
         best: Boolean = this.best,
         zones: List<List<Point>> = this.zones,
-    ) = Way(from, heading, destination, plan, ends, best, zones)
+        floods: List<FloodPlace> = this.floods,
+    ) = Way(from, heading, destination, plan, ends, best, zones, floods)
 }
 
 /**
@@ -115,6 +129,7 @@ internal class RoadAsk(
     /** Why there is no position to start from. */
     private val whyNowhere: () -> Problem = { Problem.NoPosition },
     private val lowEmission: LowEmissionOff = LowEmissionOff(state, service, compute),
+    private val floodsOff: FloodsOff = FloodsOff(state) { null },
 ) {
     /** [street] is one just picked, to avoid with those of the plan. */
     suspend fun routes(
@@ -126,15 +141,21 @@ internal class RoadAsk(
         val from = here() ?: return PlanAnswer.Failed(whyNowhere())
         val own = street?.let { withStreet(plan.streets, streets.whole(it)) } ?: plan.streets
         // On the road the zones found before the trip are kept off, and no others are looked for.
-        val zones = if (state.value.phase == Phase.Driving) plan.zones + emissionZonesOf(plan) else plan.zones
-        val way = Way(from, heading(), destination, plan, ends(plan), best, zones)
+        val driving = state.value.phase == Phase.Driving
+        val zones = if (driving) plan.zones + emissionZonesOf(plan) else plan.zones
+        // The same goes for the places that flood.
+        val floods = if (driving && state.value.preferences.avoidFloods) plan.floodsToKeepOff() else emptyList()
+        val way = Way(from, heading(), destination, plan, ends(plan), best, zones, floods)
         val away = own + streetsNear(state.value.refusedNow().wholeStreets(), own, way.points)
-        val answer = routesOf(way, away, own.size)
+        val kept = if (floods.isEmpty()) null else routesOf(way, away, own.size, explain = false) as? PlanAnswer.Routes
+        // A way through a place that floods is better than none.
+        val answer = dryOrClear(kept) { routesOf(way.with(floods = emptyList()), away, own.size) }
         val ends = endsOn(way, answer)
         if (answer is PlanAnswer.Failed) return PlanAnswer.Failed(answer.problem, answer.blocked, ends)
-        val routes = outOfEmissionZones(answer as PlanAnswer.Routes, way, away, own.size)
+        val routes = offFloods(outOfEmissionZones(answer as PlanAnswer.Routes, way, away, own.size), way, away, own.size)
         val entered = withContext(compute) { routes.choices.map { offRefused.entered(it.gpx) } }
-        return routes.with(entered = entered, endsOn = ends)
+        // Nothing is looked for on the road, and what was met before the trip still floods.
+        return routes.with(entered = entered, endsOn = ends, floods = if (driving) plan.floodsToKeepOff() else routes.floods)
     }
 
     private suspend fun routesOf(
@@ -179,6 +200,31 @@ internal class RoadAsk(
         // Where the route ends matters more to the driver than the zone it goes through.
         return off.with(notice = routes.notice ?: off.notice, emissionKnown = off.notice != Problem.LowEmissionUnknown)
     }
+
+    /** While it rains hard on the first of the routes, the one that floods least goes first, also when it has to be asked for. */
+    private suspend fun offFloods(
+        routes: PlanAnswer.Routes,
+        way: Way,
+        away: List<AvoidedStreet>,
+        own: Int,
+    ): PlanAnswer.Routes =
+        driestFirst(routes, floodsOff::on) { places ->
+            // Asked for the best order of stops again, the answer could be of another trip.
+            if (way.best && way.stops.isNotEmpty()) return@driestFirst null
+            val zones = if (state.value.preferences.avoidLowEmission) routes.lowEmission else emptyList()
+            val other = routesOf(way.with(zones = way.zones + zones, floods = places), away, own, routes.endsNearby())
+            (other as? PlanAnswer.Routes)?.let { found ->
+                val open = found.choices.filter { routes.isAlongAvoided() || it.stillAlong.isEmpty() }
+                // It may go beyond the part of the map asked about for the first routes.
+                found.with(choices = lowEmission.stillClearOf(open))
+            }
+        }
+
+    /** Of ways found with [again] or offered already, the one to offer first where places on them flood. */
+    suspend fun driestOf(
+        choices: List<RoadChoice>,
+        base: RoadChoice?,
+    ): Driest? = floodsOff.driestOf(choices, base)
 
     private fun emissionZonesOf(plan: RoadPlan): List<List<Point>> =
         if (state.value.preferences.avoidLowEmission) plan.lowEmission else emptyList()
@@ -373,11 +419,15 @@ internal class RoadAsk(
     ): String? =
         try {
             val options = state.value.preferences.routeOptions
-            offRefused.off(roadRouteRequest(way.from, way.heading, way.stops, way.end, options, spots(way), away))
+            val request = offRefused.off(roadRouteRequest(way.from, way.heading, way.stops, way.end, options, spots(way), away))
+            if (way.floods.isEmpty()) request else offFloods(request, way.floods) ?: request
         } catch (_: CoreException) {
             null
         }
 }
+
+/** Whether these are given though all of them run along a street to avoid. */
+private fun PlanAnswer.Routes.isAlongAvoided() = choices.all { it.stillAlong.isNotEmpty() }
 
 /** Whether it goes to the open road near a place, the one at it being closed. */
 private fun PlanAnswer.endsNearby() = this is PlanAnswer.Routes && notice == Problem.NearestOpenRoad

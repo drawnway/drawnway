@@ -41,6 +41,7 @@ mod crossings;
 mod cut;
 mod electric;
 mod file_parts;
+mod floods;
 mod forbidden;
 mod junction;
 mod limits;
@@ -903,6 +904,8 @@ pub enum HazardKind {
     RoughPaving,
     /// The road is closed to cars at this hour.
     ClosedRoad,
+    /// A stretch that floods, where it rains hard.
+    Flood,
 }
 
 /// A bump, crossing or rough stretch coming up on the route.
@@ -1548,6 +1551,12 @@ impl Core {
         advance(&mut self.lock(), input, now_ms)
     }
 
+    /// Whether the driver is told of a place ahead that floods, while it rains hard there.
+    pub fn set_flood_alerts(&self, on: bool, now_ms: u64) -> Update {
+        let input = Input::SetHazardAlerts(AppHazardKind::Flood, on);
+        advance(&mut self.lock(), input, now_ms)
+    }
+
     /// Whether the driver is told of rough surfaces: unpaved roads and cobbles.
     pub fn set_rough_alerts(&self, on: bool, now_ms: u64) -> Update {
         // Either kind turns the one switch.
@@ -1744,6 +1753,17 @@ impl Core {
         advance(&mut self.lock(), Input::SetWeatherAhead(ahead), now_ms)
     }
 
+    /// The stretches of the route of the trip under way that flood, only those where it rains
+    /// hard, in meters along it. The driver is told before reaching each.
+    pub fn set_floods_ahead(&self, ahead: Vec<floods::FloodStretch>, now_ms: u64) -> Update {
+        let ahead = ahead
+            .into_iter()
+            .take(floods::MOST_AHEAD)
+            .map(Into::into)
+            .collect();
+        advance(&mut self.lock(), Input::SetFloodsAhead(ahead), now_ms)
+    }
+
     /// The turns the driver missed on earlier trips, the newest first. They are told of from
     /// farther away. A place that is not on Earth is left out.
     pub fn set_missed_turns(&self, places: Vec<Point>, now_ms: u64) -> Update {
@@ -1881,6 +1901,7 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
                 AppHazardKind::Unpaved => HazardKind::Unpaved,
                 AppHazardKind::RoughPaving => HazardKind::RoughPaving,
                 AppHazardKind::ClosedRoad => HazardKind::ClosedRoad,
+                AppHazardKind::Flood => HazardKind::Flood,
             },
             distance_m: hazard.distance.get(),
             length_m: hazard.length.map(Meters::get),

@@ -74,10 +74,30 @@ pub struct OfficialWarning {
     pub level: WarningLevel,
     /// As the service wrote it, in its language.
     pub title: String,
+    /// It is of flooding, and worse than the lowest step of the service.
+    pub floods: bool,
     pub from_m: f64,
     pub to_m: f64,
     /// When it ends, in seconds since 1970.
     pub until_unix: i64,
+}
+
+impl From<OfficialWarning> for dw_route::OfficialWarning {
+    fn from(warning: OfficialWarning) -> Self {
+        Self {
+            source: warning.source.into(),
+            level: match warning.level {
+                WarningLevel::Moderate => dw_route::WarningLevel::Moderate,
+                WarningLevel::Severe => dw_route::WarningLevel::Severe,
+                WarningLevel::Extreme => dw_route::WarningLevel::Extreme,
+            },
+            title: warning.title,
+            floods: warning.floods,
+            from: Meters::new(warning.from_m),
+            to: Meters::new(warning.to_m),
+            until_unix: warning.until_unix,
+        }
+    }
 }
 
 /// The warnings for one trip.
@@ -86,6 +106,9 @@ pub struct Warnings {
     pub ahead: Vec<OfficialWarning>,
     /// Every place of the route was asked about and answered.
     pub complete: bool,
+    /// Which of the replies could not be read, by their place among those given.
+    #[uniffi(default = [])]
+    pub unread: Vec<u32>,
 }
 
 /// What to ask for a line. Empty where no service is known.
@@ -138,6 +161,7 @@ pub fn warnings_along(
             source: warning.source.into(),
             level: warning.level.into(),
             title: warning.title,
+            floods: warning.floods,
             from_m: Meters::get(warning.from),
             to_m: Meters::get(warning.to),
             until_unix: warning.until_unix,
@@ -146,5 +170,10 @@ pub fn warnings_along(
     Ok(Warnings {
         ahead,
         complete: found.complete,
+        unread: found
+            .unread
+            .into_iter()
+            .filter_map(|at| u32::try_from(at).ok())
+            .collect(),
     })
 }

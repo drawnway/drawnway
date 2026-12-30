@@ -66,6 +66,7 @@ internal enum class MapSign(
     Zone(R.drawable.ic_map_zone, R.string.zone_title, "dw-zones-layer"),
     Crossing(R.drawable.ic_map_crossing, R.string.crossing_ahead, "dw-crossings-layer"),
     Bump(R.drawable.ic_map_bump, R.string.bump_ahead, "dw-bumps-layer"),
+    Flood(R.drawable.ic_map_flood, R.string.flood_ahead, FLOOD_SIGNS),
     Light(R.drawable.ic_map_signal, R.string.sign_light, "dw-signals-layer"),
     Own(R.drawable.ic_map_own, R.string.sign_own, "dw-own-layer"),
     Avoided(R.drawable.ic_map_avoid, R.string.sign_avoided, "dw-avoided"),
@@ -189,17 +190,24 @@ private fun nameBadge(
     return bitmap
 }
 
+/** A sign drawn as the map draws it: the signs keep their own colors. */
+@Composable
+internal fun SignPicture(
+    @DrawableRes icon: Int,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val picture = remember(icon) { ContextCompat.getDrawable(context, icon)?.let { BitmapPainter(it.toBitmap().asImageBitmap()) } }
+    picture?.let { Image(it, contentDescription = null, modifier = modifier) }
+}
+
 /** Every sign beside its name, for the guide. */
 @Composable
 internal fun SignLegend() {
-    val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         for (sign in MapSign.entries) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                // Drawn as the map draws it: the signs keep their own colors.
-                val picture =
-                    remember(sign) { ContextCompat.getDrawable(context, sign.icon)?.let { BitmapPainter(it.toBitmap().asImageBitmap()) } }
-                picture?.let { Image(it, contentDescription = null, modifier = Modifier.size(32.dp)) }
+                SignPicture(sign.icon, Modifier.size(32.dp))
                 Text(stringResource(sign.title), style = MaterialTheme.typography.bodyLarge)
             }
         }

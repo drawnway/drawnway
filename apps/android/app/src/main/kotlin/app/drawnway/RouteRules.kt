@@ -46,16 +46,16 @@ internal suspend fun CheckCore.readKnown(
 internal suspend fun CheckCore.newerHours(
     file: DrivenFile,
     services: CheckServices,
-    known: ClosedFiles?,
+    known: FoundTiles?,
     driving: Boolean,
-): ClosedFiles? = if (driving || known?.fresh == true) null else hoursOf(file, services, ask = true)
+): FoundTiles? = if (driving || known?.fresh == true) null else hoursOf(file, services, ask = true)
 
 /** The files of the closed roads along a route, or null when they are not known. */
 internal suspend fun CheckCore.hoursOf(
     file: DrivenFile,
     services: CheckServices,
     ask: Boolean,
-): ClosedFiles? =
+): FoundTiles? =
     try {
         services.closedRoads(hoursTiles(file), ask)
     } catch (e: CoreException) {
@@ -72,7 +72,7 @@ internal suspend fun CheckCore.adding(
     check: RouteCheck,
     kept: String?,
     options: RouteOptions,
-    hours: ClosedFiles? = null,
+    hours: FoundTiles? = null,
 ): RouteCheck {
     // Read once: a rule that starts between the two would be told by neither.
     val at = localMoment(System.currentTimeMillis(), ZoneId.systemDefault())

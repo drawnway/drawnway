@@ -82,6 +82,7 @@ pub enum AlertSound {
     SunGlare,
     SchoolZones,
     ClosedRoads,
+    Floods,
 }
 
 impl From<AlertSound> for AppAlertSound {
@@ -98,6 +99,7 @@ impl From<AlertSound> for AppAlertSound {
             AlertSound::SunGlare => Self::SunGlare,
             AlertSound::SchoolZones => Self::SchoolZones,
             AlertSound::ClosedRoads => Self::ClosedRoads,
+            AlertSound::Floods => Self::Floods,
         }
     }
 }

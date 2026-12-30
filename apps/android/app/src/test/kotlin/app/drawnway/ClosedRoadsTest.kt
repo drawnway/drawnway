@@ -37,7 +37,7 @@ class ClosedRoadsTest {
     private var held: CompletableDeferred<Unit>? = null
 
     private val roads by lazy {
-        ClosedRoads(
+        TileFiles(
             disk.root.resolve("closed"),
             StandardTestDispatcher(scope.testScheduler),
             fetch = { path ->
@@ -81,6 +81,14 @@ class ClosedRoadsTest {
             val old = checkNotNull(roads.of(listOf(tile(1, 2)), ask = true))
             assertEquals(listOf("one"), old.files.map { it.decodeToString() })
             assertEquals(false, old.fresh)
+        }
+
+    @Test
+    fun aTileOfANameThatOnlyEndsTheSameIsNotRead() =
+        scope.runTest {
+            published["tiles.txt"] = "1/2\n11/2\n"
+            assertEquals(listOf("one"), textOf(tile(1, 2)))
+            assertEquals(listOf("tiles.txt", "1/2.json"), asked)
         }
 
     @Test

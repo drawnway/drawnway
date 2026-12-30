@@ -20,6 +20,7 @@ private const val KEY_ROAD_ALERTS = "road_alerts"
 private const val KEY_QUIET_ALERTS = "quiet_alerts"
 private const val KEY_TOLL_PRICES_SAID = "toll_prices_said"
 private const val KEY_CLOSED_ALERTS = "closed_alerts"
+private const val KEY_FLOOD_ALERTS = "flood_alerts"
 private const val KEY_LEAVING_SAID = "leaving_said"
 private const val KEY_WEATHER_AHEAD = "weather_ahead_alerts"
 private const val KEY_USUAL_FIRST = "usual_first"
@@ -44,6 +45,7 @@ internal val ASSIST_KEYS =
         KEY_QUIET_ALERTS,
         KEY_TOLL_PRICES_SAID,
         KEY_CLOSED_ALERTS,
+        KEY_FLOOD_ALERTS,
         KEY_LEAVING_SAID,
         KEY_WEATHER_AHEAD,
         KEY_USUAL_FIRST,
@@ -69,6 +71,7 @@ internal fun Preferences.assistValues(): Map<String, String> =
         KEY_QUIET_ALERTS to quietAlerts.joinToString(",") { it.name },
         KEY_TOLL_PRICES_SAID to tollPricesSaid.toString(),
         KEY_CLOSED_ALERTS to closedAlerts.toString(),
+        KEY_FLOOD_ALERTS to floodAlerts.toString(),
         KEY_LEAVING_SAID to leavingSaid.toString(),
         KEY_WEATHER_AHEAD to weatherAhead.toString(),
         KEY_USUAL_FIRST to usualFirst.toString(),
@@ -97,6 +100,7 @@ internal fun Preferences.withAssist(
         quietAlerts = values[KEY_QUIET_ALERTS]?.let(::quietAlertsOf) ?: kept.quietAlerts,
         tollPricesSaid = values.switch(KEY_TOLL_PRICES_SAID, kept.tollPricesSaid),
         closedAlerts = values.switch(KEY_CLOSED_ALERTS, kept.closedAlerts),
+        floodAlerts = values.switch(KEY_FLOOD_ALERTS, kept.floodAlerts),
         leavingSaid = values.switch(KEY_LEAVING_SAID, kept.leavingSaid),
         weatherAhead = values.switch(KEY_WEATHER_AHEAD, kept.weatherAhead),
         usualFirst = values.switch(KEY_USUAL_FIRST, kept.usualFirst),

@@ -278,3 +278,21 @@ internal class Nearby(
         }
     }
 }
+
+internal fun nearbyOf(
+    state: MutableStateFlow<UiState>,
+    scope: CoroutineScope,
+    dispatchers: DriveDispatchers,
+    outside: NearbyOutside,
+    core: () -> Core?,
+    files: File,
+    wallClock: () -> Long,
+) = Nearby(
+    state,
+    scope,
+    dispatchers.io,
+    outside = outside,
+    core = nearbyCore(core, dispatchers.core).fittingCar({ state.value.preferences.electricCar }),
+    folder = File(files, "nearby"),
+    wallClock = wallClock,
+)

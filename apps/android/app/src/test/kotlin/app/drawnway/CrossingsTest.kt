@@ -1,5 +1,6 @@
 package app.drawnway
 
+import app.drawnway.core.FloodPlace
 import app.drawnway.core.Point
 import app.drawnway.core.RoadChoice
 import app.drawnway.nav.RoadService
@@ -95,6 +96,32 @@ class CrossingsTest {
         assertEquals(listOf(0, 2, 4), next.unlit)
         // One nobody picked gives its place to the better one.
         assertEquals(0, plan.copy(selected = 0).withRoutes(listOf(better) + routes).selected)
+    }
+
+    @Test
+    fun theDriestGoesFirstAndStaysThereWhenTheWeatherDoesNotAnswerAgain() {
+        val (wet, dry) = listOf(counted(1.0, 0), counted(2.0, 4))
+        val place = FloodPlace(emptyList(), false, 0u, listOf(Point(0.0, 0.0)))
+        val plan = RoadPlan(choices = listOf(dry.choice, wet.choice), floods = listOf(place))
+        val byComfort = listOf(wet, dry)
+
+        assertEquals(listOf(dry, wet), byComfort.withDriestFirst(plan, driest = null))
+        assertEquals(listOf(dry, wet), byComfort.withDriestFirst(RoadPlan(), Driest(dry.choice, emptyList())))
+        assertEquals(byComfort, byComfort.withDriestFirst(plan, Driest(wet.choice, emptyList())))
+        // With nothing known to flood, comfort alone decides.
+        assertEquals(byComfort, byComfort.withDriestFirst(plan.copy(floods = emptyList()), driest = null))
+    }
+
+    @Test
+    fun aPickedRouteThatFloodsMoreIsStillKnownToWhenItIsNotAmongTheBetterOnes() {
+        val (picked, other, better) = listOf(way(1.0), way(2.0), way(3.0))
+        val plan = RoadPlan(choices = listOf(other, picked), wetter = listOf(picked)).picking(1)
+
+        val among = listOf(better, other)
+        assertEquals(listOf(picked, other), plan.wetterWith(Driest(better, emptyList(), wetter = listOf(other), among = among)))
+        // Looked at again, it no longer floods more.
+        assertEquals(emptyList<RoadChoice>(), plan.wetterWith(Driest(better, emptyList(), among = among + picked)))
+        assertEquals(listOf(picked), plan.wetterWith(null))
     }
 
     @Test

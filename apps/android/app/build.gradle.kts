@@ -72,6 +72,7 @@ android {
         buildConfigField("String", "ROADSIDE_DATA_URL", "\"https://drawnway.github.io/roadside-data/v1/7/\"")
         // Roads of the world that close at some hours, written every week by drawnway/roadside-data.
         buildConfigField("String", "CLOSED_ROADS_URL", "\"https://drawnway.github.io/roadside-data/v1/closed/\"")
+        buildConfigField("String", "FLOOD_URL", "\"https://drawnway.github.io/roadside-data/v1/flood/\"")
         // Plate driving restrictions of the world, published by drawnway/roadside-data. Asked
         // for only when the driver typed a plate.
         buildConfigField("String", "RESTRICTIONS_URL", "\"https://drawnway.github.io/roadside-data/v1/restrictions.json\"")

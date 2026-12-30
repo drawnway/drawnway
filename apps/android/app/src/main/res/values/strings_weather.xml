@@ -23,5 +23,10 @@
     <string name="warnings_none">No official weather warning on the way</string>
     <string name="warnings_incomplete">Official warnings could not be checked for the whole way</string>
     <string name="weather_tell">Warn of heavy rain on the way</string>
-    <string name="weather_tell_note">Also storms and freezing rain. Sends rough places of the route to Open-Meteo about every 30 minutes, when the route changes, and every 3 minutes while there is no answer.</string>
+    <string name="weather_tell_note">Also storms and freezing rain. Sends rough places of the route to weather services when routes are calculated, when a route opens, during the trip about every 30 minutes, when the route changes, and every 3 minutes while there is no answer.</string>
+    <string name="flood_note">Places that flood show on the map only while heavy rain or a storm is expected there as you pass, or while an official flood warning holds. With \"Warn of heavy rain on the way\" off, only the warnings of INMET, in Brazil, are used.</string>
+    <plurals name="floods_on_way">
+        <item quantity="one">Heavy rain, a storm or an official warning on the way: this route passes %d stretch that floods.</item>
+        <item quantity="other">Heavy rain, a storm or an official warning on the way: this route passes %d stretches that flood.</item>
+    </plurals>
 </resources>

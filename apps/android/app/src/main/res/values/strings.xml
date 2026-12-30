@@ -410,12 +410,14 @@
     <string name="crossing_alerts">Warn of level crossings</string>
     <string name="rough_alerts">Warn of rough surface</string>
     <string name="closed_alerts">Warn of closed roads ahead</string>
+    <string name="flood_alerts">Warn of places that flood, in heavy rain</string>
     <string name="red_light_ahead">Red light camera</string>
     <string name="bump_ahead">Speed bump</string>
     <string name="crossing_ahead">Level crossing</string>
     <string name="unpaved_ahead">Unpaved road</string>
     <string name="rough_paving_ahead">Rough paving</string>
     <string name="road_closed_ahead">Road closed</string>
+    <string name="flood_ahead">Floods in heavy rain</string>
     <string name="zone_title">Average speed zone</string>
     <string name="zone_average">Average %1$s</string>
     <string name="zone_over">over the limit</string>
@@ -483,6 +485,7 @@
     <string name="notice_unpaved">Unpaved road in %1$s</string>
     <string name="notice_rough_paving">Rough paving in %1$s</string>
     <string name="notice_closed">Road closed in %1$s</string>
+    <string name="notice_flood">Road that floods in %1$s</string>
     <string name="notice_waiting">Guidance starts with the first position</string>
     <string name="notice_paused">Tap Continue to resume</string>
     <string name="notice_off_route">Go back to the route</string>
@@ -667,6 +670,7 @@
     <string name="route_avoid_ferries">Avoid ferries</string>
     <string name="route_avoid_unpaved">Avoid unpaved roads</string>
     <string name="route_avoid_low_emission">Avoid low emission zones</string>
+    <string name="route_avoid_floods">Avoid places that flood, in heavy rain</string>
     <string name="chip_no_toll">No tolls</string>
     <string name="chip_no_ferry">No ferries</string>
     <string name="chip_no_unpaved">No dirt roads</string>

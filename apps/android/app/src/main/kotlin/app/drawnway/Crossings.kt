@@ -64,6 +64,8 @@ internal class CrossingCounts(
     private val again: AskAgain = { _, _ -> null },
     /** Those of the ways found that stay out of what the driver keeps off, looked at where they really go. */
     private val clear: suspend (List<RoadChoice>) -> List<RoadChoice> = { it },
+    /** The one of the routes to offer first where places on them flood. Null when that is not known. */
+    private val driestOf: suspend (List<RoadChoice>, base: RoadChoice?) -> Driest? = { _, _ -> null },
     private val work: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private var job: Job? = null
@@ -106,11 +108,22 @@ internal class CrossingCounts(
         val best = if (preferences.crossesAtLights) aroundCrossings(plan, first, preferences.lightDetour.detour, met) else first
         val more = if (looksFurther(plan)) moreWays(plan, best, met, preferences) else best
         val found = keptClear(more, plan.choices, clear)
-        val ordered = if (preferences.routeChoice == RouteChoice.Comfortable) byComfort(found) else found
-        val improved = plan.withRoutes(ordered)
+        val sorted = if (preferences.routeChoice == RouteChoice.Comfortable) byComfort(found) else found
+        val driest = driestOf(sorted.map { it.choice }, plan.choices.firstOrNull())
+        val floods = (plan.floods + driest?.floods.orEmpty()).distinct()
+        val drier = if (driest == null) plan.drier else driest.choice.takeIf { driest.drier }
+        val ordered = sorted.withDriestFirst(plan, driest)
+        val wetter = plan.wetterWith(driest)
+        val improved = plan.withRoutes(ordered).copy(floods = floods, drier = drier, wetter = wetter)
         state.update { now ->
             // The driver may have moved on to other routes, which is not undone.
-            if (now.plan.choices === plan.choices) now.copy(plan = now.plan.withRoutes(ordered)) else now
+            if (now.plan.choices ===
+                plan.choices
+            ) {
+                now.copy(plan = now.plan.withRoutes(ordered).copy(floods = floods, drier = drier, wetter = wetter))
+            } else {
+                now
+            }
         }
         return improved
     }
@@ -270,6 +283,20 @@ internal suspend fun keptClear(
     val allowed = clear(routes.filterNot { it.isIn(offered) }.map { it.choice })
     return routes.filter { it.isIn(offered) || it.isIn(allowed) }
 }
+
+/** The [driest] of these first. With no answer about those now found, the one that was first for being drier stays first. */
+internal fun List<Counted>.withDriestFirst(
+    plan: RoadPlan,
+    driest: Driest?,
+): List<Counted> {
+    val wanted = driest?.choice ?: plan.choices.firstOrNull().takeIf { plan.floods.isNotEmpty() }
+    val (first, rest) = partition { it.choice === wanted }
+    return first + rest
+}
+
+/** Those known to flood more, by what [driest] tells, and by what was known of one it did not look at. */
+internal fun RoadPlan.wetterWith(driest: Driest?): List<RoadChoice> =
+    wetter.filter { known -> driest?.among.orEmpty().none { it === known } } + driest?.wetter.orEmpty()
 
 /** The plan with these routes in place of its own. The one the driver selected stays selected. */
 internal fun RoadPlan.withRoutes(routes: List<Counted>): RoadPlan {

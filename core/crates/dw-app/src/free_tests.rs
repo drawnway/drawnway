@@ -55,6 +55,7 @@ fn model() -> Model {
         crossing_alerts: true,
         rough_alerts: true,
         closed_alerts: true,
+        flood_alerts: true,
         road_limit: RoadLimitShown::default(),
         sign_warning: false,
         way_back: crate::WayBackMode::default(),

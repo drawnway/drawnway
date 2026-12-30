@@ -24,6 +24,7 @@ import app.drawnway.LoadedRoute
 import app.drawnway.R
 import app.drawnway.UiState
 import app.drawnway.core.Forbidden
+import app.drawnway.floodsNow
 import app.drawnway.forbidden
 import app.drawnway.hoursAtTheEnd
 import app.drawnway.mayStart
@@ -46,6 +47,7 @@ internal fun ColumnScope.ReadyPanel(
         ScrollsAbove {
             RouteSummary(route, rememberDistanceText(route.lengthMeters))
             RouteAnswer(route, state, actions.library.line.charge)
+            FloodRow(state.floodsNow)
             if (route.calculated) HoursAtTheEnd(state.hoursAtTheEnd(), route.seconds ?: state.plan.chosen?.timeS)
             // What asks for a decision comes before what is only offered.
             val decides = question.isNotEmpty()

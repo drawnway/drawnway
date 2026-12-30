@@ -50,6 +50,7 @@ import app.drawnway.UiState
 import app.drawnway.aKilometer
 import app.drawnway.core.Point
 import app.drawnway.core.RoadChoice
+import app.drawnway.floodsNow
 import app.drawnway.hoursOf
 import app.drawnway.placeText
 import app.drawnway.planNow
@@ -82,6 +83,7 @@ internal fun RoadPreview(
             ?.takeIf { looked == null }
             .orEmpty(),
     )
+    FloodRow(state.floodsNow)
     val way = shown?.line?.let(state.plan::waypoints)
     AvoidedHereRows(state, way.orEmpty(), emptySet(), actions.lift)
     // Said by the blocked ways themselves, when there are any.

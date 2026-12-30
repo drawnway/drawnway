@@ -330,6 +330,8 @@ data class UiState(
     val tolls: RouteTolls? = null,
     /** The last places a trip was started to, the newest first. Kept on the device only. */
     val recent: List<PlacePin> = emptyList(),
+    /** What floods on the way last looked into, while it rains hard there. */
+    val floods: WayFloods? = null,
     /** Where the plate may not drive on the open route. */
     val plateNotice: PlateNotice? = null,
     /** The road route being put together or driven, with its stops. */

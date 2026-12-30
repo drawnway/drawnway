@@ -37,7 +37,7 @@ import app.drawnway.core.WeatherAhead
 import app.drawnway.core.WeatherKind
 import java.time.ZoneId
 
-private const val FORECAST_SITE = "https://open-meteo.com/"
+internal const val FORECAST_SITE = "https://open-meteo.com/"
 private const val SECONDS_PER_MINUTE = 60L
 
 /** What became of the question of the weather on the way. */

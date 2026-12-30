@@ -268,6 +268,8 @@ data class UiState(
     val signalWeak: Boolean = false,
     /** A break was suggested on this trip and the driver has not stopped since. */
     val breakDue: Boolean = false,
+    /** The driver is headed for a charger: off the route, the way asked for leads there and not back to the line. */
+    val toCharger: Boolean = false,
     /** The driver paused guidance. The trip goes on when they continue. */
     val paused: Boolean = false,
     /** The route drives itself, to try the app with no trip to make. */

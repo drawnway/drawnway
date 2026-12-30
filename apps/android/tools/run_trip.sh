@@ -18,6 +18,10 @@ trap restore EXIT
 
 # No usage data leaves for the makers of the tool.
 export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true
+"$adb" logcat -c
 maestro test --test-output-dir "$out" -e APP_ID="$app" "$here/maestro/trip.yaml"
-"$adb" logcat -d | grep -E "FATAL EXCEPTION|ANR in $app" && { echo "The app fell or stopped answering" >&2; exit 1; }
+if "$adb" logcat -d | grep -F -e "Process: $app," -e "ANR in $app"; then
+  echo "The app fell or stopped answering" >&2
+  exit 1
+fi
 echo "The trip went from start to stop"

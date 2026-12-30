@@ -173,7 +173,7 @@ internal fun TripWindowOr(
     val units = state.preferences.unitsInUse
     CompositionLocalProvider(LocalUnits provides units) {
         when (showing) {
-            Floating.Trip -> FloatingSign(drive, state.route?.toPlace != null, state.signalTitle(), state.freeDrive)
+            Floating.Trip -> FloatingSign(drive, state.route?.toPlace != null, state.signalTitle(), state.freeDrive, state.toCharger)
             Floating.Paused -> FloatingText(stringResource(R.string.paused))
             Floating.Arrived -> FloatingText(stringResource(R.string.arrived))
             Floating.Nothing -> FloatingText("")

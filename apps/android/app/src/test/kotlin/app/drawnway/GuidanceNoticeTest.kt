@@ -257,6 +257,13 @@ class GuidanceNoticeTest {
     }
 
     @Test
+    fun onTheWayToAChargerNobodyIsSentBackToTheRoute() {
+        val off = notice(driving.copy(toCharger = true), fix(60.0, offRoute = true))
+
+        assertEquals(R.string.ev_way_yet, off?.note)
+    }
+
+    @Test
     fun aDeviationTakesPrecedenceOverTheUpcomingTurn() {
         assertEquals(
             GuidanceNotice(R.string.off_route, R.drawable.ic_warning, distance = shown(60.0), note = R.string.notice_off_route),

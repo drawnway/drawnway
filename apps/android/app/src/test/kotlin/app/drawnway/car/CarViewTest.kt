@@ -220,6 +220,16 @@ class CarViewTest {
     }
 
     @Test
+    fun onTheWayToAChargerTheButtonNamesIt() {
+        val off = view(driving.copy(toCharger = true), fix().copy(next = null, wayBackOffered = true))
+
+        assertEquals(CarCommand.WayBack, carCommands(off).first())
+        assertEquals(R.string.ev_way_ask, CarCommand.WayBack.labelIn(off))
+        assertEquals(R.string.way_back, CarCommand.WayBack.labelIn(view(driving, fix())))
+        assertEquals(R.string.stop, CarCommand.Stop.labelIn(off))
+    }
+
+    @Test
     fun theWayBackIsOnTheCarScreenWhileItIsOffered() {
         val off = view(driving, fix().copy(next = null, wayBackOffered = true))
 

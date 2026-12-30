@@ -405,6 +405,10 @@ internal fun DriveBanner(
         PlaceBanner(turn, rememberDistanceText(current.remainingM), modifier)
         return
     }
+    if (toCharger && current.pointsBack) {
+        NoWayYetBanner(modifier)
+        return
+    }
     val next = current.next ?: return
     val distanceText = rememberDistanceText(next.distanceM)
     val away = current.offRouteByM?.let { rememberDistanceText(it) }

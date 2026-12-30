@@ -16,22 +16,17 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.Phase
 import app.drawnway.UiState
 import app.drawnway.askingLocationFirst
 import app.drawnway.core.DriveState
 import app.drawnway.nav.GpsSight
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 
 /**
  * What lies over the top of the map: the cards of a trip, what the GPS and the downloads have to
@@ -49,17 +44,22 @@ internal fun OverMap(
 ) {
     val driving = state.phase == Phase.Driving
     val toPlace = state.route?.toPlace != null
-    val electric = panel.trip.electric.view
-    val toCharger by remember(electric) { electric.map { it.target != null }.distinctUntilChanged() }.collectAsStateWithLifecycle(false)
     // Beside the menu button outside a trip, and under the banner during one.
     val side = Modifier.padding(horizontal = if (driving) 0.dp else 60.dp)
     RankedColumn(gap = 8.dp, modifier = modifier) {
         if (driving && !state.paused) {
             RankedItem(MapRank.Turn) {
-                DriveBanner(drive, panel.trip.repeat, toPlace, junction.takeIf { showJunction }, state.preferences.clearColors, toCharger)
+                DriveBanner(
+                    drive,
+                    panel.trip.repeat,
+                    toPlace,
+                    junction.takeIf { showJunction },
+                    state.preferences.clearColors,
+                    state.toCharger,
+                )
             }
             RankedItem(MapRank.Gps) { GpsNotice(state, gps) }
-            RankedItem(MapRank.WayBack) { WayBackOffer(drive, panel.trip.wayBack, toCharger) }
+            RankedItem(MapRank.WayBack) { WayBackOffer(drive, panel.trip.wayBack, state.toCharger) }
             // Each has a room of its own: an average that does not fit takes no camera away with it.
             RankedItem(MapRank.Alert, Alignment.Start) { PointAlertCard(drive) }
             RankedItem(MapRank.Zone, Alignment.Start) { ZoneAlertCard(drive) }

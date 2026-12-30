@@ -83,6 +83,8 @@ internal sealed interface CarView {
         val destination: String?,
         /** Off the route, with a way back to it to be asked for. */
         val wayBack: Boolean = false,
+        /** That way leads to the charger the driver is headed for. */
+        val toCharger: Boolean = false,
     ) : CarView
 
     data class Arrived(
@@ -134,6 +136,7 @@ private fun drivingView(
         secondsLeft = drive?.timeLeftS?.takeIf { notice.arrival != null }?.let(::wholeMinutes),
         destination = state.route?.title,
         wayBack = drive?.wayBackOffered == true,
+        toCharger = state.toCharger,
     )
 }
 

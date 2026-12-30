@@ -25,6 +25,6 @@ class ChargerStageTest {
     @Test
     fun `a way that was not found is named for where it leads`() {
         assertEquals(R.string.ev_way_none, wayBackProblemText(WayBackProblem.NoWay, toCharger = true))
-        assertEquals(R.string.way_back_none, wayBackProblemText(WayBackProblem.NoWay))
+        assertEquals(R.string.way_back_none, wayBackProblemText(WayBackProblem.NoWay, toCharger = false))
     }
 }

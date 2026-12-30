@@ -6,6 +6,7 @@ import androidx.car.app.model.Template
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import app.drawnway.DriveSession
 import app.drawnway.NavigationService
 import app.drawnway.R
 import app.drawnway.UiState
@@ -72,11 +73,16 @@ internal class MainCarScreen(
             CarCommand.Stop -> service.stopNavigation()
             CarCommand.Pause -> session.pause()
             CarCommand.Resume -> session.resume()
-            CarCommand.WayBack -> lifecycleScope.launch { askWayBack(session.wayBack::ask, session.wayBack.shown, car::toast) }
+            CarCommand.WayBack -> askWay(session)
             CarCommand.Follows -> session.repeatPrompt(following = true)
             CarCommand.Repeat -> session.repeatPrompt(following = false)
             CarCommand.Mute, CarCommand.Unmute -> session.choose { it.copy(muted = command == CarCommand.Mute) }
         }
+    }
+
+    private fun askWay(session: DriveSession) {
+        val toCharger = session.state.value.toCharger
+        lifecycleScope.launch { askWayBack(session.wayBack::ask, session.wayBack.shown, toCharger, car::toast) }
     }
 
     private fun nextRoute(service: NavigationService) {
@@ -91,9 +97,10 @@ internal class MainCarScreen(
 internal suspend fun askWayBack(
     ask: () -> Unit,
     shown: StateFlow<WayBackShown>,
+    toCharger: Boolean,
     say: (Int) -> Unit,
 ) {
     ask()
     say(R.string.road_finding)
-    shown.first { !it.asking }.problem?.let { say(wayBackProblemText(it)) }
+    shown.first { !it.asking }.problem?.let { say(wayBackProblemText(it, toCharger)) }
 }

@@ -163,7 +163,7 @@ internal fun WayBackOffer(
 @StringRes
 internal fun wayBackProblemText(
     problem: WayBackProblem,
-    toCharger: Boolean = false,
+    toCharger: Boolean,
 ): Int =
     when (problem) {
         WayBackProblem.NoConnection -> R.string.way_back_offline

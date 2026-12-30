@@ -22,8 +22,11 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -132,5 +135,24 @@ internal fun TowardArrow(
                 }
             drawPath(arrow, color, style = stroke)
         }
+    }
+}
+
+/** Off the route on the way to a charger, before the way there is known: an arrow back to the line would mislead. */
+@Composable
+internal fun NoWayYetBanner(modifier: Modifier = Modifier) {
+    val hud = LocalHudColors.current
+    Surface(
+        color = hud.surface,
+        contentColor = hud.onSurface,
+        shape = MaterialTheme.shapes.large,
+        shadowElevation = 6.dp,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Text(
+            stringResource(R.string.ev_way_yet),
+            fontSize = 20.sp,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        )
     }
 }

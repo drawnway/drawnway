@@ -5,6 +5,8 @@ name: A simulated trip from start to stop
 ---
 - launchApp:
     stopApp: true
+    # Left as they are: with nothing said here every permission is granted.
+    permissions: {}
 - extendedWaitUntil:
     visible: "Menu"
     timeout: 30000

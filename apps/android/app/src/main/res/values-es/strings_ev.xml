@@ -25,6 +25,7 @@
     <string name="ev_way">hasta el cargador</string>
     <string name="ev_way_ask">Camino al cargador</string>
     <string name="ev_way_none">No se encontró un camino al cargador</string>
+    <string name="ev_way_yet">Aún no hay camino al cargador</string>
     <string name="ev_taken">Ocupado o averiado</string>
     <string name="ev_back">Volver a mi ruta</string>
     <string name="ev_charged">Cargado al %1$d%%</string>

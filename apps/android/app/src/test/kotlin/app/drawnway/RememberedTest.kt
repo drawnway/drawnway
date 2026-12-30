@@ -1,0 +1,52 @@
+package app.drawnway
+
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class RememberedTest {
+    private var now = 1_000L
+    private val kept = Remembered { now }
+    private var asked = 0
+
+    private suspend fun of(
+        question: String,
+        answer: String? = "yes",
+    ) = kept
+        .of(question) {
+            asked++
+            delay(100)
+            answer?.toByteArray()
+        }?.decodeToString()
+
+    @Test
+    fun theSameQuestionIsAskedOnceForAWhile() =
+        runTest {
+            assertEquals(listOf("yes", "yes"), listOf(async { of("a") }, async { of("a") }).awaitAll())
+            assertEquals(1, asked)
+
+            now += 10 * 60_000
+            of("a")
+            assertEquals(2, asked)
+            // The clock was set back.
+            now -= 60_000
+            of("a")
+            assertEquals(3, asked)
+        }
+
+    @Test
+    fun aFailureIsNotKeptAndFewAnswersAre() =
+        runTest {
+            assertNull(of("a", answer = null))
+            assertEquals("yes", of("a"))
+            assertEquals(2, asked)
+
+            repeat(16) { of("other $it") }
+            of("a")
+            assertEquals(19, asked)
+        }
+}

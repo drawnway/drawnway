@@ -97,6 +97,15 @@ class PreferenceRestoreTest {
     }
 
     @Test
+    fun placesThatFloodAreToldOfAndAvoidedByDefaultAndEachSwitchIsKept() {
+        assertTrue(preferencesOf(emptyMap()).floodAlerts)
+        assertTrue(preferencesOf(emptyMap()).avoidFloods)
+        for (off in listOf(Preferences(floodAlerts = false), Preferences(avoidFloods = false))) {
+            assertEquals(off, preferencesOf(off.toValues()))
+        }
+    }
+
+    @Test
     fun whoTurnedTheLimitSignOffBeforeTheRoughWarningExistedIsNotAskedAboutTheRoadsAgain() {
         assertFalse(preferencesOf(mapOf("road_limits" to "false")).roughAlerts)
         assertTrue(preferencesOf(mapOf("road_limits" to "true")).roughAlerts)

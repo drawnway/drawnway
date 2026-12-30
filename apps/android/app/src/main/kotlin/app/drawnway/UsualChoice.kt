@@ -36,7 +36,8 @@ internal fun Preferences.learningTaken(on: Boolean): Preferences = copy(usualFir
 
 /** The state with the kind of route the driver usually takes first and selected, unless they picked one meanwhile. */
 internal fun UiState.usualFirst(habits: Habits): UiState {
-    val open = preferences.usualFirst && plan.choosing && !plan.byDriver && plan.selected == 0
+    // In heavy rain the way that floods least goes before the usual one.
+    val open = preferences.usualFirst && plan.choosing && !plan.byDriver && plan.selected == 0 && plan.floods.isEmpty()
     val index = if (open) habits.usual(habits.reasons(plan), preferences.takenFor) else null
     return if (index == null) this else copy(plan = plan.withUsualFirst(index))
 }

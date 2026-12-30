@@ -1,6 +1,7 @@
 package app.drawnway
 
 import app.drawnway.core.AvoidedStreet
+import app.drawnway.core.FloodPlace
 import app.drawnway.core.Point
 import app.drawnway.core.RoadChoice
 
@@ -39,6 +40,8 @@ data class RoadPlan(
     val lowEmission: List<List<Point>> = emptyList(),
     /** Whether the low emission zones around were looked for, which a route opened again was not. */
     val emissionKnown: Boolean = false,
+    /** The places that flood the last answer met while it rained hard there. Kept off when the way is asked for again on the road. */
+    val floods: List<FloodPlace> = emptyList(),
     /** What the driver chose to avoid and the routes do not, or may not. Told again once one is open. */
     val notice: Problem? = null,
     /** For each of [choices], the crossings and turns without a light. Null where unknown. */

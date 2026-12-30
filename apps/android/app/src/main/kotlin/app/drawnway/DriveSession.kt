@@ -224,6 +224,10 @@ internal class DriveSession(
     /** The roads that close at some hours, for the check of a route and for a drive with none. */
     private val closedRoads = closedRoadsOf(application.filesDir, dispatchers.io, _state, wallClock) { roadService.file(it).bytes }
     private val closedAround = closedAroundOf(scope, closedRoads, dispatchers, { core }, _state, clock)
+
+    /** The weather on the way, and the places that flood where it rains hard. */
+    private val weather = weatherOf(roadService, dispatchers.compute)
+    private val floods = floodFinderOf(application.filesDir, dispatchers, _state, wallClock, weather) { roadService.file(it).bytes }
     private val lookAround = { roadside.follow().also { closedAround.follow() } }
 
     /** The speed cameras and traffic lights beside the open route. */
@@ -291,6 +295,7 @@ internal class DriveSession(
             heading = { withContext(dispatchers.core) { core?.offRouteHeading() } },
             leaving = ::leavingNow,
             whyNowhere = location::whyNowhere,
+            floods = floods::on,
         )
 
     private val drafts = DrawingDrafts(File(application.filesDir, "drawing.draft"), dispatchers)
@@ -386,16 +391,7 @@ internal class DriveSession(
         )
 
     /** Fuel, charging, parking and food beside the route, asked only when the driver asks. */
-    val nearby =
-        Nearby(
-            _state,
-            scope,
-            dispatchers.io,
-            outside = besideRoute,
-            core = nearbyCore({ core }, dispatchers.core).fittingCar({ state.value.preferences.electricCar }),
-            folder = File(application.filesDir, "nearby"),
-            wallClock = wallClock,
-        )
+    val nearby = nearbyOf(_state, scope, dispatchers, besideRoute, { core }, application.filesDir, wallClock)
 
     /** Where to take a break ahead, asked when the driver takes up the suggestion. */
     val rest =
@@ -437,7 +433,7 @@ internal class DriveSession(
             charge,
             tollsOf({ query -> roadService.beside(query, byTap = true).bytes }, dispatchers.compute) { state.value.preferences.ownTolls },
             manyRoutes::openEachTrack,
-            weatherOf(roadService, dispatchers.compute),
+            weather,
             noteVoices,
         ) { load -> withContext(dispatchers.core) { core?.rehearsal(load).orEmpty() } }
 
@@ -579,7 +575,8 @@ internal class DriveSession(
         watchPlate(application, _state, scope, dispatchers, plateSourcesOf(roadService, wallClock) { core })
         wayBack.follow()
         electric.follow()
-        scope.tellWeather(state, drive, weatherOf(roadService, dispatchers.compute)) { onCore { setWeatherAhead(it, clock()) } }
+        scope.tellWeather(state, drive, weather) { onCore { setWeatherAhead(it, clock()) } }
+        scope.tellFloods(_state, drive, floods) { onCore { setFloodsAhead(it, clock()) } }
         routeCheck.follow()
         ownAlerts.follow { onCore { setOwnAlerts(it, clock()) } }
     }

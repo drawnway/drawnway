@@ -19,7 +19,7 @@ private const val FRESH_MS = 7 * DAY_MS
 private const val KEPT_MS = 180 * DAY_MS
 
 /** After a file could not be had the network is left alone for this long. */
-internal const val MISSED_WAIT_MS = 60_000L
+internal const val TILE_WAIT_MS = 60_000L
 
 /** As the list writes a tile: `47/72`. */
 private val TILE_NAME = Regex("""\d{1,3}/\d{1,3}""")
@@ -49,6 +49,8 @@ internal class TileFiles(
     /** Whether the driver lets the app ask for what is not on the device. */
     private val mayAsk: () -> Boolean,
     private val wallClock: () -> Long,
+    /** How the list writes a tile. Several files may be of one, each with who tells of it before the numbers. */
+    private val tileName: Regex = TILE_NAME,
     private val notKept: (IOException) -> Unit = { Log.w(TAG, "What was published cannot be kept", it) },
 ) {
     private val gate = Mutex()
@@ -74,8 +76,8 @@ internal class TileFiles(
         val list = kept(LIST, LIST, ask) ?: return null
         val listed = list.first.tileNames()
         val files =
-            tiles.filter { "${it.x}/${it.y}" in listed }.map { tile ->
-                kept("${tile.x}-${tile.y}.json", "${tile.x}/${tile.y}.json", ask) ?: return null
+            tiles.flatMap { tile -> listed.filter { "/$it".endsWith("/${tile.x}/${tile.y}") } }.map { name ->
+                kept("${name.replace('/', '-')}.json", "$name.json", ask) ?: return null
             }
         return FoundTiles(files.map { it.first }, list.second && files.all { it.second })
     }
@@ -91,7 +93,7 @@ internal class TileFiles(
         val writtenAt = file.lastModified()
         val old = withContext(io) { read(file) }
         if (old != null && wallClock() - writtenAt < FRESH_MS) return old to true
-        val waits = missedAt?.let { wallClock() - it < MISSED_WAIT_MS } == true
+        val waits = missedAt?.let { wallClock() - it < TILE_WAIT_MS } == true
         val asks = ask && !waits && mayAsk()
         val fresh =
             if (asks) {
@@ -136,12 +138,12 @@ internal class TileFiles(
     }
 
     private fun ByteArray.tileNames(): Set<String> =
-        decodeToString().lineSequence().map(String::trim).filterTo(HashSet(), String::isNotEmpty)
+        decodeToString().lineSequence().map(String::trim).filterTo(LinkedHashSet(), String::isNotEmpty)
 
     /** Whether it is what is published, and not the page of a network that wants a login, which would tell of nothing there. */
     private fun ByteArray.isPublished(name: String): Boolean =
         if (name == LIST) {
-            tileNames().let { names -> names.isNotEmpty() && names.all(TILE_NAME::matches) }
+            tileNames().let { names -> names.isNotEmpty() && names.all(tileName::matches) }
         } else {
             isNotEmpty() && !decodeToString(endIndex = minOf(size, PAGE_START)).trimStart().startsWith('<')
         }

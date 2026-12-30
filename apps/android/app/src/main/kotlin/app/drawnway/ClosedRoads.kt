@@ -46,7 +46,7 @@ internal suspend fun TileFiles.keepFor(
 
 /** Tries [fill] again while it is not done, each time after a longer wait, and then leaves it for the next start. */
 internal suspend fun untilFilled(fill: suspend () -> Boolean) {
-    var wait = MISSED_WAIT_MS
+    var wait = TILE_WAIT_MS
     repeat(MOST_FILLS) {
         if (fill()) return
         delay(wait)

@@ -399,12 +399,14 @@
     <string name="crossing_alerts">铁路道口提醒</string>
     <string name="rough_alerts">颠簸路面提醒</string>
     <string name="closed_alerts">前方道路封闭提醒</string>
+    <string name="flood_alerts">强降雨时提醒易积水路段</string>
     <string name="red_light_ahead">闯红灯摄像头</string>
     <string name="bump_ahead">减速带</string>
     <string name="crossing_ahead">铁路道口</string>
     <string name="unpaved_ahead">未铺装路面</string>
     <string name="rough_paving_ahead">石块路面</string>
     <string name="road_closed_ahead">道路封闭</string>
+    <string name="flood_ahead">强降雨时易积水</string>
     <string name="zone_title">区间测速</string>
     <string name="zone_average">平均 %1$s</string>
     <string name="zone_over">超过限速</string>
@@ -467,6 +469,7 @@
     <string name="notice_unpaved">%1$s后为未铺装路面</string>
     <string name="notice_rough_paving">%1$s后为石块路面</string>
     <string name="notice_closed">%1$s后道路封闭</string>
+    <string name="notice_flood">%1$s后有易积水路段</string>
     <string name="notice_waiting">获得首个定位后开始导航</string>
     <string name="notice_paused">点按“继续”恢复导航</string>
     <string name="notice_off_route">请返回路线</string>
@@ -647,6 +650,7 @@
     <string name="route_avoid_ferries">避开轮渡</string>
     <string name="route_avoid_unpaved">避开未铺装道路</string>
     <string name="route_avoid_low_emission">避开低排放区</string>
+    <string name="route_avoid_floods">强降雨时避开易积水路段</string>
     <string name="chip_no_toll">避开收费</string>
     <string name="chip_no_ferry">避开轮渡</string>
     <string name="chip_no_unpaved">避开土路</string>

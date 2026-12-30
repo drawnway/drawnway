@@ -84,6 +84,14 @@ class ClosedRoadsTest {
         }
 
     @Test
+    fun aTileOfANameThatOnlyEndsTheSameIsNotRead() =
+        scope.runTest {
+            published["tiles.txt"] = "1/2\n11/2\n"
+            assertEquals(listOf("one"), textOf(tile(1, 2)))
+            assertEquals(listOf("tiles.txt", "1/2.json"), asked)
+        }
+
+    @Test
     fun aTileThatCannotBeHadIsNotTakenForOneWithNoClosure() =
         scope.runTest {
             published -= "1/3.json"

@@ -35,6 +35,20 @@ private fun LoadedRoute.between(
     return splitAt(head, headAlong, from).second
 }
 
+/** The part of a route whose weather is of use, and how much of the route lies behind it. */
+internal class PartAhead(
+    val line: List<Point>,
+    val seconds: Double?,
+    val lengthM: Double,
+    val behindM: Double,
+)
+
+internal fun LoadedRoute.partAhead(remainingM: Double): PartAhead {
+    val behind = (lengthMeters - remainingM).coerceIn(0.0, lengthMeters)
+    val end = minOf(lengthMeters, behind + LOOK_AHEAD_M)
+    return PartAhead(between(behind, end), seconds?.let { it * (end - behind) / lengthMeters }, end - behind, behind)
+}
+
 /** Whether dangerous weather ahead is told: asked for, and road alerts not all off. */
 internal val Preferences.tellsWeather: Boolean get() = weatherAhead && roadAlerts
 
@@ -80,12 +94,10 @@ internal class WeatherWatch(
         route: LoadedRoute,
         remainingM: Double,
     ): Boolean {
-        val behind = (route.lengthMeters - remainingM).coerceIn(0.0, route.lengthMeters)
-        val end = minOf(route.lengthMeters, behind + LOOK_AHEAD_M)
-        val line = route.between(behind, end)
-        if (line.size < 2) return true
-        val seconds = route.seconds?.let { it * (end - behind) / route.lengthMeters }
-        val found = forecast(line, seconds) ?: return false
+        val part = route.partAhead(remainingM)
+        if (part.line.size < 2) return true
+        val found = forecast(part.line, part.seconds) ?: return false
+        val behind = part.behindM
         tell(found.ahead.map { it.copy(fromM = it.fromM + behind, certainM = it.certainM + behind, toM = it.toM + behind) })
         return true
     }

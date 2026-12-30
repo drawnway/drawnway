@@ -64,6 +64,8 @@ internal class CrossingCounts(
     private val again: AskAgain = { _, _ -> null },
     /** Those of the ways found that stay out of what the driver keeps off, looked at where they really go. */
     private val clear: suspend (List<RoadChoice>) -> List<RoadChoice> = { it },
+    /** Which of the routes to offer first where places on them flood: the first one when none does. */
+    private val driestOf: suspend (List<RoadChoice>) -> Int = { 0 },
     private val work: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private var job: Job? = null
@@ -106,7 +108,9 @@ internal class CrossingCounts(
         val best = if (preferences.crossesAtLights) aroundCrossings(plan, first, preferences.lightDetour.detour, met) else first
         val more = if (looksFurther(plan)) moreWays(plan, best, met, preferences) else best
         val found = keptClear(more, plan.choices, clear)
-        val ordered = if (preferences.routeChoice == RouteChoice.Comfortable) byComfort(found) else found
+        val sorted = if (preferences.routeChoice == RouteChoice.Comfortable) byComfort(found) else found
+        val driest = sorted.getOrNull(driestOf(sorted.map { it.choice }))
+        val ordered = listOfNotNull(driest) + sorted.filter { it !== driest }
         val improved = plan.withRoutes(ordered)
         state.update { now ->
             // The driver may have moved on to other routes, which is not undone.

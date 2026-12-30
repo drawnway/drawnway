@@ -1,0 +1,216 @@
+package app.drawnway
+
+import android.util.Log
+import app.drawnway.core.CoreException
+import app.drawnway.core.DriveState
+import app.drawnway.core.FloodStretch
+import app.drawnway.core.Floods
+import app.drawnway.core.OfficialWarning
+import app.drawnway.core.Point
+import app.drawnway.core.WarningSource
+import app.drawnway.core.floodTiles
+import app.drawnway.core.floodsAlong
+import app.drawnway.core.wetStretches
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+private const val TAG = "Floods"
+
+/** As the list of what floods writes a tile, with who tells of it before: `osm/47/72`. */
+private val FLOOD_TILE_NAME = Regex("""[a-z0-9]{1,20}/\d{1,3}/\d{1,3}""")
+
+/** A way to look for places that flood on, by who leaves now. */
+internal class FloodWay(
+    val line: List<Point>,
+    val seconds: Double?,
+    val lengthM: Double,
+)
+
+/** What floods on a way where it rains hard now, and who told of the rain. */
+class WayFloods(
+    val line: List<Point>,
+    val floods: Floods,
+    /** The forecast was asked, and not only the official warnings. */
+    val byForecast: Boolean = false,
+    val agencies: List<WarningSource> = emptyList(),
+)
+
+/**
+ * Finds the places that flood on a way, only where it rains hard or an official warning of flooding
+ * holds. With neither, nothing of such places is asked for or shown.
+ */
+internal class FloodFinder(
+    private val weather: RouteWeather,
+    private val files: TileFiles,
+    private val preferences: () -> Preferences,
+    private val compute: CoroutineDispatcher,
+) {
+    /** For each of [ways], all between the same places. Null when it is not known. */
+    suspend fun on(ways: List<FloodWay>): List<WayFloods>? =
+        try {
+            if (preferences().onlineLookups) ways.firstOrNull()?.let { found(it, ways) } else null
+        } catch (e: CoreException) {
+            Log.w(TAG, "What floods on a way cannot be read (${e.javaClass.simpleName})")
+            null
+        }
+
+    private suspend fun found(
+        first: FloodWay,
+        ways: List<FloodWay>,
+    ): List<WayFloods>? {
+        // A rough place of the way goes to a service only for the driver who said yes to that.
+        val sendsPlaces = preferences().weatherAhead
+        val forecast = if (sendsPlaces) weather.forecast(first.line, first.seconds) else null
+        val warned = (if (sendsPlaces) weather.warnings else weather.openWarnings)(first.line, first.seconds)
+        if (forecast == null && warned == null) return null
+        val warnings = ways.map { way -> if (way === first) warned?.ahead.orEmpty() else warningsOn(way, first, warned?.ahead.orEmpty()) }
+        val wet =
+            withContext(compute) {
+                ways.zip(warnings) { way, told -> wetStretches(forecast?.ahead.orEmpty(), way.lengthM / first.lengthM, told) }
+            }
+        val floods = floodsOn(ways, wet) ?: return null
+        return ways.mapIndexed { at, way ->
+            WayFloods(way.line, floods[at], forecast != null, warnings[at].filter { it.floods }.map { it.source }.distinct())
+        }
+    }
+
+    /** Asked of the services that learn no place. Those that do were asked about the [first] way, which tells enough of one beside it. */
+    private suspend fun warningsOn(
+        way: FloodWay,
+        first: FloodWay,
+        onFirst: List<OfficialWarning>,
+    ): List<OfficialWarning> {
+        val scale = way.lengthM / first.lengthM
+        return weather.openWarnings(way.line, way.seconds)?.ahead
+            ?: onFirst.map { it.copy(fromM = it.fromM * scale, toM = it.toM * scale) }
+    }
+
+    private suspend fun floodsOn(
+        ways: List<FloodWay>,
+        wet: List<List<FloodStretch>>,
+    ): List<Floods>? {
+        val tiles = withContext(compute) { ways.zip(wet).flatMap { (way, parts) -> floodTiles(way.line, parts) }.distinct() }
+        if (tiles.isEmpty()) return ways.map { Floods(emptyList(), emptyList(), emptyList()) }
+        val found = files.of(tiles, ask = true)?.files ?: return null
+        return withContext(compute) { ways.zip(wet) { way, parts -> floodsAlong(found, way.line, parts) } }
+    }
+}
+
+/** Whether the driver is told of places that flood, on the map and by voice. */
+internal val Preferences.tellsFloods: Boolean get() = floodAlerts && roadAlerts && onlineLookups
+
+/** A way on the screen, by the line it is known by, and whether it is being driven. */
+private class Watched(
+    val way: FloodWay,
+    val route: LoadedRoute?,
+    val driving: Boolean,
+    val byForecast: Boolean,
+) {
+    fun isStill(other: Watched?): Boolean =
+        other != null && way.line === other.way.line && driving == other.driving && byForecast == other.byForecast
+}
+
+/** The way whose places that flood matter now. */
+private fun UiState.floodWay(): Watched? {
+    if (!preferences.tellsFloods || demo || freeDrive) return null
+    val byForecast = preferences.weatherAhead
+    val choice = plan.lookedAt?.choice ?: plan.chosen
+    val open = route?.takeIf { it.toPlace == null && (phase == Phase.Ready || phase == Phase.Driving) }
+    return when {
+        plan.choosing -> choice?.let { Watched(FloodWay(it.line, it.timeS.takeIf { s -> s > 0 }, it.lengthM), null, false, byForecast) }
+        else -> open?.let { Watched(FloodWay(it.line, it.seconds, it.lengthMeters), it, phase == Phase.Driving, byForecast) }
+    }
+}
+
+/** What floods on the way shown, or null while nothing is to be shown of it. */
+internal val UiState.floodsNow: WayFloods?
+    get() = floods?.takeIf { it.line === floodWay()?.way?.line && it.floods.ahead.isNotEmpty() }
+
+/** Keeps what floods on the way shown up to date, and has the core tell of it during a trip. */
+internal class FloodWatch(
+    private val state: MutableStateFlow<UiState>,
+    private val drive: Flow<DriveState?>,
+    private val find: suspend (List<FloodWay>) -> List<WayFloods>?,
+    /** The stretches, in meters along the whole route. */
+    private val tell: (List<FloodStretch>) -> Unit,
+) {
+    suspend fun follow() {
+        state
+            .map { it.floodWay() }
+            .distinctUntilChanged { old, new -> new?.isStill(old) ?: (old == null) }
+            .collectLatest { watched -> if (watched != null) watch(watched) }
+    }
+
+    private suspend fun watch(watched: Watched) {
+        val route = watched.route.takeIf { watched.driving }
+        // The position held now may be of the route before: the next one is of this route.
+        var now = if (route == null) null else drive.drop(1).filterNotNull().first()
+        while (true) {
+            val known = if (route == null || now == null) look(watched.way) else lookAhead(route, now.remainingM)
+            delay(if (known) WEATHER_EVERY_MS else WEATHER_AGAIN_MS)
+            if (route != null) now = drive.filterNotNull().first()
+        }
+    }
+
+    private suspend fun look(way: FloodWay): Boolean {
+        val found = find(listOf(way))?.firstOrNull() ?: return false
+        state.update { it.copy(floods = found) }
+        return true
+    }
+
+    /** Whether there was an answer. A failure is silent: it is asked again soon. */
+    private suspend fun lookAhead(
+        route: LoadedRoute,
+        remainingM: Double,
+    ): Boolean {
+        val part = route.partAhead(remainingM)
+        if (part.line.size < 2) return true
+        val found = find(listOf(FloodWay(part.line, part.seconds, part.lengthM)))?.firstOrNull() ?: return false
+        val ahead = found.floods.ahead.map { FloodStretch(it.fromM + part.behindM, it.toM + part.behindM) }
+        state.update { it.copy(floods = WayFloods(route.line, found.floods.copy(ahead = ahead), found.byForecast, found.agencies)) }
+        tell(ahead)
+        return true
+    }
+}
+
+internal fun CoroutineScope.tellFloods(
+    state: MutableStateFlow<UiState>,
+    drive: Flow<DriveState?>,
+    finder: FloodFinder,
+    tell: (List<FloodStretch>) -> Unit,
+) = launch { FloodWatch(state, drive, finder::on, tell).follow() }
+
+internal fun floodFinderOf(
+    files: File,
+    dispatchers: DriveDispatchers,
+    state: StateFlow<UiState>,
+    wallClock: () -> Long,
+    weather: RouteWeather,
+    fetch: suspend (String) -> ByteArray?,
+) = FloodFinder(
+    weather,
+    TileFiles(
+        File(files, "floods"),
+        dispatchers.io,
+        fetch = { path -> fetch(BuildConfig.FLOOD_URL + path) },
+        mayAsk = { state.value.preferences.onlineLookups },
+        wallClock,
+        tileName = FLOOD_TILE_NAME,
+    ),
+    { state.value.preferences },
+    dispatchers.compute,
+)

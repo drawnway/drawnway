@@ -1,0 +1,137 @@
+package app.drawnway
+
+import app.drawnway.core.FloodPlace
+import app.drawnway.core.FloodStretch
+import app.drawnway.core.Floods
+import app.drawnway.core.Point
+import app.drawnway.core.RoadChoice
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Test
+
+private val DRY = Floods(emptyList(), emptyList(), emptyList())
+
+class FloodsOffTest {
+    /** The places each question asked to keep off. */
+    private val asked = mutableListOf<List<FloodPlace>>()
+    private val floods = mutableMapOf<RoadChoice, Floods>()
+    private val first = choice()
+    private val second = choice()
+
+    @Test
+    fun aDryFirstRouteStaysAndNothingIsAsked() =
+        runTest {
+            floods[second] = wet(1.0)
+            val answer = dry(listOf(first, second))
+
+            assertEquals(listOf(first, second), answer.choices)
+            assertEquals(emptyList<Any>(), asked)
+        }
+
+    @Test
+    fun aDryOneOfThoseOfferedGoesFirstAndNoneIsTakenAway() =
+        runTest {
+            floods[first] = wet(1.0)
+            val answer = dry(listOf(first, second))
+
+            assertEquals(listOf(second, first), answer.choices)
+            // Kept off when the way is asked for again on the road.
+            assertEquals(wet(1.0).places, answer.floods)
+            assertEquals(emptyList<Any>(), asked)
+        }
+
+    @Test
+    fun whenAllFloodAWayOffThePlacesIsAskedForAndPutBeforeThem() =
+        runTest {
+            floods[first] = wet(1.0)
+            floods[second] = wet(2.0)
+            val around = choice()
+            val answer = dry(listOf(first, second), routes(around))
+
+            assertEquals(listOf(around, first, second), answer.choices)
+            assertEquals(listOf(wet(1.0).places + wet(2.0).places), asked)
+        }
+
+    @Test
+    fun aWayAroundThatFloodsElsewhereIsAskedForOnceMoreOffBoth() =
+        runTest {
+            floods[first] = wet(1.0)
+            val next = choice().also { floods[it] = wet(2.0) }
+            val last = choice()
+            val answer = dry(listOf(first), routes(next), routes(last))
+
+            assertEquals(listOf(last, first), answer.choices)
+            assertEquals(listOf(wet(1.0).places, wet(1.0).places + wet(2.0).places), asked)
+        }
+
+    @Test
+    fun withNoWayAroundOrAnAbsurdOneTheRoutesStayAsTheyAre() =
+        runTest {
+            floods[first] = wet(1.0)
+
+            assertEquals(listOf(first), dry(listOf(first), PlanAnswer.Failed(Problem.NoRoad)).choices)
+            assertEquals(listOf(first), dry(listOf(first), routes(choice(seconds = 9_000.0))).choices)
+        }
+
+    @Test
+    fun whereNothingIsKnownTheAnswerIsTheOneGiven() =
+        runTest {
+            val answer = routes(first)
+
+            assertSame(answer, driestFirst(answer, { null }) { error("not to be asked") })
+        }
+
+    @Test
+    fun nothingIsLookedForWithTheSwitchOffOrOnTheRoad() =
+        runTest {
+            val on = UiState(preferences = Preferences(onlineLookups = true))
+            for ((state, looks) in listOf(
+                on to true,
+                on.copy(preferences = on.preferences.copy(avoidFloods = false)) to false,
+                on.copy(preferences = on.preferences.copy(onlineLookups = false)) to false,
+                on.copy(phase = Phase.Driving) to false,
+            )) {
+                val off = FloodsOff(MutableStateFlow(state)) { ways -> ways.map { WayFloods(it.line, DRY) } }
+                assertEquals(if (looks) listOf(DRY) else null, off.on(listOf(first)))
+            }
+        }
+
+    @Test
+    fun theRoutesDoNotWaitForASlowForecast() =
+        runTest {
+            val off =
+                FloodsOff(MutableStateFlow(UiState(preferences = Preferences(onlineLookups = true)))) {
+                    delay(60_000)
+                    error("too late")
+                }
+
+            assertNull(off.on(listOf(first)))
+            assertEquals(4_000L, testScheduler.currentTime)
+        }
+
+    private suspend fun dry(
+        choices: List<RoadChoice>,
+        vararg around: PlanAnswer,
+    ): PlanAnswer.Routes {
+        asked.clear()
+        return driestFirst(routes(*choices.toTypedArray()), { some -> some.map { floods[it] ?: DRY } }) { places ->
+            asked += places
+            around[asked.size - 1]
+        }
+    }
+
+    private fun routes(vararg choices: RoadChoice) = PlanAnswer.Routes(choices.toList(), emptyList(), emptyList())
+
+    private fun wet(lat: Double): Floods {
+        val at = Point(lat, 0.0)
+        return Floods(listOf(FloodStretch(100.0, 400.0)), listOf(FloodPlace(listOf(at, at), false, 0u, listOf(at))), emptyList())
+    }
+
+    private fun choice(seconds: Double = 600.0) =
+        // Told apart by its file.
+        RoadChoice(byteArrayOf(), listOf(Point(0.0, 0.0), Point(0.0, 0.1)), seconds, 10_000.0, false, false, emptyList())
+}

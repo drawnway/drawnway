@@ -90,12 +90,16 @@ internal class RoadTrips(
     /** Why there is no position to leave from. */
     whyNowhere: () -> Problem = { Problem.NoPosition },
     private val habits: Habits = Habits(),
+    /** What floods on some ways, while it rains hard there. */
+    floods: suspend (List<FloodWay>) -> List<WayFloods>? = { null },
 ) {
     private val lights = LitChoices(state, scope, service)
     private val streets = Streets(service)
     private val arrivals = Arrivals(state, entranceAsker(service, compute))
-    private val asker = RoadAsk(state, service, streets, here, compute, offRefused, heading, leaving, arrivals::of, whyNowhere)
-    private val counts = CrossingCounts(state, scope, service, asker::again, asker::offZones)
+    private val floodsOff = FloodsOff(state, floods)
+    private val asker =
+        RoadAsk(state, service, streets, here, compute, offRefused, heading, leaving, arrivals::of, whyNowhere, floodsOff = floodsOff)
+    private val counts = CrossingCounts(state, scope, service, asker::again, asker::offZones, asker::driestOf)
     private val costs = AvoidCosts(state, scope, asker::through)
 
     /** What is still being found out about the routes shown. With one route and nothing to offer beside it, it opens after both. */
@@ -544,6 +548,7 @@ internal class RoadTrips(
                                     looked = null,
                                     notice = answer.notice,
                                     emissionKnown = answer.emissionKnown,
+                                    floods = answer.floods,
                                 ),
                         )
                         answer.notice?.let { notice -> state.update { it.copy(problem = notice) } }

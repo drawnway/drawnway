@@ -107,6 +107,7 @@ internal fun RoadRouteChoices(
     SwitchRow(stringResource(R.string.route_avoid_low_emission), preferences.avoidLowEmission) { on ->
         change { it.copy(avoidLowEmission = on) }
     }
+    SwitchRow(stringResource(R.string.route_avoid_floods), preferences.avoidFloods) { on -> change { it.copy(avoidFloods = on) } }
 }
 
 /** What of the routes few people change. */

@@ -56,6 +56,7 @@ import app.drawnway.core.DriveNotice
 import app.drawnway.core.DriveState
 import app.drawnway.core.MapArea
 import app.drawnway.core.Point
+import app.drawnway.floodsNow
 import app.drawnway.forSearch
 import app.drawnway.hint
 import app.drawnway.keepsHintsBack
@@ -119,6 +120,7 @@ fun DriveScreen(
         LocalShownAt provides rememberShownAt(state.atHome()),
         LocalStops provides state.stopsOnMap(),
         LocalAvoided provides state.avoidedOnMap(),
+        LocalFloods provides state.floodsNow,
     ) {
         ModalNavigationDrawer(
             drawerState = drawer,

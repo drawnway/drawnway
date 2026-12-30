@@ -103,6 +103,6 @@ internal fun showDots(
 
 private fun geo(point: Point): GeoPoint = GeoPoint.fromLngLat(point.lng, point.lat)
 
-private fun Style.addUnderRoute(layer: Layer) {
+internal fun Style.addUnderRoute(layer: Layer) {
     if (getLayer(ROUTE_CASING_LAYER) == null) addUnderNames(layer) else addLayerBelow(layer, ROUTE_CASING_LAYER)
 }

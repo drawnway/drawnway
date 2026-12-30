@@ -65,14 +65,14 @@ private fun warningText(warning: OfficialWarning): String {
 }
 
 /** The names of the agencies are not translated. */
-private val WarningSource.agency: String
+internal val WarningSource.agency: String
     get() =
         when (this) {
             WarningSource.NWS -> "National Weather Service"
             WarningSource.INMET -> "INMET, Instituto Nacional de Meteorologia"
         }
 
-private val WarningSource.site: String
+internal val WarningSource.site: String
     get() =
         when (this) {
             WarningSource.NWS -> "https://www.weather.gov/alerts"

@@ -27,6 +27,7 @@ internal enum class RoadAlertKind(
     Unpaved(R.string.notice_unpaved, HazardKind.UNPAVED.mapIcon),
     RoughPaving(R.string.notice_rough_paving, HazardKind.ROUGH_PAVING.mapIcon),
     Closed(R.string.notice_closed, HazardKind.CLOSED_ROAD.mapIcon),
+    Flood(R.string.notice_flood, HazardKind.FLOOD.mapIcon),
     Hole(R.string.notice_own_hole, R.drawable.ic_map_own),
     Toll(R.string.notice_toll, R.drawable.ic_map_toll),
 }
@@ -113,6 +114,7 @@ private val HazardKind.alertKind: RoadAlertKind
             HazardKind.UNPAVED -> RoadAlertKind.Unpaved
             HazardKind.ROUGH_PAVING -> RoadAlertKind.RoughPaving
             HazardKind.CLOSED_ROAD -> RoadAlertKind.Closed
+            HazardKind.FLOOD -> RoadAlertKind.Flood
         }
 
 /** What to do with the notification, given the alert before and the alert now. */

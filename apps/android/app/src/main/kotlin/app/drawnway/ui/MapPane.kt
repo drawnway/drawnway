@@ -390,6 +390,7 @@ private fun Places(
     NearbyLayer(style, LocalNearby.current)
     StopNumbersLayer(style, LocalStops.current)
     AvoidedMarksLayer(style, LocalAvoided.current)
+    FloodLayers(style, LocalFloods.current)
     SignNames(map, style)
     val places = marked.places
     LaunchedEffect(style, places) {

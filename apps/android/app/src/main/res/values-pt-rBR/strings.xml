@@ -411,12 +411,14 @@
     <string name="crossing_alerts">Avisar sobre passagens de nível</string>
     <string name="rough_alerts">Avisar sobre piso irregular</string>
     <string name="closed_alerts">Avisar sobre via interditada à frente</string>
+    <string name="flood_alerts">Avisar sobre pontos de alagamento, com chuva forte</string>
     <string name="red_light_ahead">Câmera de semáforo</string>
     <string name="bump_ahead">Lombada</string>
     <string name="crossing_ahead">Passagem de nível</string>
     <string name="unpaved_ahead">Estrada de terra</string>
     <string name="rough_paving_ahead">Paralelepípedo</string>
     <string name="road_closed_ahead">Via interditada</string>
+    <string name="flood_ahead">Alaga com chuva forte</string>
     <string name="zone_title">Velocidade média</string>
     <string name="zone_average">Média %1$s</string>
     <string name="zone_over">acima do limite</string>
@@ -485,6 +487,7 @@
     <string name="notice_unpaved">Estrada de terra em %1$s</string>
     <string name="notice_rough_paving">Paralelepípedo em %1$s</string>
     <string name="notice_closed">Via interditada em %1$s</string>
+    <string name="notice_flood">Trecho que alaga em %1$s</string>
     <string name="notice_waiting">A orientação começa com a primeira posição</string>
     <string name="notice_paused">Toque em Continuar para retomar</string>
     <string name="notice_off_route">Volte para a rota</string>
@@ -673,6 +676,7 @@
     <string name="route_avoid_ferries">Evitar balsas</string>
     <string name="route_avoid_unpaved">Evitar estradas de terra</string>
     <string name="route_avoid_low_emission">Evitar zonas de baixa emissão</string>
+    <string name="route_avoid_floods">Evitar pontos de alagamento, com chuva forte</string>
     <string name="chip_no_toll">Sem pedágio</string>
     <string name="chip_no_ferry">Sem balsa</string>
     <string name="chip_no_unpaved">Sem estrada de terra</string>

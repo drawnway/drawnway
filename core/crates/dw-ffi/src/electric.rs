@@ -116,6 +116,14 @@ pub fn charger_fits(charger: Charger, needs: ChargerNeeds) -> bool {
     dw_route::fitting(&charger.into(), &needs.into()).is_some()
 }
 
+/// Whether a driver at `at` has got to the `charger`.
+#[uniffi::export]
+pub fn is_at_charger(at: Point, charger: Point) -> bool {
+    on_earth(at)
+        .and_then(|at| Ok(dw_route::is_at_charger(at, on_earth(charger)?)))
+        .unwrap_or(false)
+}
+
 /// A halt to charge at.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ChargeStop {

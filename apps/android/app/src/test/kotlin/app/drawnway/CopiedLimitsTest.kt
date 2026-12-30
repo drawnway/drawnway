@@ -41,7 +41,6 @@ class CopiedLimitsTest {
         val COPIES =
             listOf(
                 "RoadAvoid.kt:MAX_AVOIDED" to "dw-route/src/request.rs:MAX_AVOIDED",
-                "RoadAvoid.kt:END_CLEAR_M" to "dw-route/src/avoid_street.rs:END_CLEAR_M",
                 "AvoidStreet.kt:MAX_AVOIDED_STREETS" to "dw-route/src/avoid_street.rs:MAX_AVOIDED_STREETS",
                 "RouteLibrary.kt:MAX_NAME_CHARS" to "dw-route/src/xml.rs:MAX_NAME_CHARS",
                 "RoadPlan.kt:MAX_STOPS" to "dw-route/src/road.rs:MAX_STOPS",

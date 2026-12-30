@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.drawnway.core.DriveState
+import app.drawnway.core.NamedRoad
+import app.drawnway.core.NamedRoads
 import app.drawnway.core.Point
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.StateFlow
@@ -33,9 +35,7 @@ import kotlinx.coroutines.withContext
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.geojson.Feature
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.atan2
 
 /** Where the vector tiles keep the names of the roads. */
 private const val NAMES_LAYER = "transportation_name"
@@ -46,68 +46,6 @@ private const val READ_AGAIN_M = 1_000.0
 
 /** With no roads found the map is read again no sooner than this: a tile may have come since. */
 private const val READ_AGAIN_MS = 5_000L
-
-/** The vehicle is on a road this near and at most this far from its direction. */
-private const val ON_ROAD_M = 15.0
-private const val SAME_WAY_DEG = 35.0
-
-/** Of a road with two carriageways the map may name one only, and the vehicle is on the other. */
-private const val OTHER_CARRIAGEWAY_M = 30.0
-
-/** How much nearer another road has to be to take over from the one shown. */
-private const val KEEP_M = 6.0
-private const val HALF_TURN = 180.0
-
-internal class NamedRoad(
-    val name: String,
-    val lines: List<List<Point>>,
-)
-
-/**
- * The name of the road under [at] for a vehicle heading [headingDeg], either way along it. The
- * name [shown] now is kept while its road is about as near as the best one, so that two roads
- * side by side do not take turns. A name a little farther is taken when it is the only one there,
- * as of the other carriageway. Null on a road with no name, and between roads.
- */
-internal fun roadUnder(
-    at: Point,
-    headingDeg: Double,
-    roads: List<NamedRoad>,
-    shown: String?,
-): String? {
-    val around = roads.map { it to it.metersFrom(at, headingDeg) }.filter { it.second <= OTHER_CARRIAGEWAY_M }
-    val under = around.filter { it.second <= ON_ROAD_M }
-    return if (under.isEmpty()) {
-        around.map { it.first.name }.distinct().singleOrNull()
-    } else {
-        under.minByOrNull { (road, meters) -> if (road.name == shown) meters - KEEP_M else meters }?.first?.name
-    }
-}
-
-/** How far the road is, counting only where it runs the way the vehicle does. */
-private fun NamedRoad.metersFrom(
-    at: Point,
-    headingDeg: Double,
-): Double {
-    var nearest = Double.POSITIVE_INFINITY
-    for (line in lines) {
-        for (index in 1 until line.size) {
-            val meters = metersToStretch(at, line[index - 1], line[index])
-            if (meters < nearest && sameWay(line[index - 1], line[index], headingDeg)) nearest = meters
-        }
-    }
-    return nearest
-}
-
-private fun sameWay(
-    from: Point,
-    to: Point,
-    headingDeg: Double,
-): Boolean {
-    val (east, north) = metersFrom(from, to)
-    val apart = (atan2(east, north) * HALF_TURN / PI - headingDeg).mod(HALF_TURN)
-    return minOf(apart, HALF_TURN - apart) <= SAME_WAY_DEG
-}
 
 /** Remembers where the names were last read, so that the map is not asked once per fix. */
 internal class NameReads {
@@ -153,31 +91,40 @@ internal fun rememberRoadName(
         val loaded = style?.takeIf { wanted }
         if (loaded == null) {
             // With no names a mark must not take one read before.
-            seen(null, drive.value?.position ?: Point(lat = 0.0, lng = 0.0))
+            seen(null, null)
             return@LaunchedEffect
         }
         val reads = NameReads()
-        var roads = emptyList<NamedRoad>()
-        screen.whileShown {
-            drive.collect { state ->
-                // A position the core is not sure of may be on the next street.
-                if (state == null || !state.confident) {
-                    name.value = null
-                    state?.let { seen(null, it.position) }
-                    return@collect
+        var roads: NamedRoads? = null
+        try {
+            screen.whileShown {
+                drive.collect { state ->
+                    // A position the core is not sure of may be on the next street.
+                    if (state == null || !state.confident) {
+                        name.value = null
+                        state?.let { seen(null, it.position) }
+                        return@collect
+                    }
+                    val nowMs = SystemClock.elapsedRealtime()
+                    // Roads around and none under the vehicle: this one has no name, and reading again gives none.
+                    if (reads.isDue(state.position, nowMs, found = roads != null)) {
+                        // The map is read on the main thread, as it must be. The rest is done off it.
+                        val features = loaded.featuresOf(NAMES_LAYER, Expression.has("name"))
+                        withContext(computeDispatcher) {
+                            val around = namedRoads(features, state.position)
+                            roads?.close()
+                            // Kept in here: a cancelled wait would lose what it was to return.
+                            roads = if (around.isEmpty()) null else NamedRoads(around)
+                        }
+                        reads.read(state.position, nowMs)
+                    }
+                    val shown = name.value
+                    name.value = withContext(computeDispatcher) { roads?.under(state.position, state.bearingDeg, shown) }
+                    seen(name.value, state.position)
                 }
-                val nowMs = SystemClock.elapsedRealtime()
-                // Roads around and none under the vehicle: this one has no name, and reading again gives none.
-                if (reads.isDue(state.position, nowMs, found = roads.isNotEmpty())) {
-                    // The map is read on the main thread, as it must be. The rest is done off it.
-                    val features = loaded.featuresOf(NAMES_LAYER, Expression.has("name"))
-                    roads = withContext(computeDispatcher) { namedRoads(features, state.position) }
-                    reads.read(state.position, nowMs)
-                }
-                val shown = name.value
-                name.value = withContext(computeDispatcher) { roadUnder(state.position, state.bearingDeg, roads, shown) }
-                seen(name.value, state.position)
             }
+        } finally {
+            roads?.close()
         }
     }
     return name

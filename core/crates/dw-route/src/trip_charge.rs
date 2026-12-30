@@ -18,6 +18,15 @@ const JITTER_M: f64 = 100.0;
 /// A charger this near to one the driver gave up on is that one.
 const SAME_CHARGER_M: f64 = 150.0;
 
+/// This near to a charger the driver is at it.
+const AT_CHARGER_M: f64 = 120.0;
+
+/// Whether a driver at `at` has got to the `charger`.
+#[must_use]
+pub fn is_at_charger(at: LatLng, charger: LatLng) -> bool {
+    at.distance_to(charger).get() <= AT_CHARGER_M
+}
+
 /// A charger that can be got to with what is left.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChargerAhead {
@@ -230,6 +239,12 @@ mod tests {
 
     fn at(km: f64) -> LatLng {
         LatLng::new(0.0, km * 1_000.0 / DEGREE).unwrap()
+    }
+
+    #[test]
+    fn the_driver_is_at_a_charger_within_its_yard() {
+        assert!(is_at_charger(at(1.0), at(1.119)));
+        assert!(!is_at_charger(at(1.0), at(1.121)));
     }
 
     fn charger(km: f64) -> NearbyPlace {

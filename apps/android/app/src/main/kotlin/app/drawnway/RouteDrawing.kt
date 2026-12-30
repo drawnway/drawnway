@@ -12,6 +12,7 @@ import app.drawnway.core.roadLeg
 import app.drawnway.core.roadLegRequest
 import app.drawnway.core.roadLegTime
 import app.drawnway.core.routeHeights
+import app.drawnway.core.spotsToAvoid
 import app.drawnway.nav.RoadService
 import app.drawnway.nav.heights
 import kotlinx.coroutines.CoroutineDispatcher

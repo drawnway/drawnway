@@ -20,10 +20,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.drawnway.Forbidden
 import app.drawnway.LoadedRoute
 import app.drawnway.R
 import app.drawnway.UiState
+import app.drawnway.core.Forbidden
 import app.drawnway.forbidden
 import app.drawnway.hoursAtTheEnd
 import app.drawnway.mayStart
@@ -97,11 +97,11 @@ private fun DetailRows(
 @StringRes
 private fun Forbidden.text(): Int? =
     when (this) {
-        Forbidden.None -> null
-        Forbidden.First -> R.string.forbidden_first
-        Forbidden.Choose -> R.string.forbidden_choose
-        Forbidden.Unsolved -> R.string.forbidden_unsolved
-        Forbidden.Remains -> R.string.forbidden_remains
+        Forbidden.NONE -> null
+        Forbidden.FIRST -> R.string.forbidden_first
+        Forbidden.CHOOSE -> R.string.forbidden_choose
+        Forbidden.UNSOLVED -> R.string.forbidden_unsolved
+        Forbidden.REMAINS -> R.string.forbidden_remains
     }
 
 @Composable

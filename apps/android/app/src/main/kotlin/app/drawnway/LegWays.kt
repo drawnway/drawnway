@@ -4,6 +4,7 @@ import android.util.Log
 import app.drawnway.core.CoreException
 import app.drawnway.core.roadLegWays
 import app.drawnway.core.roadLegWaysRequest
+import app.drawnway.core.spotsToAvoid
 import app.drawnway.nav.RoadProblem
 import app.drawnway.nav.RoadService
 import kotlinx.coroutines.CoroutineDispatcher

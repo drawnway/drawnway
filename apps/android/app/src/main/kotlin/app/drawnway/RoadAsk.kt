@@ -224,7 +224,7 @@ internal class RoadAsk(
             }
         // Kept off the street of the destination, a route ends on the next one and does not name it.
         val known = found.map { it.refused }.toSet()
-        val hidden = refused.filter { it.id !in known && it.passesNear(places) }
+        val hidden = refused.filter { it.id !in known }.thatHold(places)
         val through = if (hidden.isEmpty()) emptyList() else throughAll(way, hidden)
         return (found + hidden.streetsAtEnds(through.flatMap { it.stillAlong }, places)).distinctBy { it.refused }
     }

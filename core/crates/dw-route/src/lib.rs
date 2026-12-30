@@ -22,6 +22,7 @@ mod energy;
 mod enforcement;
 mod entrance;
 mod error;
+mod forbidden;
 mod format;
 mod geojson;
 mod gpx;
@@ -40,6 +41,7 @@ mod lit;
 mod map_rules;
 mod model;
 mod more_ways;
+mod near_way;
 mod nearby;
 mod note;
 mod opening_hours;
@@ -109,6 +111,7 @@ pub use energy::{Ground, MILD_C, learned_factor, use_ratio};
 pub use enforcement::ZoneGate;
 pub use entrance::place_entrances;
 pub use error::RouteError;
+pub use forbidden::{Forbidden, Stretch, WayAround, to_be_recalculated};
 pub use format::file_extension;
 pub use heights::{HeightAt, Heights, heights, heights_request};
 pub use house_number::{TypedAddress, leading_number, typed_address};
@@ -132,6 +135,7 @@ pub use model::{
     ExitSign, Maneuver, ManeuverKind, Modifier, Route, SpeedLimit, SpeedLimitSource, StreetName,
 };
 pub use more_ways::{MAX_OFFERED, beside_ways, distinct_ways, off_fast_roads};
+pub use near_way::{NearFor, away_from_way, spots_to_avoid};
 pub use nearby::{
     NearbyKind, NearbyPlace, ParkingKind, along_query, along_still_covers, is_road_route,
     near_destination, parking_near, parking_query, places_along, rewritten_gpx, road_route_gpx,
@@ -193,7 +197,7 @@ pub use tolls::{OwnToll, TollPlaza, TollSum, Tolls, tolls_along, tolls_query};
 pub use tour::{MAX_TOUR, TourEnd, round_trip, tour_order};
 pub use tracker::{TrackedDevice, TrackedPosition, tracked_devices, tracked_position};
 pub use tracks::{MAX_TRACKS, Track, joined_tracks, one_track, tracks};
-pub use trip_charge::{ChargerAhead, LiveCharge, TripCharge};
+pub use trip_charge::{ChargerAhead, LiveCharge, TripCharge, is_at_charger};
 pub use warnings::{
     OfficialWarning, WarningAnswer, WarningLevel, WarningQuestion, WarningSource, Warnings,
     warning_questions, warnings_along,

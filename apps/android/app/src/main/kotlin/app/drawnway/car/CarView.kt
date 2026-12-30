@@ -2,7 +2,6 @@ package app.drawnway.car
 
 import androidx.annotation.StringRes
 import app.drawnway.AlertLine
-import app.drawnway.Forbidden
 import app.drawnway.GuidanceNotice
 import app.drawnway.Phase
 import app.drawnway.Problem
@@ -11,6 +10,7 @@ import app.drawnway.Rounder
 import app.drawnway.UiState
 import app.drawnway.alertLine
 import app.drawnway.core.DriveState
+import app.drawnway.core.Forbidden
 import app.drawnway.core.ShownDistance
 import app.drawnway.core.Sign
 import app.drawnway.forbidden
@@ -179,7 +179,7 @@ private fun previewView(
 /** The same wait the phone has before Start: a car cannot go there, and a way around may be had. */
 private fun UiState.needsDecision(): Boolean {
     val forbidden = forbidden()
-    return forbidden == Forbidden.First || forbidden == Forbidden.Choose || question().toBeRecalculated().isNotEmpty()
+    return forbidden == Forbidden.FIRST || forbidden == Forbidden.CHOOSE || question().toBeRecalculated().isNotEmpty()
 }
 
 /** The road alert written over the car map, or null. */

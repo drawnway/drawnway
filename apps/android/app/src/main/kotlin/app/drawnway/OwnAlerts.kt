@@ -65,7 +65,7 @@ class OwnAlertActions(
     /** Writes the marks as a GPX file. Call off the main thread. */
     val write: (OutputStream) -> Unit = {},
     /** The road name the map shows and where it was read. Null where it shows none. */
-    val onRoad: (String?, Point) -> Unit = { _, _ -> },
+    val onRoad: (String?, Point?) -> Unit = { _, _ -> },
 )
 
 /** The holes, bumps and cameras the driver marked: kept on this phone and handed to the core. */
@@ -130,9 +130,9 @@ internal class OwnAlerts(
 
     private fun sawRoad(
         name: String?,
-        at: Point,
+        at: Point?,
     ) {
-        road = name?.let { it to at }
+        road = at?.let { spot -> name?.let { it to spot } }
     }
 
     private fun begin() {

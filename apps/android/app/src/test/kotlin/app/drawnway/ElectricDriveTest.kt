@@ -169,6 +169,20 @@ class ElectricDriveTest {
         }
 
     @Test
+    fun theEndOfATripLeavesWhatTheDriverLookedForMeanwhile() {
+        val place = NearbyPlace("Fast", NearbyKind.CHARGING, Point(0.0, 0.005), 500.0, 40.0, null, null, null)
+        val state = MutableStateFlow(driving(demo = false))
+        state.showCharger(state.value.route, place)
+        val parking = NearbyState(state.value.route, open = true, target = NearbyTarget.Parking, asking = true)
+        state.value = state.value.copy(nearby = parking)
+
+        state.showCharger(state.value.route, null)
+
+        assertEquals(parking, state.value.nearby)
+        assertFalse(state.value.toCharger)
+    }
+
+    @Test
     fun aDemonstrationUsesNoCharge() =
         runTest {
             val trip = Trip(demo = true, this)

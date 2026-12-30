@@ -298,6 +298,17 @@ internal fun MutableStateFlow<UiState>.showCharger(
     route: LoadedRoute?,
     place: NearbyPlace?,
 ) {
-    val marked = place?.takeIf { route != null }?.let { NearbyState(route, target = NearbyTarget.Charging, places = listOf(it)) }
-    update { it.copy(nearby = marked ?: NearbyState(), toCharger = marked != null) }
+    val charger = place?.takeIf { route != null }
+    update {
+        val nearby =
+            when {
+                charger != null -> NearbyState(route, target = NearbyTarget.Charging, places = listOf(charger))
+
+                it.charger != null && it.nearby.places == listOf(it.charger) -> NearbyState()
+
+                // The driver looked for something else meanwhile.
+                else -> it.nearby
+            }
+        it.copy(nearby = nearby, charger = charger)
+    }
 }

@@ -6,6 +6,8 @@ import app.drawnway.core.DistanceUnit
 import app.drawnway.core.DriveState
 import app.drawnway.core.HazardAhead
 import app.drawnway.core.HazardKind
+import app.drawnway.core.NearbyKind
+import app.drawnway.core.NearbyPlace
 import app.drawnway.core.NextTurn
 import app.drawnway.core.OwnAlertAhead
 import app.drawnway.core.OwnAlertKind
@@ -258,7 +260,8 @@ class GuidanceNoticeTest {
 
     @Test
     fun onTheWayToAChargerNobodyIsSentBackToTheRoute() {
-        val off = notice(driving.copy(toCharger = true), fix(60.0, offRoute = true))
+        val charger = NearbyPlace("Fast", NearbyKind.CHARGING, Point(0.0, 0.005), 500.0, 40.0, null, null, null)
+        val off = notice(driving.copy(charger = charger), fix(60.0, offRoute = true))
 
         assertEquals(R.string.ev_way_yet, off?.note)
     }

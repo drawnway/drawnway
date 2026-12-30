@@ -340,6 +340,28 @@ fn the_way_to_a_charger_is_asked_for_whatever_was_chosen_for_leaving_the_line() 
 }
 
 #[test]
+fn a_way_to_one_place_is_not_followed_once_the_driver_goes_to_another() {
+    for to_charger in [true, false] {
+        let mut drive = Drive::new(
+            &corner(),
+            RouteKind::Drawn,
+            WayBackMode::Automatic,
+            Some(around_the_block),
+        );
+        drive.go((1_000.0, 0.0), 10.0);
+        while !drive.model.trip().unwrap().has_way_back() {
+            let east = drive.place.0 + 10.0;
+            assert!(east < 1_200.0, "no way was held");
+            drive.go((east, 0.0), 10.0);
+        }
+
+        drive.send(Input::SetChargerStop(to_charger));
+
+        assert!(!drive.model.trip().unwrap().has_way_back(), "{to_charger}");
+    }
+}
+
+#[test]
 fn a_calculated_route_is_calculated_again_once_within_ten_seconds() {
     let another = |from: (f64, f64)| Input::ChangeRoute {
         route: route(&[from, (1_200.0, 0.0), (1_200.0, 1_000.0), (1_000.0, 1_000.0)]),

@@ -19,6 +19,7 @@ import app.drawnway.nav.RoadService
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
+import kotlin.time.measureTimedValue
 
 /** The most requests one question makes while the routes still run along a street to avoid. */
 private const val MAX_ROUNDS = 3
@@ -147,9 +148,10 @@ internal class RoadAsk(
         val floods = if (driving && state.value.preferences.avoidFloods) plan.floodsToKeepOff() else emptyList()
         val way = Way(from, heading(), destination, plan, ends(plan), best, zones, floods)
         val away = own + streetsNear(state.value.refusedNow().wholeStreets(), own, way.points)
-        val kept = if (floods.isEmpty()) null else routesOf(way, away, own.size, explain = false) as? PlanAnswer.Routes
+        val (kept, took) =
+            measureTimedValue { if (floods.isEmpty()) null else routesOf(way, away, own.size, explain = false) as? PlanAnswer.Routes }
         // A way through a place that floods is better than none.
-        val answer = dryOrClear(kept) { routesOf(way.with(floods = emptyList()), away, own.size) }
+        val answer = dryOrClear(kept, took) { routesOf(way.with(floods = emptyList()), away, own.size) }
         val ends = endsOn(way, answer)
         if (answer is PlanAnswer.Failed) return PlanAnswer.Failed(answer.problem, answer.blocked, ends)
         val routes = offFloods(outOfEmissionZones(answer as PlanAnswer.Routes, way, away, own.size), way, away, own.size)

@@ -209,11 +209,14 @@ class FloodsTest {
             val drive = MutableStateFlow<DriveState?>(null)
             var wet = true
             var wetThere = true
+            var wetSoon = true
             val dry = Floods(emptyList(), 0.0, emptyList(), emptyList(), emptyList())
             val watch =
                 FloodWatch(state, drive, { ways ->
                     val there = ways.single().line == LINE
-                    listOf(WayFloods(ways.single().line, dry, wet = if (there) wetThere else wet))
+                    listOf(
+                        WayFloods(ways.single().line, dry, wet = if (there) wetThere || (wetSoon && ways.single().seconds == 1.0) else wet),
+                    )
                 }, {})
             backgroundScope.launch { watch.follow() }
             runCurrent()
@@ -227,7 +230,12 @@ class FloodsTest {
             advanceTimeBy(WEATHER_EVERY_MS + 1)
             assertEquals(1, state.value.plan.floods.size)
 
+            // One of them may be reached before the rain there is over.
             wetThere = false
+            advanceTimeBy(WEATHER_EVERY_MS + 1)
+            assertEquals(1, state.value.plan.floods.size)
+
+            wetSoon = false
             advanceTimeBy(WEATHER_EVERY_MS + 1)
             assertEquals(0, state.value.plan.floods.size)
         }

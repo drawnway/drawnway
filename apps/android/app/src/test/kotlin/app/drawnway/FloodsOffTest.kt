@@ -14,6 +14,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
+import kotlin.time.Duration.Companion.seconds
 
 private val DRY = Floods(emptyList(), 0.0, emptyList(), emptyList(), emptyList())
 
@@ -113,6 +114,8 @@ class FloodsOffTest {
             // A dry way in hand does not wait for ever to be compared.
             assertSame(clear, dryOrClear(clear) { delay(60_000).let { failed } })
             assertEquals(4_000L, testScheduler.currentTime)
+            // Nor is one started that would take too long.
+            assertSame(clear, dryOrClear(clear, took = 3.seconds) { error("not to be asked") })
         }
 
     @Test
@@ -122,6 +125,9 @@ class FloodsOffTest {
             val usual = routes(first)
 
             assertSame(usual, dryOrClear(far) { usual })
+            // The quickest of the usual ways counts, wherever it stands.
+            val curvy = routes(choice(seconds = 720.0), choice(seconds = 600.0))
+            assertSame(curvy, dryOrClear(routes(choice(seconds = 1_300.0))) { curvy })
             // The usual way takes as long from here, and with none the detour is better than nothing.
             assertSame(far, dryOrClear(far) { routes(choice(seconds = 8_000.0)) })
             assertSame(far, dryOrClear(far) { PlanAnswer.Failed(Problem.NoRoad) })

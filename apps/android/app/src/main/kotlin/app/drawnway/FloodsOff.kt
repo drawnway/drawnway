@@ -7,6 +7,8 @@ import app.drawnway.core.RoadChoice
 import app.drawnway.core.driestWay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 /** A way around one place that floods may lead into the next one: that is looked at once more, and no further. */
 private const val FLOOD_ROUNDS = 2
@@ -108,16 +110,19 @@ private fun List<Pair<RoadChoice, Floods>>.placesMet(): List<FloodPlace> =
 /**
  * The way [kept] off the places that flood, unless it runs along a street to avoid and [other], which
  * may flood, does not, or it is too long a detour from that one. A way through a place that floods
- * is better than none, and a dry one in hand waits only so long for the other.
+ * is better than none, and a dry one in hand, which [took] so long, waits only so long for the other.
  */
 internal suspend fun dryOrClear(
     kept: PlanAnswer.Routes?,
+    took: Duration = Duration.ZERO,
     other: suspend () -> PlanAnswer,
 ): PlanAnswer {
     val dry = kept?.takeIf { it.isClear() }
+    // The router on the phone cannot be stopped, and the other way takes it about as long.
+    if (dry != null && took * 2 > PATIENCE_MS.milliseconds) return dry
     val found = (if (dry == null) other() else withTimeoutOrNull(PATIENCE_MS) { other() }) ?: return kept ?: other()
     val usual = (found as? PlanAnswer.Routes)?.takeIf { it.isClear() }
-    val better = usual != null && dry?.isWorthIt(usual.choices.first().timeS) != true
+    val better = usual != null && dry?.isWorthIt(usual.choices.minOf { choice -> choice.timeS }) != true
     return if (kept == null || better) found else kept
 }
 

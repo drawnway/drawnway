@@ -16,6 +16,8 @@ const SAME_M: f64 = 50.0;
 const SAMPLES: u8 = 21;
 const LAST_SAMPLE: f64 = 20.0;
 const SAME_ROAD_M: f64 = 25.0;
+/// Along the same road both routes go about as far.
+const LEAST_PROGRESS: f64 = 0.8;
 
 /// The parts of a stretch of `old` that `new` goes along too, in meters along `new`.
 fn shared((from, to): (f64, f64), old: &Polyline, new: &Polyline) -> Vec<(f64, f64)> {
@@ -27,9 +29,11 @@ fn shared((from, to): (f64, f64), old: &Polyline, new: &Polyline) -> Vec<(f64, f
     let points: Vec<Option<f64>> = (0..SAMPLES).map(on_new).collect();
     let mut parts: Vec<(f64, f64)> = Vec::new();
     for pair in points.windows(2) {
-        // Two points of it with a way around between them are not one stretch.
+        // With a way around between them two points of it are not one stretch, and neither are
+        // those of a street that only crosses it.
         let &[Some(a), Some(b)] = pair else { continue };
-        if (b - a).abs() > step * 1.5 + SAME_M {
+        let gone = (b - a).abs();
+        if gone < step * LEAST_PROGRESS || gone > step * 1.5 + SAME_M {
             continue;
         }
         let (low, high) = (a.min(b), a.max(b));
@@ -49,8 +53,8 @@ pub(crate) struct FloodWarning {
     ahead: Vec<FloodStretch>,
     /// Those told of, by where they begin and end.
     told: Vec<(f64, f64)>,
-    /// The last one said.
-    said: Option<(f64, f64)>,
+    /// Those of them that were said.
+    said: Vec<(f64, f64)>,
 }
 
 impl FloodWarning {
@@ -72,16 +76,14 @@ impl FloodWarning {
     /// same place is not told of again, and another as far along it is. Nothing is known of what
     /// floods on the new one yet.
     pub(crate) fn for_next_route(&self, old: &Polyline, new: &Polyline) -> Self {
-        let said = self.said.map(|said| shared(said, old, new));
+        let on_new = |parts: &[(f64, f64)]| {
+            let parts = parts.iter().flat_map(|&part| shared(part, old, new));
+            parts.collect()
+        };
         Self {
             ahead: Vec::new(),
-            told: self
-                .told
-                .iter()
-                .flat_map(|&part| shared(part, old, new))
-                .collect(),
-            // The end is what the next of its run is measured from.
-            said: said.and_then(|parts| parts.into_iter().max_by(|a, b| a.1.total_cmp(&b.1))),
+            told: on_new(&self.told),
+            said: on_new(&self.said),
         }
     }
 
@@ -110,17 +112,19 @@ impl FloodWarning {
             return None;
         }
         self.told.push((from, to));
-        let spoken = self.said.is_none_or(|said| from - said.1 > RUN_M);
+        // One said further on, after a way around, is not of its run.
+        let mut said = self.said.iter();
+        let spoken = !said.any(|said| from >= said.0 && from - said.1 <= RUN_M);
         if spoken {
-            self.said = Some((from, to));
+            self.said.push((from, to));
         }
         let left = to - from.max(along.get());
         Some((HazardAlert { kind, spoken }, Meters::new(left)))
     }
 
     /// The sentence was not taken: the next one of its run is said in its place.
-    pub(crate) const fn unsaid(&mut self) {
-        self.said = None;
+    pub(crate) fn unsaid(&mut self) {
+        self.said.pop();
     }
 
     /// The stretch the driver was told of and has not reached yet.
@@ -260,7 +264,21 @@ mod tests {
             part(3_000.0, 3_300.0),
             part(6_860.0, 7_100.0),
         ]);
-        assert_eq!(told(&mut next, 0, 7_000).len(), 1);
+        let all = told(&mut next, 0, 7_000);
+        assert!(all.len() == 1 && all[0].1, "{all:?}");
+    }
+
+    #[test]
+    fn a_street_that_only_crosses_one_told_of_is_another_place() {
+        let at = |east: f64, north: f64| LatLng::new(north / DEGREE_M, east / DEGREE_M).unwrap();
+        let old = Polyline::new(vec![at(0.0, 0.0), at(5_000.0, 0.0)]).unwrap();
+        let new = Polyline::new(vec![at(1_200.0, -900.0), at(1_200.0, 900.0)]).unwrap();
+        let mut warning = FloodWarning::default();
+        warning.take(&[part(1_000.0, 1_400.0)]);
+        assert_eq!(told(&mut warning, 0, 900).len(), 1);
+        let mut next = warning.for_next_route(&old, &new);
+        next.take(&[part(800.0, 1_000.0)]);
+        assert_eq!(told(&mut next, 0, 790).len(), 1);
     }
 
     #[test]

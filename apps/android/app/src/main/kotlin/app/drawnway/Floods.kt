@@ -31,6 +31,9 @@ import java.io.File
 
 private const val TAG = "Floods"
 
+/** A trip this short is everywhere now. */
+private const val AT_ONCE_S = 1.0
+
 /** As the list of what floods writes a tile, with who tells of it before: `osm/47/72`. */
 private val FLOOD_TILE_NAME = Regex("""[a-z0-9]{1,20}/\d{1,3}/\d{1,3}""")
 
@@ -193,7 +196,8 @@ internal class FloodWatch(
         val line = places.flatMap { it.driven }.distinct()
         // One point makes no line to ask about.
         val asked = if (line.size > 1) line else places.flatMap { it.points }.distinct()
-        return find(listOf(FloodWay(asked, null, 1.0)))?.firstOrNull()?.wet == false
+        // They are not met one after the other: any may be reached at once, or later on.
+        return listOf(AT_ONCE_S, null).all { find(listOf(FloodWay(asked, it, 1.0)))?.firstOrNull()?.wet == false }
     }
 
     /** Whether there was an answer. A failure is silent: it is asked again soon. */

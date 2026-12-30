@@ -1567,7 +1567,7 @@ fn change_route(
     trip.carry_from(before);
     let along = before.cursor().map(|cursor| cursor.along);
     let lines = (before.route().line(), trip.route().line());
-    let floods = model.floods.for_next_route(lines.0, lines.1, along);
+    let floods = model.floods.for_next_route(lines.0, lines.1);
     // What was being said, and what was beside the road, belong to the route left behind.
     if model
         .rejoining

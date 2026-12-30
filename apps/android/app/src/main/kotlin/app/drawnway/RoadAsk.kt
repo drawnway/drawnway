@@ -47,6 +47,8 @@ internal sealed interface PlanAnswer {
         val floods: List<FloodPlace> = emptyList(),
         /** The one of [choices] put first because others flood more. */
         val drier: RoadChoice? = null,
+        /** Those of [choices] that flood more than the driest. */
+        val wetter: List<RoadChoice> = emptyList(),
     ) : PlanAnswer {
         fun with(
             choices: List<RoadChoice> = this.choices,
@@ -57,7 +59,8 @@ internal sealed interface PlanAnswer {
             emissionKnown: Boolean = this.emissionKnown,
             floods: List<FloodPlace> = this.floods,
             drier: RoadChoice? = this.drier,
-        ) = Routes(choices, stops, streets, entered, endsOn, lowEmission, notice, emissionKnown, floods, drier)
+            wetter: List<RoadChoice> = this.wetter,
+        ) = Routes(choices, stops, streets, entered, endsOn, lowEmission, notice, emissionKnown, floods, drier, wetter)
     }
 
     class Failed(
@@ -146,13 +149,13 @@ internal class RoadAsk(
         val away = own + streetsNear(state.value.refusedNow().wholeStreets(), own, way.points)
         val kept = if (floods.isEmpty()) null else routesOf(way, away, own.size, explain = false) as? PlanAnswer.Routes
         // A way through a place that floods is better than none.
-        val answer = dryOrClear(kept, plan.chosen?.timeS) { routesOf(way.with(floods = emptyList()), away, own.size) }
+        val answer = dryOrClear(kept) { routesOf(way.with(floods = emptyList()), away, own.size) }
         val ends = endsOn(way, answer)
         if (answer is PlanAnswer.Failed) return PlanAnswer.Failed(answer.problem, answer.blocked, ends)
         val routes = offFloods(outOfEmissionZones(answer as PlanAnswer.Routes, way, away, own.size), way, away, own.size)
         val entered = withContext(compute) { routes.choices.map { offRefused.entered(it.gpx) } }
         // Nothing is looked for on the road, and what was met before the trip still floods.
-        return routes.with(entered = entered, endsOn = ends, floods = if (driving) plan.floods else routes.floods)
+        return routes.with(entered = entered, endsOn = ends, floods = if (driving) plan.floodsToKeepOff() else routes.floods)
     }
 
     private suspend fun routesOf(

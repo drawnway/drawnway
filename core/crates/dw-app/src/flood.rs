@@ -13,9 +13,35 @@ const RUN_M: f64 = 2_000.0;
 const SAME_M: f64 = 50.0;
 
 /// A place told of is looked for on the next route by so many of its points, ends included.
-const SAMPLES: u8 = 5;
-const LAST_SAMPLE: f64 = 4.0;
+const SAMPLES: u8 = 21;
+const LAST_SAMPLE: f64 = 20.0;
 const SAME_ROAD_M: f64 = 25.0;
+
+/// The parts of a stretch of `old` that `new` goes along too, in meters along `new`.
+fn shared((from, to): (f64, f64), old: &Polyline, new: &Polyline) -> Vec<(f64, f64)> {
+    let step = (to - from) / LAST_SAMPLE;
+    let on_new = |sample| {
+        let found = new.project(old.point_at(Meters::new(from + step * f64::from(sample))));
+        (found.lateral.get() <= SAME_ROAD_M).then_some(found.along.get())
+    };
+    let points: Vec<Option<f64>> = (0..SAMPLES).map(on_new).collect();
+    let mut parts: Vec<(f64, f64)> = Vec::new();
+    for pair in points.windows(2) {
+        // Two points of it with a way around between them are not one stretch.
+        let &[Some(a), Some(b)] = pair else { continue };
+        if (b - a).abs() > step * 1.5 + SAME_M {
+            continue;
+        }
+        let (low, high) = (a.min(b), a.max(b));
+        match parts.last_mut() {
+            Some(last) if low <= last.1 + 1.0 && high >= last.0 - 1.0 => {
+                *last = (last.0.min(low), last.1.max(high));
+            }
+            _ => parts.push((low, high)),
+        }
+    }
+    parts
+}
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct FloodWarning {
@@ -23,8 +49,8 @@ pub(crate) struct FloodWarning {
     ahead: Vec<FloodStretch>,
     /// Those told of, by where they begin and end.
     told: Vec<(f64, f64)>,
-    /// Where the last one said ends.
-    said_to: Option<f64>,
+    /// The last one said.
+    said: Option<(f64, f64)>,
 }
 
 impl FloodWarning {
@@ -45,28 +71,17 @@ impl FloodWarning {
     /// What was told of, for a route along `new` that takes the place of the one along `old`: the
     /// same place is not told of again, and another as far along it is. Nothing is known of what
     /// floods on the new one yet.
-    pub(crate) fn for_next_route(
-        &self,
-        old: &Polyline,
-        new: &Polyline,
-        along: Option<Meters>,
-    ) -> Self {
-        let on_new = |&(from, to): &(f64, f64)| {
-            let points =
-                (0..SAMPLES).map(|step| from + (to - from) * f64::from(step) / LAST_SAMPLE);
-            let mut shared = points
-                .map(|at| new.project(old.point_at(Meters::new(at))))
-                .filter(|found| found.lateral.get() <= SAME_ROAD_M)
-                .map(|found| found.along.get());
-            // A street that only crosses it shares one point.
-            let (first, second) = (shared.next()?, shared.next()?);
-            let ends = (first.min(second), first.max(second));
-            Some(shared.fold(ends, |(low, high), at| (low.min(at), high.max(at))))
-        };
+    pub(crate) fn for_next_route(&self, old: &Polyline, new: &Polyline) -> Self {
+        let said = self.said.map(|said| shared(said, old, new));
         Self {
             ahead: Vec::new(),
-            told: self.told.iter().filter_map(on_new).collect(),
-            said_to: self.said_to.zip(along).map(|(to, along)| to - along.get()),
+            told: self
+                .told
+                .iter()
+                .flat_map(|&part| shared(part, old, new))
+                .collect(),
+            // The end is what the next of its run is measured from.
+            said: said.and_then(|parts| parts.into_iter().max_by(|a, b| a.1.total_cmp(&b.1))),
         }
     }
 
@@ -95,9 +110,9 @@ impl FloodWarning {
             return None;
         }
         self.told.push((from, to));
-        let spoken = self.said_to.is_none_or(|said| from - said > RUN_M);
+        let spoken = self.said.is_none_or(|said| from - said.1 > RUN_M);
         if spoken {
-            self.said_to = Some(to);
+            self.said = Some((from, to));
         }
         let left = to - from.max(along.get());
         Some((HazardAlert { kind, spoken }, Meters::new(left)))
@@ -105,7 +120,7 @@ impl FloodWarning {
 
     /// The sentence was not taken: the next one of its run is said in its place.
     pub(crate) const fn unsaid(&mut self) {
-        self.said_to = None;
+        self.said = None;
     }
 
     /// The stretch the driver was told of and has not reached yet.
@@ -190,15 +205,14 @@ mod tests {
         // The new route begins 900 m into the old one, on the same road, and then turns off it.
         let at = |east: f64, north: f64| LatLng::new(north / DEGREE_M, east / DEGREE_M).unwrap();
         let old = Polyline::new(vec![at(0.0, 0.0), at(10_000.0, 0.0)]).unwrap();
-        let along = Some(Meters::new(900.0));
         let same = Polyline::new(vec![at(900.0, 0.0), at(5_000.0, 0.0)]).unwrap();
-        let mut next = warning.for_next_route(&old, &same, along);
+        let mut next = warning.for_next_route(&old, &same);
         next.take(&[part(110.0, 610.0), part(3_500.0, 3_600.0)]);
         assert_eq!(told(&mut next, 0, 100), []);
         assert_eq!(told(&mut next, 700, 3_490).len(), 1);
         // Another street as far ahead was never told of.
         let other = Polyline::new(vec![at(900.0, 0.0), at(900.0, 5_000.0)]).unwrap();
-        let mut next = warning.for_next_route(&old, &other, along);
+        let mut next = warning.for_next_route(&old, &other);
         next.take(&[part(110.0, 610.0)]);
         assert_eq!(told(&mut next, 0, 100).len(), 1);
     }
@@ -221,5 +235,45 @@ mod tests {
             .unwrap();
         assert_eq!(left, Meters::new(1_800.0));
         assert_eq!(told(&mut warning, 1_210, 3_100), []);
+    }
+
+    #[test]
+    fn a_way_around_between_two_shared_parts_is_told_of_and_said() {
+        let at = |east: f64, north: f64| LatLng::new(north / DEGREE_M, east / DEGREE_M).unwrap();
+        let old = Polyline::new(vec![at(0.0, 0.0), at(10_000.0, 0.0)]).unwrap();
+        let mut warning = FloodWarning::default();
+        warning.take(&[part(1_000.0, 2_000.0)]);
+        assert_eq!(told(&mut warning, 0, 900).len(), 1);
+        // Off the road at 1,250 m, 3 km north, and back on it at 1,750 m.
+        let new = Polyline::new(vec![
+            at(900.0, 0.0),
+            at(1_250.0, 0.0),
+            at(1_250.0, 3_000.0),
+            at(1_750.0, 3_000.0),
+            at(1_750.0, 0.0),
+            at(5_000.0, 0.0),
+        ])
+        .unwrap();
+        let mut next = warning.for_next_route(&old, &new);
+        next.take(&[
+            part(110.0, 350.0),
+            part(3_000.0, 3_300.0),
+            part(6_860.0, 7_100.0),
+        ]);
+        assert_eq!(told(&mut next, 0, 7_000).len(), 1);
+    }
+
+    #[test]
+    fn what_was_said_of_a_street_left_behind_silences_nothing() {
+        let at = |east: f64, north: f64| LatLng::new(north / DEGREE_M, east / DEGREE_M).unwrap();
+        let old = Polyline::new(vec![at(0.0, 0.0), at(30_000.0, 0.0)]).unwrap();
+        let new = Polyline::new(vec![at(900.0, 0.0), at(900.0, 9_000.0)]).unwrap();
+        let mut warning = FloodWarning::default();
+        warning.take(&[part(1_000.0, 20_000.0)]);
+        assert_eq!(told(&mut warning, 0, 900).len(), 1);
+        let mut next = warning.for_next_route(&old, &new);
+        next.take(&[part(6_000.0, 6_500.0)]);
+        let all = told(&mut next, 0, 5_990);
+        assert!(all[0].1, "{all:?}");
     }
 }

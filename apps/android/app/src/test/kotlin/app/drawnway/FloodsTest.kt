@@ -208,8 +208,13 @@ class FloodsTest {
             val state = MutableStateFlow(UiState(phase = Phase.Driving, route = route, plan = plan, preferences = preferences))
             val drive = MutableStateFlow<DriveState?>(null)
             var wet = true
+            var wetThere = true
             val dry = Floods(emptyList(), 0.0, emptyList(), emptyList(), emptyList())
-            val watch = FloodWatch(state, drive, { ways -> listOf(WayFloods(ways.single().line, dry, wet = wet)) }, {})
+            val watch =
+                FloodWatch(state, drive, { ways ->
+                    val there = ways.single().line == LINE
+                    listOf(WayFloods(ways.single().line, dry, wet = if (there) wetThere else wet))
+                }, {})
             backgroundScope.launch { watch.follow() }
             runCurrent()
             drive.value = left(LENGTH_M - 5_000.0)
@@ -217,7 +222,12 @@ class FloodsTest {
             // The way driven is dry because it goes around them.
             assertEquals(1, state.value.plan.floods.size)
 
+            // So may be one that is far from the rain.
             wet = false
+            advanceTimeBy(WEATHER_EVERY_MS + 1)
+            assertEquals(1, state.value.plan.floods.size)
+
+            wetThere = false
             advanceTimeBy(WEATHER_EVERY_MS + 1)
             assertEquals(0, state.value.plan.floods.size)
         }

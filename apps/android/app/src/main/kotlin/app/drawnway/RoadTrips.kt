@@ -337,6 +337,8 @@ internal class RoadTrips(
                 byDriver = false,
                 entered = answer.entered,
                 notice = answer.notice,
+                // Which way the driver picked is not known of the next one.
+                floods = answer.floods,
             )
         state.update { it.noticing(answer.notice) }
         keepAsDraft(plan, known)
@@ -550,6 +552,7 @@ internal class RoadTrips(
                                     emissionKnown = answer.emissionKnown,
                                     floods = answer.floods,
                                     drier = answer.drier,
+                                    wetter = answer.wetter,
                                 ),
                         )
                         answer.notice?.let { notice -> state.update { it.copy(problem = notice) } }

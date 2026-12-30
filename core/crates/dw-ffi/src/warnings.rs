@@ -106,6 +106,9 @@ pub struct Warnings {
     pub ahead: Vec<OfficialWarning>,
     /// Every place of the route was asked about and answered.
     pub complete: bool,
+    /// Which of the replies could not be read, by their place among those given.
+    #[uniffi(default = [])]
+    pub unread: Vec<u32>,
 }
 
 /// What to ask for a line. Empty where no service is known.
@@ -167,5 +170,10 @@ pub fn warnings_along(
     Ok(Warnings {
         ahead,
         complete: found.complete,
+        unread: found
+            .unread
+            .into_iter()
+            .filter_map(|at| u32::try_from(at).ok())
+            .collect(),
     })
 }

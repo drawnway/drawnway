@@ -3,6 +3,7 @@ package app.drawnway
 import android.util.Log
 import app.drawnway.core.CoreException
 import app.drawnway.core.DriveState
+import app.drawnway.core.FloodPlace
 import app.drawnway.core.FloodStretch
 import app.drawnway.core.Floods
 import app.drawnway.core.OfficialWarning
@@ -187,6 +188,14 @@ internal class FloodWatch(
         return true
     }
 
+    /** Whether it is known that it no longer rains hard on [places] and no warning holds there. */
+    private suspend fun isDryNow(places: List<FloodPlace>): Boolean {
+        val line = places.flatMap { it.driven }.distinct()
+        // One point makes no line to ask about.
+        val asked = if (line.size > 1) line else places.flatMap { it.points }.distinct()
+        return find(listOf(FloodWay(asked, null, 1.0)))?.firstOrNull()?.wet == false
+    }
+
     /** Whether there was an answer. A failure is silent: it is asked again soon. */
     private suspend fun lookAhead(
         route: LoadedRoute,
@@ -196,10 +205,13 @@ internal class FloodWatch(
         if (part.line.size < 2) return true
         val found = find(listOf(FloodWay(part.line, part.seconds, part.lengthM)))?.firstOrNull() ?: return false
         val ahead = found.floods.ahead.map { FloodStretch(it.fromM + part.behindM, it.toM + part.behindM) }
+        val floods = state.value.plan.floods
+        // The way ahead may be dry because it goes around the rain, which is asked about where it was.
+        val over = !found.wet && floods.isNotEmpty() && isDryNow(floods)
         val shown = WayFloods(route.line, found.floods.copy(ahead = ahead), found.byForecast, found.agencies, found.wet)
         state.update {
             // Once the rain is over a new way need not go around anything.
-            it.copy(floods = shown, plan = if (found.wet) it.plan else it.plan.copy(floods = emptyList()))
+            it.copy(floods = shown, plan = if (over && it.plan.floods === floods) it.plan.copy(floods = emptyList()) else it.plan)
         }
         tell(ahead)
         told = true

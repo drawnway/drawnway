@@ -56,6 +56,8 @@ data class RoadPlan(
     val wellLit: RoadChoice? = null,
     /** The one of [choices] that goes first because others flood more, while it rains hard there. */
     val drier: RoadChoice? = null,
+    /** Those of [choices] that flood more than the driest. */
+    val wetter: List<RoadChoice> = emptyList(),
     /** The one of [choices] of the kind the driver usually takes. */
     val usual: RoadChoice? = null,
     /** For each of [choices], the refused places it still enters. */

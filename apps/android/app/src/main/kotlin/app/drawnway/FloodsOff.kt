@@ -44,7 +44,7 @@ internal class FloodsOff(
         base: RoadChoice?,
     ): Driest? =
         on(choices, base)?.let(choices::zip)?.let { ways ->
-            ways.getOrNull(driest(ways))?.let { Driest(it.first, ways.placesMet(), ways.othersFloodMore(it)) }
+            ways.getOrNull(driest(ways))?.let { Driest(it.first, ways.placesMet(), ways.othersFloodMore(it), ways.wetterThan(it)) }
         }
 }
 
@@ -54,6 +54,8 @@ internal class Driest(
     val floods: List<FloodPlace>,
     /** Another one floods more, which is worth telling. */
     val drier: Boolean = false,
+    /** Those that flood more than it. */
+    val wetter: List<RoadChoice> = emptyList(),
 )
 
 /**
@@ -85,9 +87,13 @@ internal suspend fun driestFirst(
         choices = listOf(first) + answer.choices.filter { it !== first },
         floods = ways.placesMet(),
         // Only against those in the list: one met on the way to them tells the driver nothing.
+        wetter = ways.wetterThan(best),
         drier = first.takeIf { ways.filter { way -> answer.choices.any { it === way.first } }.othersFloodMore(best) },
     )
 }
+
+private fun List<Pair<RoadChoice, Floods>>.wetterThan(best: Pair<RoadChoice, Floods>): List<RoadChoice> =
+    filter { it.second.floodedM > best.second.floodedM }.map { it.first }
 
 /** Whether [best] floods least of these, and not just as much as all of them. */
 private fun List<Pair<RoadChoice, Floods>>.othersFloodMore(best: Pair<RoadChoice, Floods>): Boolean =
@@ -100,19 +106,16 @@ private fun List<Pair<RoadChoice, Floods>>.placesMet(): List<FloodPlace> =
     flatMap { it.second.places }.filter { it.driven.isNotEmpty() }.distinct()
 
 /**
- * The way [kept] off the places that flood. [other], which may flood, is asked for when that one runs
- * along a street to avoid or takes much longer than [usualS], the time of the trip as planned: it is
- * taken when it is clear of such streets and the first one is not, or is too long a detour from it.
- * A way through a place that floods is better than none.
+ * The way [kept] off the places that flood, unless it runs along a street to avoid and [other], which
+ * may flood, does not, or it is too long a detour from that one. A way through a place that floods
+ * is better than none, and a dry one in hand waits only so long for the other.
  */
 internal suspend fun dryOrClear(
     kept: PlanAnswer.Routes?,
-    usualS: Double?,
     other: suspend () -> PlanAnswer,
 ): PlanAnswer {
     val dry = kept?.takeIf { it.isClear() }
-    if (dry != null && usualS != null && dry.isWorthIt(usualS)) return dry
-    val found = other()
+    val found = (if (dry == null) other() else withTimeoutOrNull(PATIENCE_MS) { other() }) ?: return kept ?: other()
     val usual = (found as? PlanAnswer.Routes)?.takeIf { it.isClear() }
     val better = usual != null && dry?.isWorthIt(usual.choices.first().timeS) != true
     return if (kept == null || better) found else kept
@@ -125,4 +128,4 @@ private fun PlanAnswer.Routes.isWorthIt(usualS: Double): Boolean =
     driestWay(listOf(FloodedWay(usualS, 1.0), FloodedWay(choices.first().timeS, 0.0))) == 1u
 
 /** The places a new way on the road keeps off. A driver who picked a way that floods more is not led off it. */
-internal fun RoadPlan.floodsToKeepOff(): List<FloodPlace> = if (byDriver && drier != null && chosen !== drier) emptyList() else floods
+internal fun RoadPlan.floodsToKeepOff(): List<FloodPlace> = if (byDriver && wetter.any { it === chosen }) emptyList() else floods

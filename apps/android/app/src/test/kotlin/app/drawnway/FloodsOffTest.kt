@@ -43,6 +43,7 @@ class FloodsOffTest {
 
             assertEquals(listOf(second, first), answer.choices)
             assertSame(second, answer.drier)
+            assertSame(first, answer.wetter.single())
             // Kept off when the way is asked for again on the road.
             assertEquals(wet(1.0).places, answer.floods)
             assertEquals(emptyList<Any>(), asked)
@@ -104,11 +105,14 @@ class FloodsOffTest {
             val clear = routes(first)
             val failed = PlanAnswer.Failed(Problem.NoRoad)
 
-            assertSame(clear, dryOrClear(along, 600.0) { clear })
-            assertSame(along, dryOrClear(along, 600.0) { routes(second.copy(stillAlong = listOf(avoided))) })
-            assertSame(along, dryOrClear(along, 600.0) { failed })
-            assertSame(failed, dryOrClear(null, 600.0) { failed })
-            assertSame(clear, dryOrClear(clear, 600.0) { error("not to be asked") })
+            assertSame(clear, dryOrClear(along) { clear })
+            assertSame(along, dryOrClear(along) { routes(second.copy(stillAlong = listOf(avoided))) })
+            assertSame(along, dryOrClear(along) { failed })
+            assertSame(failed, dryOrClear(null) { failed })
+            assertSame(clear, dryOrClear(clear) { routes(second) })
+            // A dry way in hand does not wait for ever to be compared.
+            assertSame(clear, dryOrClear(clear) { delay(60_000).let { failed } })
+            assertEquals(4_000L, testScheduler.currentTime)
         }
 
     @Test
@@ -117,16 +121,16 @@ class FloodsOffTest {
             val far = routes(choice(seconds = 9_000.0))
             val usual = routes(first)
 
-            assertSame(usual, dryOrClear(far, 600.0) { usual })
+            assertSame(usual, dryOrClear(far) { usual })
             // The usual way takes as long from here, and with none the detour is better than nothing.
-            assertSame(far, dryOrClear(far, 600.0) { routes(choice(seconds = 8_000.0)) })
-            assertSame(far, dryOrClear(far, 600.0) { PlanAnswer.Failed(Problem.NoRoad) })
+            assertSame(far, dryOrClear(far) { routes(choice(seconds = 8_000.0)) })
+            assertSame(far, dryOrClear(far) { PlanAnswer.Failed(Problem.NoRoad) })
         }
 
     @Test
     fun aDriverWhoPickedAWayThatFloodsIsNotLedOffIt() {
         val places = wet(1.0).places
-        val plan = RoadPlan(choices = listOf(first, second), drier = first, floods = places)
+        val plan = RoadPlan(choices = listOf(first, second), wetter = listOf(second), floods = places)
 
         assertEquals(places, plan.floodsToKeepOff())
         assertEquals(places, plan.picking(0).floodsToKeepOff())

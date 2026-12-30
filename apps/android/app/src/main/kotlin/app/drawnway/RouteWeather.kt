@@ -47,8 +47,8 @@ internal fun weatherOf(
             if (questions.isEmpty()) {
                 null
             } else {
-                told.unlessUnread(questions.map { it.url() }) {
-                    withContext(compute) { warningsAlong(replies, line, nowMs() / MS_PER_SECOND, seconds) }
+                withContext(compute) { warningsAlong(replies, line, nowMs() / MS_PER_SECOND, seconds) }.also { found ->
+                    found.unread.forEach { at -> replies.getOrNull(at.toInt())?.let { told.forget(it.question.url()) } }
                 }
             }
         }
@@ -58,7 +58,7 @@ internal fun weatherOf(
             orNull {
                 val request = withContext(compute) { weatherRequest(line) }
                 forecasts.of(request) { service.forecast(request).bytes }?.let {
-                    forecasts.unlessUnread(listOf(request)) {
+                    forecasts.unlessUnread(request) {
                         withContext(compute) { weatherAlong(it.direct(), line, nowMs() / MS_PER_SECOND, seconds) }
                     }
                 }
@@ -84,14 +84,14 @@ private suspend fun <T : Any> orNull(ask: suspend () -> T?): T? =
         null
     }
 
-/** What [read] makes of the answers to [questions], which are not kept when it cannot. */
+/** What [read] makes of the answer to [question], which is not kept when it cannot. */
 private suspend fun <T> Remembered.unlessUnread(
-    questions: List<String>,
+    question: String,
     read: suspend () -> T,
 ): T =
     try {
         read()
     } catch (e: CoreException) {
-        questions.forEach(::forget)
+        forget(question)
         throw e
     }

@@ -201,6 +201,8 @@ pub struct Warnings {
     pub ahead: Vec<OfficialWarning>,
     /// The whole way is known: near every part of it a service was asked, and all it said was read.
     pub complete: bool,
+    /// Which of the answers could not be read, by their place among those given.
+    pub unread: Vec<usize>,
 }
 
 /// A warning written in a way not known here: that it is missing has to be said.
@@ -258,12 +260,14 @@ pub fn warnings_along(
     let looks = looks(line);
     let mut found = Vec::new();
     let mut answered: Vec<&WarningQuestion> = Vec::new();
-    for answer in answers {
+    let mut unread = Vec::new();
+    for (at, answer) in answers.iter().enumerate() {
         let read = match answer.question.source {
             WarningSource::Nws => read_nws(answer, &spots),
             WarningSource::Inmet => read_inmet(answer.bytes, &looks),
         };
         let Ok((warnings, whole)) = read else {
+            unread.push(at);
             continue;
         };
         if whole {
@@ -299,6 +303,7 @@ pub fn warnings_along(
     Warnings {
         ahead: joined(found),
         complete: by_country || by_place,
+        unread,
     }
 }
 
@@ -828,6 +833,16 @@ mod tests {
             let found = told(&line, &[&broken, &broken]);
             assert_eq!((found.ahead.len(), found.complete), (0, false), "{broken}");
         }
+    }
+
+    #[test]
+    fn an_answer_that_cannot_be_read_is_named_and_one_that_says_nothing_is_not() {
+        assert_eq!(told(&brazil(), &["{}"]).unread, [0]);
+        assert_eq!(told(&brazil(), &["not json"]).unread, [0]);
+        assert_eq!(
+            told(&brazil(), &[r#"{"hoje":[],"futuro":[]}"#]).unread,
+            [0_usize; 0]
+        );
     }
 
     #[test]

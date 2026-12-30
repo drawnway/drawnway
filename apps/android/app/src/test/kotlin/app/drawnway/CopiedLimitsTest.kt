@@ -27,7 +27,10 @@ class CopiedLimitsTest {
     ): Double {
         val (file, name) = constant.split(":")
         val source = File(checkNotNull(System.getProperty(root)) { "no $root" }, file).readText()
-        val written = Regex("""const (?:val )?$name(?:: \w+)? = ([\d_.]+);?\s*?$""", RegexOption.MULTILINE).findAll(source).toList()
+        // From the start of the line, so that one in a comment does not count. A line of Rust goes on up to the `;`.
+        val end = if (file.endsWith(".rs")) ";" else "$"
+        val written =
+            Regex("""^(?:[a-z()]+ )*const (?:val )?$name(?:: \w+)? = ([\d_.]+)$end""", RegexOption.MULTILINE).findAll(source).toList()
         return checkNotNull(written.singleOrNull()) { "$constant is not one constant" }
             .groupValues[1]
             .replace("_", "")

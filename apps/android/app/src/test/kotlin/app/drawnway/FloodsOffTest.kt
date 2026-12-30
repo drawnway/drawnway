@@ -14,7 +14,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
-import kotlin.time.Duration.Companion.seconds
 
 private val DRY = Floods(emptyList(), 0.0, emptyList(), emptyList(), emptyList())
 
@@ -106,16 +105,14 @@ class FloodsOffTest {
             val clear = routes(first)
             val failed = PlanAnswer.Failed(Problem.NoRoad)
 
-            assertSame(clear, dryOrClear(along) { clear })
-            assertSame(along, dryOrClear(along) { routes(second.copy(stillAlong = listOf(avoided))) })
-            assertSame(along, dryOrClear(along) { failed })
-            assertSame(failed, dryOrClear(null) { failed })
-            assertSame(clear, dryOrClear(clear) { routes(second) })
+            assertSame(clear, dryOrClear(along, 600.0) { clear })
+            assertSame(along, dryOrClear(along, 600.0) { routes(second.copy(stillAlong = listOf(avoided))) })
+            assertSame(along, dryOrClear(along, 600.0) { failed })
+            assertSame(failed, dryOrClear(null, 600.0) { failed })
+            assertSame(clear, dryOrClear(clear, 600.0) { routes(second) })
             // A dry way in hand does not wait for ever to be compared.
-            assertSame(clear, dryOrClear(clear) { delay(60_000).let { failed } })
+            assertSame(clear, dryOrClear(clear, 600.0) { delay(60_000).let { failed } })
             assertEquals(4_000L, testScheduler.currentTime)
-            // Nor is one started that would take too long.
-            assertSame(clear, dryOrClear(clear, took = 3.seconds) { error("not to be asked") })
         }
 
     @Test
@@ -124,13 +121,15 @@ class FloodsOffTest {
             val far = routes(choice(seconds = 9_000.0))
             val usual = routes(first)
 
-            assertSame(usual, dryOrClear(far) { usual })
+            assertSame(usual, dryOrClear(far, 600.0) { usual })
+            // It is waited for, however long the answer takes.
+            assertSame(usual, dryOrClear(far, 600.0) { delay(5_000).let { usual } })
             // The quickest of the usual ways counts, wherever it stands.
             val curvy = routes(choice(seconds = 720.0), choice(seconds = 600.0))
-            assertSame(curvy, dryOrClear(routes(choice(seconds = 1_300.0))) { curvy })
+            assertSame(curvy, dryOrClear(routes(choice(seconds = 1_300.0)), 600.0) { curvy })
             // The usual way takes as long from here, and with none the detour is better than nothing.
-            assertSame(far, dryOrClear(far) { routes(choice(seconds = 8_000.0)) })
-            assertSame(far, dryOrClear(far) { PlanAnswer.Failed(Problem.NoRoad) })
+            assertSame(far, dryOrClear(far, 600.0) { routes(choice(seconds = 8_000.0)) })
+            assertSame(far, dryOrClear(far, 600.0) { PlanAnswer.Failed(Problem.NoRoad) })
         }
 
     @Test
@@ -154,6 +153,8 @@ class FloodsOffTest {
             val answer = dry(listOf(first, long, worse), PlanAnswer.Failed(Problem.NoRoad))
 
             assertEquals(listOf(first, long, worse), answer.choices)
+            // Who picks the first one knows it floods more than the long one.
+            assertEquals(listOf(first, worse), answer.wetter)
             assertNull(answer.drier)
         }
 

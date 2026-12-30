@@ -32,11 +32,15 @@ fn shared((from, to): (f64, f64), old: &Polyline, new: &Polyline) -> Vec<(f64, f
         // With a way around between them two points of it are not one stretch, and neither are
         // those of a street that only crosses it.
         let &[Some(a), Some(b)] = pair else { continue };
-        let gone = (b - a).abs();
-        if gone < step * LEAST_PROGRESS || gone > step * 1.5 + SAME_M {
+        let (low, high) = (a.min(b), a.max(b));
+        let gone = high - low;
+        // Where the new route begins or ends, one of the two may lie beyond it.
+        let at_an_end = low <= 1.0 || high >= new.length().get() - 1.0;
+        let beyond = if at_an_end { SAME_ROAD_M } else { 0.0 };
+        let enough = (step * LEAST_PROGRESS - beyond).max(1.0);
+        if gone < enough || gone > step * 1.5 + SAME_M {
             continue;
         }
-        let (low, high) = (a.min(b), a.max(b));
         match parts.last_mut() {
             Some(last) if low <= last.1 + 1.0 && high >= last.0 - 1.0 => {
                 *last = (last.0.min(low), last.1.max(high));
@@ -266,6 +270,19 @@ mod tests {
         ]);
         let all = told(&mut next, 0, 7_000);
         assert!(all.len() == 1 && all[0].1, "{all:?}");
+    }
+
+    #[test]
+    fn a_route_that_begins_near_the_end_of_one_told_of_does_not_tell_it_again() {
+        let at = |east: f64| LatLng::new(0.0, east / DEGREE_M).unwrap();
+        let old = Polyline::new(vec![at(0.0), at(5_000.0)]).unwrap();
+        let new = Polyline::new(vec![at(1_965.0), at(5_000.0)]).unwrap();
+        let mut warning = FloodWarning::default();
+        warning.take(&[part(1_000.0, 2_000.0)]);
+        assert_eq!(told(&mut warning, 0, 900).len(), 1);
+        let mut next = warning.for_next_route(&old, &new);
+        next.take(&[part(0.0, 35.0)]);
+        assert_eq!(told(&mut next, 0, 100), []);
     }
 
     #[test]

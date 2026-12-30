@@ -7,8 +7,6 @@ import app.drawnway.core.RoadChoice
 import app.drawnway.core.driestWay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 
 /** A way around one place that floods may lead into the next one: that is looked at once more, and no further. */
 private const val FLOOD_ROUNDS = 2
@@ -46,7 +44,7 @@ internal class FloodsOff(
         base: RoadChoice?,
     ): Driest? =
         on(choices, base)?.let(choices::zip)?.let { ways ->
-            ways.getOrNull(driest(ways))?.let { Driest(it.first, ways.placesMet(), ways.othersFloodMore(it), ways.wetterThan(it)) }
+            ways.getOrNull(driest(ways))?.let { Driest(it.first, ways.placesMet(), ways.othersFloodMore(it), ways.wetter()) }
         }
 }
 
@@ -89,13 +87,16 @@ internal suspend fun driestFirst(
         choices = listOf(first) + answer.choices.filter { it !== first },
         floods = ways.placesMet(),
         // Only against those in the list: one met on the way to them tells the driver nothing.
-        wetter = ways.wetterThan(best),
+        wetter = ways.wetter(),
         drier = first.takeIf { ways.filter { way -> answer.choices.any { it === way.first } }.othersFloodMore(best) },
     )
 }
 
-private fun List<Pair<RoadChoice, Floods>>.wetterThan(best: Pair<RoadChoice, Floods>): List<RoadChoice> =
-    filter { it.second.floodedM > best.second.floodedM }.map { it.first }
+/** Those that flood more than the driest of them, whether or not that one is too long a detour. */
+private fun List<Pair<RoadChoice, Floods>>.wetter(): List<RoadChoice> {
+    val least = minOfOrNull { it.second.floodedM } ?: return emptyList()
+    return filter { it.second.floodedM > least }.map { it.first }
+}
 
 /** Whether [best] floods least of these, and not just as much as all of them. */
 private fun List<Pair<RoadChoice, Floods>>.othersFloodMore(best: Pair<RoadChoice, Floods>): Boolean =
@@ -110,17 +111,17 @@ private fun List<Pair<RoadChoice, Floods>>.placesMet(): List<FloodPlace> =
 /**
  * The way [kept] off the places that flood, unless it runs along a street to avoid and [other], which
  * may flood, does not, or it is too long a detour from that one. A way through a place that floods
- * is better than none, and a dry one in hand, which [took] so long, waits only so long for the other.
+ * is better than none, and a dry one in hand waits only so long for the other, unless it is a
+ * long detour even from the whole trip, which takes [tripS].
  */
 internal suspend fun dryOrClear(
     kept: PlanAnswer.Routes?,
-    took: Duration = Duration.ZERO,
+    tripS: Double?,
     other: suspend () -> PlanAnswer,
 ): PlanAnswer {
     val dry = kept?.takeIf { it.isClear() }
-    // The router on the phone cannot be stopped, and the other way takes it about as long.
-    if (dry != null && took * 2 > PATIENCE_MS.milliseconds) return dry
-    val found = (if (dry == null) other() else withTimeoutOrNull(PATIENCE_MS) { other() }) ?: return kept ?: other()
+    val inReason = dry != null && tripS != null && dry.isWorthIt(tripS)
+    val found = (if (!inReason) other() else withTimeoutOrNull(PATIENCE_MS) { other() }) ?: return kept ?: other()
     val usual = (found as? PlanAnswer.Routes)?.takeIf { it.isClear() }
     val better = usual != null && dry?.isWorthIt(usual.choices.minOf { choice -> choice.timeS }) != true
     return if (kept == null || better) found else kept

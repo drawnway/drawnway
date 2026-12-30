@@ -20,14 +20,14 @@ class CopiedLimitsTest {
         assertEquals(emptyList<String>(), different)
     }
 
-    /** The number a constant is given, from `file:NAME`. One that is not found fails the test. */
+    /** The number a constant is given, from `file:NAME`. One that is not found, or is not a plain number, fails the test. */
     private fun valueIn(
         root: String,
         constant: String,
     ): Double {
         val (file, name) = constant.split(":")
         val source = File(checkNotNull(System.getProperty(root)) { "no $root" }, file).readText()
-        val written = Regex("""const (?:val )?$name(?:: \w+)? = ([\d_.]+)""").findAll(source).toList()
+        val written = Regex("""const (?:val )?$name(?:: \w+)? = ([\d_.]+);?\s*?$""", RegexOption.MULTILINE).findAll(source).toList()
         return checkNotNull(written.singleOrNull()) { "$constant is not one constant" }
             .groupValues[1]
             .replace("_", "")

@@ -1661,7 +1661,7 @@ impl Core {
                 };
                 advance(&mut state, Input::Location(fix), now_ms)
             }
-            Err(_) => update(&state.model, Vec::new(), Vec::new()),
+            Err(_) => reply(&mut state, Output::default()),
         }
     }
 
@@ -1772,7 +1772,6 @@ fn advance(state: &mut State, input: Input, now_ms: u64) -> Update {
 /// Runs a step that may panic on a defect of ours. The driver is not left without guidance for
 /// it: the core starts over, and the trip goes on from the next position.
 fn guarded(state: &mut State, now_ms: u64, act: impl FnOnce(&mut Model) -> Output) -> Update {
-    let held = std::mem::take(&mut state.held);
     // Whatever the step left half done is thrown away by the recovery.
     let done = catch_unwind(AssertUnwindSafe(|| act(&mut state.model)));
     let output = if let Ok(output) = done {
@@ -1781,7 +1780,12 @@ fn guarded(state: &mut State, now_ms: u64, act: impl FnOnce(&mut Model) -> Outpu
     } else {
         recover(state, now_ms)
     };
-    let parts = [held, output];
+    reply(state, output)
+}
+
+/// The answer to a call: what was held since the last one, and then what came of this one.
+fn reply(state: &mut State, output: Output) -> Update {
+    let parts = [std::mem::take(&mut state.held), output];
     let events = parts.iter().flat_map(|part| part.events.iter().copied());
     let events = events.map(CoreEvent::from).collect();
     let effects = parts.into_iter().flat_map(|part| part.effects);
@@ -2485,6 +2489,25 @@ mod tests {
 
         let events = core.tick(2_000).events;
         assert_eq!(events, vec![CoreEvent::Arrived, CoreEvent::Recovered]);
+    }
+
+    #[test]
+    fn what_was_held_goes_out_with_the_answer_to_a_position_that_is_ignored() {
+        let core = Core::new("en").unwrap();
+        core.lock().held.events.push(Event::Arrived);
+        let nowhere = LocationFix {
+            lat: f64::NAN,
+            lng: 0.0,
+            accuracy_m: 5.0,
+            speed_mps: None,
+            bearing_deg: None,
+            time_ms: 1_000,
+        };
+
+        assert_eq!(
+            core.location(nowhere, 1_000).events,
+            vec![CoreEvent::Arrived]
+        );
     }
 
     #[test]

@@ -38,7 +38,11 @@ internal data class RoadHeadsUp(
     val distance: ShownDistance,
     /** The price and its date, for a toll. */
     val toll: TollTag? = null,
-)
+    /** Which mark of the driver, as two holes may be close together. */
+    val mark: ULong? = null,
+) {
+    fun isAbout(other: RoadHeadsUp): Boolean = kind == other.kind && mark == other.mark
+}
 
 internal enum class HeadsUpStep { Show, Update, Cancel, Keep }
 
@@ -57,7 +61,8 @@ internal fun roadHeadsUp(
     if (!followed || drive == null) return null
     return roadAlert(drive)?.let { (kind, meters) ->
         val toll = drive.toll?.tag.takeIf { kind == RoadAlertKind.Toll }
-        RoadHeadsUp(kind, meters, round(meters, state.preferences), toll)
+        val mark = (roadAhead(drive.camera, drive.hazard, drive.own) as? RoadAhead.Own)?.ahead?.id
+        RoadHeadsUp(kind, meters, round(meters, state.preferences), toll, mark)
     }
 }
 
@@ -119,7 +124,7 @@ internal fun headsUpStep(
 ): HeadsUpStep =
     when {
         next == null -> if (last == null) HeadsUpStep.Keep else HeadsUpStep.Cancel
-        last == null || next.kind != last.kind || next.meters > last.meters + ANOTHER_M -> HeadsUpStep.Show
+        last == null || !next.isAbout(last) || next.meters > last.meters + ANOTHER_M -> HeadsUpStep.Show
         dismissed || next.distance == last.distance -> HeadsUpStep.Keep
         else -> HeadsUpStep.Update
     }

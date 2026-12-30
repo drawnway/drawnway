@@ -32,6 +32,11 @@ internal class Remembered(
             kept(question) ?: ask()?.also { keep(question, it) }
         }
 
+    /** An answer that cannot be read is no answer: it is asked for anew. */
+    fun forget(question: String) {
+        synchronized(answers) { answers.remove(question) }
+    }
+
     private fun kept(question: String): ByteArray? =
         synchronized(answers) {
             val now = nowMs()

@@ -1,7 +1,7 @@
 //! The warning before a place that floods. Such stretches come only for the parts of the route
 //! where it rains hard, and a city has many: each is shown, and one is said for a run of them.
 
-use dw_geo::{Kph, Meters};
+use dw_geo::{Kph, Meters, Polyline};
 use dw_route::FloodStretch;
 
 use crate::alerts::{HazardAhead, HazardAlert, HazardKind};
@@ -11,6 +11,11 @@ const RUN_M: f64 = 2_000.0;
 
 /// The same place is measured a little apart along another route or in another reading.
 const SAME_M: f64 = 50.0;
+
+/// A place told of is looked for on the next route by so many of its points, ends included.
+const SAMPLES: u8 = 5;
+const LAST_SAMPLE: f64 = 4.0;
+const SAME_ROAD_M: f64 = 25.0;
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct FloodWarning {
@@ -37,19 +42,31 @@ impl FloodWarning {
             .sort_by(|a, b| a.from.get().total_cmp(&b.from.get()));
     }
 
-    /// What was told of, for a route that takes the place of this one at `along`: the same place
-    /// is not told of again. Nothing is known of what floods on the new one yet.
-    pub(crate) fn for_next_route(&self, along: Option<Meters>) -> Self {
-        let Some(behind) = along.map(Meters::get) else {
-            return Self::default();
+    /// What was told of, for a route along `new` that takes the place of the one along `old`: the
+    /// same place is not told of again, and another as far along it is. Nothing is known of what
+    /// floods on the new one yet.
+    pub(crate) fn for_next_route(
+        &self,
+        old: &Polyline,
+        new: &Polyline,
+        along: Option<Meters>,
+    ) -> Self {
+        let on_new = |&(from, to): &(f64, f64)| {
+            let points =
+                (0..SAMPLES).map(|step| from + (to - from) * f64::from(step) / LAST_SAMPLE);
+            let mut shared = points
+                .map(|at| new.project(old.point_at(Meters::new(at))))
+                .filter(|found| found.lateral.get() <= SAME_ROAD_M)
+                .map(|found| found.along.get());
+            // A street that only crosses it shares one point.
+            let (first, second) = (shared.next()?, shared.next()?);
+            let ends = (first.min(second), first.max(second));
+            Some(shared.fold(ends, |(low, high), at| (low.min(at), high.max(at))))
         };
-        let told = self.told.iter();
         Self {
             ahead: Vec::new(),
-            told: told
-                .map(|(from, to)| (from - behind, to - behind))
-                .collect(),
-            said_to: self.said_to.map(|to| to - behind),
+            told: self.told.iter().filter_map(on_new).collect(),
+            said_to: self.said_to.zip(along).map(|(to, along)| to - along.get()),
         }
     }
 
@@ -104,7 +121,11 @@ impl FloodWarning {
 
 #[cfg(test)]
 mod tests {
+    use dw_geo::LatLng;
+
     use super::*;
+
+    const DEGREE_M: f64 = 111_195.0;
 
     fn part(from: f64, to: f64) -> FloodStretch {
         FloodStretch {
@@ -166,11 +187,20 @@ mod tests {
         let mut warning = FloodWarning::default();
         warning.take(&[part(1_000.0, 1_500.0)]);
         assert_eq!(told(&mut warning, 0, 900).len(), 1);
-        // The new route begins 900 m into the old one, and measures a little apart.
-        let mut warning = warning.for_next_route(Some(Meters::new(900.0)));
-        warning.take(&[part(110.0, 610.0), part(6_000.0, 6_100.0)]);
-        assert_eq!(told(&mut warning, 0, 100), []);
-        assert_eq!(told(&mut warning, 700, 5_990).len(), 1);
+        // The new route begins 900 m into the old one, on the same road, and then turns off it.
+        let at = |east: f64, north: f64| LatLng::new(north / DEGREE_M, east / DEGREE_M).unwrap();
+        let old = Polyline::new(vec![at(0.0, 0.0), at(10_000.0, 0.0)]).unwrap();
+        let along = Some(Meters::new(900.0));
+        let same = Polyline::new(vec![at(900.0, 0.0), at(5_000.0, 0.0)]).unwrap();
+        let mut next = warning.for_next_route(&old, &same, along);
+        next.take(&[part(110.0, 610.0), part(3_500.0, 3_600.0)]);
+        assert_eq!(told(&mut next, 0, 100), []);
+        assert_eq!(told(&mut next, 700, 3_490).len(), 1);
+        // Another street as far ahead was never told of.
+        let other = Polyline::new(vec![at(900.0, 0.0), at(900.0, 5_000.0)]).unwrap();
+        let mut next = warning.for_next_route(&old, &other, along);
+        next.take(&[part(110.0, 610.0)]);
+        assert_eq!(told(&mut next, 0, 100).len(), 1);
     }
 
     #[test]

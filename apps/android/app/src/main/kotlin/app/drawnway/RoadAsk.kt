@@ -141,12 +141,12 @@ internal class RoadAsk(
         val driving = state.value.phase == Phase.Driving
         val zones = if (driving) plan.zones + emissionZonesOf(plan) else plan.zones
         // The same goes for the places that flood.
-        val floods = if (driving && state.value.preferences.avoidFloods) plan.floods else emptyList()
+        val floods = if (driving && state.value.preferences.avoidFloods) plan.floodsToKeepOff() else emptyList()
         val way = Way(from, heading(), destination, plan, ends(plan), best, zones, floods)
         val away = own + streetsNear(state.value.refusedNow().wholeStreets(), own, way.points)
         val kept = if (floods.isEmpty()) null else routesOf(way, away, own.size, explain = false) as? PlanAnswer.Routes
         // A way through a place that floods is better than none.
-        val answer = dryOrClear(kept) { routesOf(way.with(floods = emptyList()), away, own.size) }
+        val answer = dryOrClear(kept, plan.chosen?.timeS) { routesOf(way.with(floods = emptyList()), away, own.size) }
         val ends = endsOn(way, answer)
         if (answer is PlanAnswer.Failed) return PlanAnswer.Failed(answer.problem, answer.blocked, ends)
         val routes = offFloods(outOfEmissionZones(answer as PlanAnswer.Routes, way, away, own.size), way, away, own.size)

@@ -89,7 +89,7 @@ lock, reorder, undo, and open a saved plan again to change it. Cut a saved route
 one map: distance, crossings without a traffic light, tolls, climb. Climbs along the line, and the rain, fog, storm or strong wind you
 meet on it if you leave now. Set a time
 to leave, or start from an appointment in the calendar, if you allow it. While it rains hard, the
-calculated route that floods least goes first, and the others stay in the list. Compare other ways for one
+calculated route that floods much less goes first, and the others stay in the list. Compare other ways for one
 leg of the drawing and keep the rest. Put routes in folders and drive them as the stages of a trip.
 
 **The road ahead.** Lanes to take on calculated routes, limits that hold only at some hours, low

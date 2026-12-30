@@ -1566,6 +1566,8 @@ fn change_route(
     let mut trip = Trip::new(route, kind);
     trip.carry_from(before);
     let along = before.cursor().map(|cursor| cursor.along);
+    let lines = (before.route().line(), trip.route().line());
+    let floods = model.floods.for_next_route(lines.0, lines.1, along);
     // What was being said, and what was beside the road, belong to the route left behind.
     if model
         .rejoining
@@ -1585,7 +1587,7 @@ fn change_route(
     model.countries.clear();
     model.road_limits = None;
     model.rough = RoughWarning::default();
-    model.floods = model.floods.for_next_route(along);
+    model.floods = floods;
     model.kept = KeptAhead::default();
     model.notes = NotesAhead::default();
     model.weather = model.weather.for_next_route(along);

@@ -24,9 +24,9 @@
     <string name="warnings_incomplete">Não foi possível conferir os avisos oficiais no caminho todo</string>
     <string name="weather_tell">Avisar chuva forte no caminho</string>
     <string name="weather_tell_note">Também temporal e chuva congelante. Envia lugares aproximados da rota a serviços de meteorologia quando rotas são calculadas, quando uma rota é aberta, durante a viagem a cada 30 minutos, mais ou menos, quando a rota muda e a cada 3 minutos enquanto não houver resposta.</string>
-    <string name="flood_note">Os pontos de alagamento só aparecem no mapa enquanto chove forte no local ou há alerta oficial de alagamento. Com \"Avisar chuva forte no caminho\" desligado, só os avisos do INMET, no Brasil, são usados.</string>
+    <string name="flood_note">Os pontos de alagamento só aparecem no mapa com previsão de chuva forte na hora em que você passa ou com alerta oficial de alagamento. Com \"Avisar chuva forte no caminho\" desligado, só os avisos do INMET, no Brasil, são usados.</string>
     <plurals name="floods_on_way">
-        <item quantity="one">Há risco de alagamento agora, e esta rota passa por %d trecho que alaga.</item>
-        <item quantity="other">Há risco de alagamento agora, e esta rota passa por %d trechos que alagam.</item>
+        <item quantity="one">Chuva forte ou alerta oficial no caminho: esta rota passa por %d trecho que alaga.</item>
+        <item quantity="other">Chuva forte ou alerta oficial no caminho: esta rota passa por %d trechos que alagam.</item>
     </plurals>
 </resources>

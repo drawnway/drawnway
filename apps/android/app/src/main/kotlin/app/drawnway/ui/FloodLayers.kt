@@ -41,7 +41,6 @@ internal const val FLOOD_SIGNS = "dw-floods-layer"
 private const val AREAS = "dw-flood-areas"
 private const val ROADS = "dw-flood-roads"
 private const val SIGNS = "dw-floods"
-private const val ROAD_WIDTH = 9f
 private const val ROAD_OPACITY = 0.6f
 private val FloodBlue = Color(0xFF0277BD)
 
@@ -93,7 +92,7 @@ private fun showRoads(
         style.addUnderRoute(
             LineLayer(ROADS, ROADS).withProperties(
                 PropertyFactory.lineColor(FloodBlue.toArgb()),
-                PropertyFactory.lineWidth(ROAD_WIDTH),
+                PropertyFactory.lineWidth(besideRouteWidth()),
                 PropertyFactory.lineOpacity(ROAD_OPACITY),
                 PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
             ),

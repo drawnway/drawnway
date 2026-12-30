@@ -24,7 +24,7 @@ const JOINED_M: f64 = 300.0;
 const CELL_DEG: f64 = 0.02;
 /// The way is looked at for its cells at least this often.
 const CELL_STEP_M: f64 = 1_000.0;
-/// A way around takes at most so many times as long as the first one, and this much more.
+/// A way around takes at most so many times as long as the quickest one, and this much more.
 const DETOUR_TIMES: f64 = 1.5;
 const DETOUR_MORE_S: f64 = 300.0;
 /// And floods for less than this share of what the first one does.
@@ -228,7 +228,8 @@ pub fn floods_along(
             let twice = points
                 .iter()
                 .map(|point| (point.lat().to_bits(), point.lng().to_bits()));
-            if !seen.insert(twice.collect::<Vec<_>>()) {
+            // A road around a square is not the square.
+            if !seen.insert((is_road, twice.collect::<Vec<_>>())) {
                 continue;
             }
             let Some((shape, inside)) = laid(line, &index, points, is_road) else {
@@ -399,14 +400,16 @@ fn shared_out(places: &[Vec<LatLng>], room: usize) -> Vec<LatLng> {
 }
 
 /// Which of some ways between the same places to offer first, each given by how long it takes, in
-/// seconds, and by how far it goes through places that flood. The first one, unless it floods and another floods
-/// for less than half as far and is no unreasonable detour: then the driest of those.
+/// seconds, and by how far it goes through places that flood. The first one, unless it floods and
+/// another floods for less than half as far and is no unreasonable detour: then the driest of
+/// those. A detour is measured against the quickest, so asking again in another order allows no more.
 #[must_use]
 pub fn driest(ways: &[(f64, Meters)]) -> usize {
-    let Some((seconds, first)) = ways.first() else {
+    let Some((_, first)) = ways.first() else {
         return 0;
     };
-    let longest = seconds * DETOUR_TIMES + DETOUR_MORE_S;
+    let quickest = ways.iter().map(|way| way.0).fold(f64::INFINITY, f64::min);
+    let longest = quickest * DETOUR_TIMES + DETOUR_MORE_S;
     let wettest = first.get() * WORTH_SHARE;
     let better = ways.iter().enumerate().skip(1);
     better
@@ -615,6 +618,15 @@ mod tests {
     }
 
     #[test]
+    fn an_area_with_the_corners_of_a_road_is_read_too() {
+        let around = square(2_000.0, 3_000.0);
+        let file = file(std::slice::from_ref(&around), std::slice::from_ref(&around));
+        let found = floods_along(&[&file], &line(), &[stretch(0.0, 10_000.0)]).unwrap();
+        assert_eq!(found.places.len(), 2);
+        assert!((found.flooded.get() - 1_000.0).abs() < 1.0);
+    }
+
+    #[test]
     fn a_long_place_leaves_points_to_keep_off_for_a_short_one() {
         let place = |driven: Vec<LatLng>| FloodPlace {
             shape: FloodShape::Road(driven.clone()),
@@ -646,6 +658,8 @@ mod tests {
             (vec![(600.0, 400.0), (1_200.0, 0.0)], 1),
             // Half as long again and five minutes more is too far around.
             (vec![(600.0, 400.0), (1_201.0, 0.0)], 0),
+            // One put first for being drier does not make a longer detour reasonable.
+            (vec![(1_100.0, 180.0), (600.0, 400.0), (1_700.0, 0.0)], 0),
             // Hardly better is not better, and of two the driest goes first.
             (vec![(600.0, 400.0), (600.0, 300.0)], 0),
             (

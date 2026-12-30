@@ -32,6 +32,8 @@ private class RouteWidth(
     val casing: Float,
 )
 
+private const val BESIDE_ROUTE = 4f
+
 /** Wide where the driver looks at the next corner, thin where the whole route is in view. */
 private val WIDTHS =
     listOf(
@@ -44,6 +46,9 @@ private val WIDTHS =
 internal fun routeWidth(): Expression = byZoom { it.line }
 
 internal fun routeCasingWidth(): Expression = byZoom { it.casing }
+
+/** Wide enough to be seen on both sides of the route. */
+internal fun besideRouteWidth(): Expression = byZoom { it.casing + BESIDE_ROUTE }
 
 private fun byZoom(width: (RouteWidth) -> Float): Expression {
     val stops = WIDTHS.map { Expression.stop(it.zoom, width(it)) }.toTypedArray()

@@ -52,6 +52,15 @@ class RememberedTest {
         }
 
     @Test
+    fun anAnswerForgottenIsAskedForAnew() =
+        runTest {
+            of("a")
+            kept.forget("a")
+            of("a")
+            assertEquals(2, asked)
+        }
+
+    @Test
     fun aFailureIsNotKeptAndFewAnswersAre() =
         runTest {
             assertNull(of("a", answer = null))

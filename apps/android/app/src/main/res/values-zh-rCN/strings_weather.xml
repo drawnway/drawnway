@@ -24,8 +24,8 @@
     <string name="warnings_incomplete">无法查询全程的官方预警</string>
     <string name="weather_tell">途中提醒强降雨</string>
     <string name="weather_tell_note">也会提醒雷暴和冻雨。计算路线时、打开路线时、行程中大约每 30 分钟、路线变更时，会将路线上的大致地点发送给气象服务，无应答时每 3 分钟重试一次。</string>
-    <string name="flood_note">只有当地正下强降雨或发布了官方洪涝预警时，地图才显示易积水路段。关闭“途中提醒强降雨”后，仅使用巴西 INMET 的预警。</string>
+    <string name="flood_note">只有预计您经过时有强降雨或发布了官方洪涝预警时，地图才显示易积水路段。关闭“途中提醒强降雨”后，仅使用巴西 INMET 的预警。</string>
     <plurals name="floods_on_way">
-        <item quantity="other">目前有积水风险，此路线经过 %d 处易积水路段。</item>
+        <item quantity="other">途中预计有强降雨或有官方预警：此路线经过 %d 处易积水路段。</item>
     </plurals>
 </resources>

@@ -228,6 +228,11 @@ impl Prompt {
                 | Status::WrongWay
                 | Status::MovingAway,
             ) => Priority::High,
+            // As the one with no length: what floods is a danger, not a nuisance.
+            Self::Stretch {
+                status: status @ Status::FloodProne,
+                ..
+            } => Self::Status(*status).priority(),
             // They wait their turn and never take the place of an instruction that is waiting.
             Self::Stretch { .. }
             | Self::Weather { .. }
@@ -601,5 +606,15 @@ mod tests {
         assert_eq!(action(&fork), Some(Action::KeepRight));
         assert_eq!(action(&roundabout), Some(Action::Roundabout { exit: 2 }));
         assert_eq!(action(&unknown), Some(Action::EnterRoundabout));
+    }
+
+    #[test]
+    fn a_long_place_that_floods_is_as_urgent_as_a_short_one() {
+        let stretch = |status| Prompt::Stretch {
+            status,
+            length: SpokenDistance::Meters(300),
+        };
+        assert_eq!(stretch(Status::FloodProne).priority(), Priority::Normal);
+        assert_eq!(stretch(Status::Unpaved).priority(), Priority::Low);
     }
 }

@@ -1,6 +1,7 @@
 package app.drawnway
 
 import app.drawnway.core.DriveState
+import app.drawnway.core.FloodPlace
 import app.drawnway.core.FloodStretch
 import app.drawnway.core.Floods
 import app.drawnway.core.Forecast
@@ -137,6 +138,9 @@ class FloodsTest {
             rain = Forecast(emptyList(), null)
             official = Warnings(emptyList(), false)
             assertNull(finder.on(listOf(way)))
+            rain = Forecast(emptyList(), knownToM = 5_000.0)
+            official = Warnings(emptyList(), true)
+            assertNull(finder.on(listOf(way)))
             // One half that tells of rain is enough.
             official = Warnings(listOf(warning(floods = true)), false)
             assertEquals(
@@ -192,6 +196,30 @@ class FloodsTest {
             // And the driver who turns it off sees it no longer.
             state.value = state.value.copy(preferences = preferences.copy(floodAlerts = false))
             assertNull(state.value.floodsNow)
+            runCurrent()
+            assertEquals(emptyList<FloodStretch>(), told.last())
+        }
+
+    @Test
+    fun aNewWayKeepsOffTheFloodsOnlyUntilTheRainIsOver() =
+        scope.runTest {
+            val route = LoadedRoute(null, LENGTH_M, 0, LINE, along = LINE.map { it.lng / 0.1 * LENGTH_M }, load = 1uL)
+            val plan = RoadPlan(floods = listOf(FloodPlace(LINE, false, 0u, LINE)))
+            val state = MutableStateFlow(UiState(phase = Phase.Driving, route = route, plan = plan, preferences = preferences))
+            val drive = MutableStateFlow<DriveState?>(null)
+            var wet = true
+            val dry = Floods(emptyList(), 0.0, emptyList(), emptyList(), emptyList())
+            val watch = FloodWatch(state, drive, { ways -> listOf(WayFloods(ways.single().line, dry, wet = wet)) }, {})
+            backgroundScope.launch { watch.follow() }
+            runCurrent()
+            drive.value = left(LENGTH_M - 5_000.0)
+            runCurrent()
+            // The way driven is dry because it goes around them.
+            assertEquals(1, state.value.plan.floods.size)
+
+            wet = false
+            advanceTimeBy(WEATHER_EVERY_MS + 1)
+            assertEquals(0, state.value.plan.floods.size)
         }
 
     @Test

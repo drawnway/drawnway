@@ -104,11 +104,47 @@ class FloodsOffTest {
             val clear = routes(first)
             val failed = PlanAnswer.Failed(Problem.NoRoad)
 
-            assertSame(clear, dryOrClear(along) { clear })
-            assertSame(along, dryOrClear(along) { routes(second.copy(stillAlong = listOf(avoided))) })
-            assertSame(along, dryOrClear(along) { failed })
-            assertSame(failed, dryOrClear(null) { failed })
-            assertSame(clear, dryOrClear(clear) { error("not to be asked") })
+            assertSame(clear, dryOrClear(along, 600.0) { clear })
+            assertSame(along, dryOrClear(along, 600.0) { routes(second.copy(stillAlong = listOf(avoided))) })
+            assertSame(along, dryOrClear(along, 600.0) { failed })
+            assertSame(failed, dryOrClear(null, 600.0) { failed })
+            assertSame(clear, dryOrClear(clear, 600.0) { error("not to be asked") })
+        }
+
+    @Test
+    fun onTheRoadALongDetourGivesWayToTheUsualWay() =
+        runTest {
+            val far = routes(choice(seconds = 9_000.0))
+            val usual = routes(first)
+
+            assertSame(usual, dryOrClear(far, 600.0) { usual })
+            // The usual way takes as long from here, and with none the detour is better than nothing.
+            assertSame(far, dryOrClear(far, 600.0) { routes(choice(seconds = 8_000.0)) })
+            assertSame(far, dryOrClear(far, 600.0) { PlanAnswer.Failed(Problem.NoRoad) })
+        }
+
+    @Test
+    fun aDriverWhoPickedAWayThatFloodsIsNotLedOffIt() {
+        val places = wet(1.0).places
+        val plan = RoadPlan(choices = listOf(first, second), drier = first, floods = places)
+
+        assertEquals(places, plan.floodsToKeepOff())
+        assertEquals(places, plan.picking(0).floodsToKeepOff())
+        assertEquals(emptyList<FloodPlace>(), plan.picking(1).floodsToKeepOff())
+    }
+
+    @Test
+    fun theLeastFloodingIsNotSaidOfOneThatADetourTooLongBeats() =
+        runTest {
+            val long = choice(seconds = 2_000.0)
+            val worse = choice()
+            floods[first] = wet(1.0)
+            floods[long] = wet(1.0).copy(floodedM = 100.0)
+            floods[worse] = wet(1.0).copy(floodedM = 500.0)
+            val answer = dry(listOf(first, long, worse), PlanAnswer.Failed(Problem.NoRoad))
+
+            assertEquals(listOf(first, long, worse), answer.choices)
+            assertNull(answer.drier)
         }
 
     @Test

@@ -89,8 +89,9 @@ internal suspend fun driestFirst(
     )
 }
 
+/** Whether [best] floods least of these, and not just as much as all of them. */
 private fun List<Pair<RoadChoice, Floods>>.othersFloodMore(best: Pair<RoadChoice, Floods>): Boolean =
-    any { it.second.floodedM > best.second.floodedM }
+    none { it.second.floodedM < best.second.floodedM } && any { it.second.floodedM > best.second.floodedM }
 
 private fun driest(ways: List<Pair<RoadChoice, Floods>>): Int =
     driestWay(ways.map { (choice, floods) -> FloodedWay(choice.timeS, floods.floodedM) }).toInt()
@@ -99,16 +100,29 @@ private fun List<Pair<RoadChoice, Floods>>.placesMet(): List<FloodPlace> =
     flatMap { it.second.places }.filter { it.driven.isNotEmpty() }.distinct()
 
 /**
- * The way [kept] off the places that flood, unless it runs along a street to avoid and [other], which
- * may flood, does not. A way through a place that floods is better than none.
+ * The way [kept] off the places that flood. [other], which may flood, is asked for when that one runs
+ * along a street to avoid or takes much longer than [usualS], the time of the trip as planned: it is
+ * taken when it is clear of such streets and the first one is not, or is too long a detour from it.
+ * A way through a place that floods is better than none.
  */
 internal suspend fun dryOrClear(
     kept: PlanAnswer.Routes?,
+    usualS: Double?,
     other: suspend () -> PlanAnswer,
 ): PlanAnswer {
-    if (kept != null && kept.isClear()) return kept
+    val dry = kept?.takeIf { it.isClear() }
+    if (dry != null && usualS != null && dry.isWorthIt(usualS)) return dry
     val found = other()
-    return if (kept == null || (found as? PlanAnswer.Routes)?.isClear() == true) found else kept
+    val usual = (found as? PlanAnswer.Routes)?.takeIf { it.isClear() }
+    val better = usual != null && dry?.isWorthIt(usual.choices.first().timeS) != true
+    return if (kept == null || better) found else kept
 }
 
 private fun PlanAnswer.Routes.isClear(): Boolean = choices.any { it.stillAlong.isEmpty() }
+
+/** Whether the driver would be offered the first of these to stay dry, against one that takes [usualS]. */
+private fun PlanAnswer.Routes.isWorthIt(usualS: Double): Boolean =
+    driestWay(listOf(FloodedWay(usualS, 1.0), FloodedWay(choices.first().timeS, 0.0))) == 1u
+
+/** The places a new way on the road keeps off. A driver who picked a way that floods more is not led off it. */
+internal fun RoadPlan.floodsToKeepOff(): List<FloodPlace> = if (byDriver && drier != null && chosen !== drier) emptyList() else floods

@@ -47,6 +47,8 @@ class WayFloods(
     /** The forecast was asked, and not only the official warnings. */
     val byForecast: Boolean = false,
     val agencies: List<WarningSource> = emptyList(),
+    /** It rains hard or a warning holds somewhere on it, whether or not a place there floods. */
+    val wet: Boolean = true,
 )
 
 /**
@@ -83,11 +85,13 @@ internal class FloodFinder(
                 ways.zip(warnings) { way, told -> wetStretches(forecast?.ahead.orEmpty(), way.lengthM / first.lengthM, told) }
             }
         // Dry by an answer that is missing or lacks a place is not known to be dry.
-        val partial = (sendsPlaces && forecast == null) || warned?.complete == false
+        val unread = sendsPlaces && (forecast == null || forecast.knownToM != null)
+        val partial = unread || warned?.complete == false
         val floods = if (partial && wet.all { it.isEmpty() }) null else floodsOn(ways, wet)
         if (floods == null) return null
         return ways.mapIndexed { at, way ->
-            WayFloods(way.line, floods[at], forecast != null, warnings[at].filter { it.floods }.map { it.source }.distinct())
+            val agencies = warnings[at].filter { it.floods }.map { it.source }.distinct()
+            WayFloods(way.line, floods[at], forecast != null, agencies, wet = wet[at].isNotEmpty())
         }
     }
 
@@ -151,11 +155,19 @@ internal class FloodWatch(
     /** The stretches, in meters along the whole route. */
     private val tell: (List<FloodStretch>) -> Unit,
 ) {
+    private var told = false
+
     suspend fun follow() {
         state
             .map { it.floodWay() }
             .distinctUntilChanged { old, new -> new?.isStill(old) ?: (old == null) }
-            .collectLatest { watched -> if (watched != null) watch(watched) }
+            .collectLatest { watched -> if (watched != null) watch(watched) else forget() }
+    }
+
+    /** Nobody is to be told any more: what the core holds would still be said. */
+    private fun forget() {
+        if (told) tell(emptyList())
+        told = false
     }
 
     private suspend fun watch(watched: Watched) {
@@ -184,8 +196,13 @@ internal class FloodWatch(
         if (part.line.size < 2) return true
         val found = find(listOf(FloodWay(part.line, part.seconds, part.lengthM)))?.firstOrNull() ?: return false
         val ahead = found.floods.ahead.map { FloodStretch(it.fromM + part.behindM, it.toM + part.behindM) }
-        state.update { it.copy(floods = WayFloods(route.line, found.floods.copy(ahead = ahead), found.byForecast, found.agencies)) }
+        val shown = WayFloods(route.line, found.floods.copy(ahead = ahead), found.byForecast, found.agencies, found.wet)
+        state.update {
+            // Once the rain is over a new way need not go around anything.
+            it.copy(floods = shown, plan = if (found.wet) it.plan else it.plan.copy(floods = emptyList()))
+        }
         tell(ahead)
+        told = true
         return true
     }
 }

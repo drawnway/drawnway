@@ -107,7 +107,7 @@ flood map of the city of São Paulo, under CC BY-SA 4.0.
 
 `flood/{source}/{x}/{y}.json` holds the `name`, `site`, `licence` and `date` of the source, and
 `lines` for the roads and `areas` for the outlines that flood, each a list of `[lat, lon]`. At
-least one of the two is there. The app shows the name and the date where it tells of a place.
+least one of the two is there. An outline has at most 500 corners. The app shows the name and the date where it tells of a place.
 
 They are asked for only when the forecast for the route gives heavy rain or an official flood
 warning holds on it, for the tiles of that part, and kept for 7 days. With no file, nothing is

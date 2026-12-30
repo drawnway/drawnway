@@ -356,6 +356,25 @@ class CloudAutoSendTest {
             assertTrue(staged.exists())
         }
 
+    /** The copy of a change is made a few seconds after it, and the restore may come before that. */
+    @Test
+    fun whatChangedRightBeforeARestoreStillGoes() =
+        runTest {
+            setUp()
+            vault.auto = true
+            vault.print = "1"
+            val auto = auto()
+            settle()
+            changes.value = 2
+            advanceTimeBy(1_000L)
+            auto.restoring {
+                changes.value = 3
+                Note.BackupRestored
+            }
+            settle()
+            assertTrue(staged.exists())
+        }
+
     /** The app may die while a send by hand runs, or while a restore waits for its code. */
     @Test
     fun whatWaitedIsKnownAsNotSentWhileItIsAside() =
@@ -391,12 +410,14 @@ class CloudAutoSendTest {
         }
 
     @Test
-    fun aServerThatMarksNothingIsSentTo() =
+    fun aFileThatNobodyCanTellIsOursIsNotWrittenOver() =
         runTest {
             setUp()
             stageByHand()
             etag = null
-            assertEquals(Carried.Done, carry())
+            assertEquals(Carried.Failed, carry())
+            assertEquals(CloudProblem.Changed, vault.problem)
+            assertTrue(moves.isEmpty())
         }
 
     @Test

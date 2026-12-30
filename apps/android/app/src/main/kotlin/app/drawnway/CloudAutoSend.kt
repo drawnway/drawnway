@@ -96,7 +96,9 @@ internal class CloudAutoSend(
     private suspend fun setAside(): Boolean =
         withContext(io) {
             staging.withLock {
-                val waited = !waiting.list().isNullOrEmpty()
+                // A change waits a few seconds for its copy, and until then only what it adds up to tells of it.
+                val changed = vault.auto && lastPrint != null && lastPrint != vault.print
+                val waited = changed || !waiting.list().isNullOrEmpty()
                 if (waited) vault.print = null
                 queue.cancel()
                 waiting.deleteRecursively()

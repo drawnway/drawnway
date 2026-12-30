@@ -119,7 +119,14 @@ impl WeatherOnWay {
             .iter()
             .filter(same)
             .any(|before| before.gap(stretch) < gap);
-        gap == 0.0 || !(nearer || another)
+        // Less bad, and known before as not told yet: not what the worse one became.
+        let own = stretch.danger != told.danger
+            && self
+                .untold
+                .iter()
+                .filter(same)
+                .any(|before| before.gap(stretch) == 0.0);
+        !own && (gap == 0.0 || !(nearer || another))
     }
 
     /// What is known when the route changes with the driver `along` the one before: the forecast is
@@ -169,8 +176,11 @@ impl WeatherOnWay {
                 });
         self.told.push(next);
         for ahead in &mut self.ahead {
-            let part = ahead.stretch.from <= together || ahead.stretch.gap(&next) == 0.0;
-            ahead.known |= part && ahead.stretch.danger <= next.danger;
+            // One less bad that begins farther on goes on being a danger of its own, also where the
+            // two meet.
+            let more = ahead.stretch.danger == next.danger && ahead.stretch.gap(&next) == 0.0;
+            let part = ahead.stretch.from <= together && ahead.stretch.danger <= next.danger;
+            ahead.known |= more || part;
         }
         let distance = next.from - along;
         let distance = (distance >= HERE_M).then(|| Meters::new(distance));

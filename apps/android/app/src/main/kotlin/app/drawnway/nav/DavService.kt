@@ -143,7 +143,8 @@ internal class DavService(
 
     /**
      * As [put], only while there is no file or it is still the one marked [known]. Asked again after
-     * the upload, which takes long, and checked by the server as it renames. One that gives no mark is written to.
+     * the upload, which takes long, and checked by the server as it renames.
+     * A file with no mark may be of another phone, so it is left alone.
      */
     suspend fun putOver(
         folder: DavFolder,
@@ -165,7 +166,7 @@ internal class DavService(
 
     private fun DavLook.problemOver(known: String?): CloudProblem? =
         when (this) {
-            is DavLook.There -> CloudProblem.Changed.takeIf { mark != null && mark != known }
+            is DavLook.There -> CloudProblem.Changed.takeIf { mark == null || mark != known }
             DavLook.Missing -> null
             is DavLook.Failed -> problem
         }

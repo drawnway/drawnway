@@ -332,3 +332,28 @@ fn a_new_route_drops_the_weather_of_the_one_before() {
 
     assert_eq!(drive.weather(), [] as [&str; 0]);
 }
+
+#[test]
+fn a_storm_that_begins_far_into_an_ice_told_of_is_told_on_its_own() {
+    let both = || {
+        forecast(&[
+            (WeatherKind::Ice, 0.0, 15_000.0),
+            (WeatherKind::Storm, 7_500.0, 30_000.0),
+        ])
+    };
+    let storms = |drive: &Drive| {
+        let storm = |text: &&&str| text.starts_with("Thunderstorm");
+        drive.weather().iter().filter(storm).count()
+    };
+    let mut drive = Drive::new();
+    drive.send(both());
+    drive.to(0.0, 200.0);
+    assert!(drive.weather()[0].starts_with("Freezing rain"));
+    assert_eq!(storms(&drive), 0);
+
+    // The same forecast asked for again does not make the storm a part of the ice either.
+    drive.send(both());
+    drive.to(220.0, 9_000.0);
+    assert_eq!(storms(&drive), 1);
+    assert_eq!(drive.weather().len(), 2);
+}

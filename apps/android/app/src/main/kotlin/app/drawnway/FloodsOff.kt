@@ -84,7 +84,8 @@ internal suspend fun driestFirst(
     return answer.with(
         choices = listOf(first) + answer.choices.filter { it !== first },
         floods = ways.placesMet(),
-        drier = first.takeIf { ways.othersFloodMore(best) },
+        // Only against those in the list: one met on the way to them tells the driver nothing.
+        drier = first.takeIf { ways.filter { way -> answer.choices.any { it === way.first } }.othersFloodMore(best) },
     )
 }
 
@@ -96,3 +97,18 @@ private fun driest(ways: List<Pair<RoadChoice, Floods>>): Int =
 
 private fun List<Pair<RoadChoice, Floods>>.placesMet(): List<FloodPlace> =
     flatMap { it.second.places }.filter { it.driven.isNotEmpty() }.distinct()
+
+/**
+ * The way [kept] off the places that flood, unless it runs along a street to avoid and [other], which
+ * may flood, does not. A way through a place that floods is better than none.
+ */
+internal suspend fun dryOrClear(
+    kept: PlanAnswer.Routes?,
+    other: suspend () -> PlanAnswer,
+): PlanAnswer {
+    if (kept != null && kept.isClear()) return kept
+    val found = other()
+    return if (kept == null || (found as? PlanAnswer.Routes)?.isClear() == true) found else kept
+}
+
+private fun PlanAnswer.Routes.isClear(): Boolean = choices.any { it.stillAlong.isEmpty() }

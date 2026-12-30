@@ -5,6 +5,7 @@ import app.drawnway.core.FloodStretch
 import app.drawnway.core.Floods
 import app.drawnway.core.Point
 import app.drawnway.core.RoadChoice
+import app.drawnway.core.StreetStretch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,6 +81,34 @@ class FloodsOffTest {
             assertEquals(listOf(first), alone.choices)
             assertNull(alone.drier)
             assertEquals(listOf(first), dry(listOf(first), routes(choice(seconds = 9_000.0))).choices)
+        }
+
+    @Test
+    fun aRouteIsCalledDrierOnlyThanThoseInTheList() =
+        runTest {
+            floods[first] = wet(1.0)
+            floods[second] = wet(1.0)
+            // Floods for longer than both, so it is not offered.
+            val worse = choice().also { floods[it] = wet(2.0).copy(floodedM = 900.0) }
+            val answer = dry(listOf(first, second), routes(worse), routes(worse))
+
+            assertEquals(listOf(first, second), answer.choices)
+            assertNull(answer.drier)
+        }
+
+    @Test
+    fun onTheRoadAWayAlongAStreetToAvoidGivesWayToOneThatOnlyFloods() =
+        runTest {
+            val avoided = StreetStretch("Rue Royale", Point(0.0, 0.0))
+            val along = routes(choice().copy(stillAlong = listOf(avoided)))
+            val clear = routes(first)
+            val failed = PlanAnswer.Failed(Problem.NoRoad)
+
+            assertSame(clear, dryOrClear(along) { clear })
+            assertSame(along, dryOrClear(along) { routes(second.copy(stillAlong = listOf(avoided))) })
+            assertSame(along, dryOrClear(along) { failed })
+            assertSame(failed, dryOrClear(null) { failed })
+            assertSame(clear, dryOrClear(clear) { error("not to be asked") })
         }
 
     @Test

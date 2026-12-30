@@ -11,6 +11,8 @@ import app.drawnway.RouteCheckState
 import app.drawnway.UiState
 import app.drawnway.core.DistanceUnit
 import app.drawnway.core.DriveState
+import app.drawnway.core.NearbyKind
+import app.drawnway.core.NearbyPlace
 import app.drawnway.core.NextTurn
 import app.drawnway.core.Point
 import app.drawnway.core.ProblemKind
@@ -217,6 +219,17 @@ class CarViewTest {
         assertEquals(R.string.car_problem_permission, carProblemText(Problem.NoLocation))
         assertEquals(R.string.car_problem_no_road, carProblemText(Problem.NoRoadAround))
         assertEquals(R.string.car_problem_other, carProblemText(Problem.BadFile))
+    }
+
+    @Test
+    fun onTheWayToAChargerTheButtonNamesIt() {
+        val charger = NearbyPlace("Fast", NearbyKind.CHARGING, Point(0.0, 0.005), 500.0, 40.0, null, null, null)
+        val off = view(driving.copy(charger = charger), fix().copy(next = null, wayBackOffered = true))
+
+        assertEquals(CarCommand.WayBack, carCommands(off).first())
+        assertEquals(R.string.ev_way_ask, CarCommand.WayBack.labelIn(off))
+        assertEquals(R.string.way_back, CarCommand.WayBack.labelIn(view(driving, fix())))
+        assertEquals(R.string.stop, CarCommand.Stop.labelIn(off))
     }
 
     @Test

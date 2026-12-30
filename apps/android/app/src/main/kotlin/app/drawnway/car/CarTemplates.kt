@@ -40,6 +40,13 @@ internal enum class CarCommand(
     Unmute(R.string.notice_unmute, R.drawable.ic_volume_off),
 }
 
+/** What the button says in [view]: the way asked for may lead to a charger. */
+@StringRes
+internal fun CarCommand.labelIn(view: CarView): Int {
+    val toCharger = this == CarCommand.WayBack && view is CarView.Driving && view.toCharger
+    return if (toCharger) R.string.ev_way_ask else label
+}
+
 /** The buttons of each view. The template takes four at most. */
 internal fun carCommands(view: CarView): List<CarCommand> =
     when (view) {
@@ -102,7 +109,7 @@ internal class CarTemplates(
         val template =
             NavigationTemplate
                 .Builder()
-                .setActionStrip(actions(carCommands(view)))
+                .setActionStrip(actions(view))
                 .setMapActionStrip(mapButtons(view))
         if (view is CarView.Driving) {
             driving(template, view)
@@ -112,11 +119,11 @@ internal class CarTemplates(
         return template.build()
     }
 
-    private fun actions(commands: List<CarCommand>): ActionStrip {
+    private fun actions(view: CarView): ActionStrip {
         val strip = ActionStrip.Builder()
-        for (command in commands) {
+        for (command in carCommands(view)) {
             val action = Action.Builder().setOnClickListener { run(command) }
-            command.icon?.let { action.setIcon(carIcon(carContext, it)) } ?: action.setTitle(words.getString(command.label))
+            command.icon?.let { action.setIcon(carIcon(carContext, it)) } ?: action.setTitle(words.getString(command.labelIn(view)))
             strip.addAction(action.build())
         }
         return strip.build()

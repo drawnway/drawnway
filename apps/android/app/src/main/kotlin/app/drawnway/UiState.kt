@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import app.drawnway.core.AvoidedStreet
 import app.drawnway.core.CoreEvent
+import app.drawnway.core.NearbyPlace
 import app.drawnway.core.OwnAlert
 import app.drawnway.core.Point
 import app.drawnway.core.RefusedEntry
@@ -268,6 +269,8 @@ data class UiState(
     val signalWeak: Boolean = false,
     /** A break was suggested on this trip and the driver has not stopped since. */
     val breakDue: Boolean = false,
+    /** The charger the driver is headed for: off the route, the way asked for leads there and not back to the line. */
+    val charger: NearbyPlace? = null,
     /** The driver paused guidance. The trip goes on when they continue. */
     val paused: Boolean = false,
     /** The route drives itself, to try the app with no trip to make. */
@@ -362,6 +365,8 @@ data class UiState(
     /** The streets always avoided, from end to end: those of [refused] that are on. */
     val keptStreets: List<AvoidedStreet> = emptyList(),
 ) {
+    val toCharger: Boolean get() = charger != null
+
     /** The driver asked for the way to be kept. What a try before it failed with is not said any longer. */
     internal fun keepingDriven(): UiState =
         if (driven == DrivenWay.Offered) copy(driven = DrivenWay.Keeping, problem = problem.takeUnless { it == Problem.Other }) else this

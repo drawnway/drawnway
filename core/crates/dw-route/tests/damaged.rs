@@ -70,7 +70,7 @@ fn read_with_everything(bytes: &[u8], line: &Polyline) {
         let question = &WarningQuestion { source, place };
         let _ = warnings_along(&[WarningAnswer { question, bytes }], line, 0, None);
     }
-    let _ = read_zones_entered(bytes, from_ref(line));
+    let _ = read_zones_entered(bytes, from_ref(line), &[]);
     let at = WeekTime {
         weekday: 6,
         minute: 660,

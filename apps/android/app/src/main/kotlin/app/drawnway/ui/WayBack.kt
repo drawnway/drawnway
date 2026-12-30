@@ -125,6 +125,8 @@ internal fun wayBackStage(
 internal fun WayBackOffer(
     drive: StateFlow<DriveState?>,
     actions: WayBackActions,
+    /** The way asked for leads to a charger. */
+    toCharger: Boolean,
 ) {
     val offered by remember(drive) { drive.map { it?.wayBackOffered == true }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(false)
@@ -146,26 +148,33 @@ internal fun WayBackOffer(
                     ),
                 modifier = Modifier.heightIn(min = 56.dp),
             ) {
-                Text(stringResource(R.string.way_back), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    stringResource(if (toCharger) R.string.ev_way_ask else R.string.way_back),
+                    style = MaterialTheme.typography.titleMedium,
+                )
             }
         }
-        state.problem?.let { WayBackNote(it, actions.dismiss) }
+        state.problem?.let { WayBackNote(it, toCharger, actions.dismiss) }
         if (state.entered.isNotEmpty() || state.through) EnteredNote(state, actions.dismiss)
     }
 }
 
 /** Why a tap on "Way back" drew nothing, on the phone and in the car. */
 @StringRes
-internal fun wayBackProblemText(problem: WayBackProblem): Int =
+internal fun wayBackProblemText(
+    problem: WayBackProblem,
+    toCharger: Boolean,
+): Int =
     when (problem) {
         WayBackProblem.NoConnection -> R.string.way_back_offline
-        WayBackProblem.NoWay -> R.string.way_back_none
+        WayBackProblem.NoWay -> if (toCharger) R.string.ev_way_none else R.string.way_back_none
         WayBackProblem.ServiceError -> R.string.way_back_service_error
     }
 
 @Composable
 private fun WayBackNote(
     problem: WayBackProblem,
+    toCharger: Boolean,
     dismiss: () -> Unit,
 ) {
     LaunchedEffect(problem) {
@@ -174,7 +183,7 @@ private fun WayBackNote(
     }
     Surface(shape = MaterialTheme.shapes.medium, shadowElevation = 4.dp) {
         val spoken = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-        Text(stringResource(wayBackProblemText(problem)), modifier = spoken.padding(horizontal = 16.dp, vertical = 10.dp))
+        Text(stringResource(wayBackProblemText(problem, toCharger)), modifier = spoken.padding(horizontal = 16.dp, vertical = 10.dp))
     }
 }
 

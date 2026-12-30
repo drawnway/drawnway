@@ -63,7 +63,7 @@ internal class ElectricOutside(
     /** Asks for a way from here, when the driver is off the route. */
     val askWay: () -> Unit,
     /** Marks a charger on the map, or takes the mark off. */
-    val show: (LoadedRoute, NearbyPlace?) -> Unit,
+    val show: (LoadedRoute?, NearbyPlace?) -> Unit,
     val keep: ((ElectricCar) -> ElectricCar) -> Unit,
     /** Keeps the charge, for a trip taken up after the app was closed. */
     val keepPercent: (Int) -> Unit = {},
@@ -141,6 +141,7 @@ internal class ElectricDrive(
         dropMeter()
         built = null
         if (detouring) outside.setStop(false)
+        if (shown.value.target != null) outside.show(state.value.route, null)
         shown.value = ChargeView()
     }
 
@@ -172,6 +173,8 @@ internal class ElectricDrive(
         shown.update { it.copy(asking = false) }
         val battery = car.battery(charge.percent.value)
         if (battery == null) {
+            // On the way to a charger the path held leads there: the way back to the line takes its place.
+            if (detouring) back()
             shown.value = ChargeView()
             return
         }
@@ -292,9 +295,20 @@ internal class ElectricDrive(
 
 /** Marks the charger the driver is going to on the map, or takes the mark off. */
 internal fun MutableStateFlow<UiState>.showCharger(
-    route: LoadedRoute,
+    route: LoadedRoute?,
     place: NearbyPlace?,
 ) {
-    val marked = place?.let { NearbyState(route, target = NearbyTarget.Charging, places = listOf(it)) }
-    update { it.copy(nearby = marked ?: NearbyState()) }
+    val charger = place?.takeIf { route != null }
+    update {
+        val nearby =
+            when {
+                charger != null -> NearbyState(route, target = NearbyTarget.Charging, places = listOf(charger))
+
+                it.charger != null && it.nearby.places == listOf(it.charger) -> NearbyState()
+
+                // The driver looked for something else meanwhile.
+                else -> it.nearby
+            }
+        it.copy(nearby = nearby, charger = charger)
+    }
 }

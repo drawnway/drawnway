@@ -1124,7 +1124,13 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             model.rejoining.failed(needed);
         }
         Input::SetWayBackMode(mode) => model.settings.way_back = mode,
-        Input::SetChargerStop(on) => model.rejoining.set_to_charger(on),
+        Input::SetChargerStop(on) => {
+            model.rejoining.set_to_charger(on);
+            // It leads to where the driver was going before.
+            if let Some(trip) = model.trip.as_mut() {
+                trip.drop_way_back();
+            }
+        }
         Input::SayChargeShort => {
             model.when_quiet = Some(Status::ChargeShort);
             say_when_quiet(model, now, &mut output);

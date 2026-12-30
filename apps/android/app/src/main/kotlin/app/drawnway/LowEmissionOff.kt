@@ -32,21 +32,24 @@ internal class LowEmissionOff(
     val wanted: Boolean
         get() = with(state.value) { preferences.avoidLowEmission && preferences.onlineLookups && phase != Phase.Driving }
 
-    /** The zones [choices] enter. Null when the map could not be asked. */
-    suspend fun entered(choices: List<RoadChoice>): List<EmissionZone>? {
+    /** The zones [choices] enter on a trip to [places]. Null when the map could not be asked. */
+    suspend fun entered(
+        choices: List<RoadChoice>,
+        places: List<Point> = emptyList(),
+    ): List<EmissionZone>? {
         known = null
         val routes = choices.map { it.gpx }
         return read {
             val query = withContext(compute) { emissionZonesQuery(routes) }
             known = query?.let { service.beside(it).bytes }
-            known?.let { withContext(compute) { emissionZones(routes, it.direct()) } }
+            known?.let { withContext(compute) { emissionZones(routes, it.direct(), places) } }
         }
     }
 
     /** Those of [choices] that enter none of the zones of the last answer. */
     suspend fun clearOf(choices: List<RoadChoice>): List<RoadChoice> {
         val answer = known?.takeIf { wanted } ?: return choices
-        val zones = read { withContext(compute) { emissionZones(choices.map { it.gpx }, answer.direct()) } }
+        val zones = read { withContext(compute) { emissionZones(choices.map { it.gpx }, answer.direct(), emptyList()) } }
         return if (zones == null) choices else choices.outside(zones)
     }
 
@@ -94,6 +97,7 @@ internal suspend fun offEmissionZones(
     return when {
         zones.isEmpty() -> answer
         clear.isNotEmpty() -> answer.with(choices = clear)
+        zones.none { it.avoidable } -> answer.with(notice = Problem.LowEmissionInside)
         rounds == 0 -> answer.with(notice = Problem.LowEmissionNoWay)
         else -> askedAround(answer, zones, apart, around) { offEmissionZones(it, entered, apart, rounds - 1, around) }
     }
@@ -106,8 +110,8 @@ private suspend fun askedAround(
     around: suspend (List<List<Point>>) -> PlanAnswer,
     checked: suspend (PlanAnswer.Routes) -> PlanAnswer.Routes,
 ): PlanAnswer.Routes {
-    // One whose boundary cannot be told cannot be gone around.
-    if (zones.any { it.outlines.isEmpty() }) return answer.with(notice = Problem.LowEmissionNoWay)
+    // One whose boundary cannot be told cannot be gone around, which matters only when it could be.
+    if (zones.any { it.outlines.isEmpty() && it.avoidable }) return answer.with(notice = Problem.LowEmissionNoWay)
     val off = apart(answer.lowEmission + zones.flatMap { it.outlines })
     // Nothing more to keep off than before: what is still entered holds a place of the trip.
     val other = if (off.size <= answer.lowEmission.size) PlanAnswer.Failed(Problem.InsideZone) else around(off)

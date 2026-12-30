@@ -70,8 +70,9 @@ class LowEmissionOffTest {
     fun theZoneOfTheDestinationIsEnteredAndTheOneOnTheWayIsNot() =
         runTest {
             holding = listOf(OUTER)
-            val both = listOf(zone(INNER, 0u), zone(OUTER, 0u))
-            val answer = off(listOf(first), both, listOf(zone(OUTER, 0u)), around = routes(other))
+            val both = listOf(zone(INNER, 0u), zone(OUTER, 0u).copy(avoidable = false))
+            val held = zone(OUTER, 0u).copy(avoidable = false)
+            val answer = off(listOf(first), both, listOf(held), around = routes(other))
 
             assertEquals(listOf(other), answer.choices)
             assertEquals(listOf(INNER), answer.lowEmission)
@@ -82,10 +83,28 @@ class LowEmissionOffTest {
     @Test
     fun aZoneWithNoKnownBoundaryIsToldAndNotAskedAbout() =
         runTest {
-            val answer = off(listOf(first), listOf(EmissionZone(emptyList(), listOf(0u))))
+            val answer = off(listOf(first), listOf(EmissionZone(emptyList(), listOf(0u), avoidable = true)))
 
             assertEquals(Problem.LowEmissionNoWay, answer.notice)
             assertEquals(emptyList<Any>(), asked)
+        }
+
+    @Test
+    fun aTripInsideAZoneIsNotToldThatNoWayAroundWasFound() =
+        runTest {
+            val inside = EmissionZone(emptyList(), listOf(0u), avoidable = false)
+
+            assertEquals(Problem.LowEmissionInside, off(listOf(first), listOf(inside)).notice)
+            assertEquals(emptyList<Any>(), asked)
+        }
+
+    @Test
+    fun afterTheLastTryAZoneThatHoldsAnEndIsNamedAsThat() =
+        runTest {
+            val inside = EmissionZone(emptyList(), listOf(0u), avoidable = false)
+            val found = arrayOf(listOf(zone(INNER, 0u), inside), listOf(zone(OUTER, 0u), inside), listOf(inside))
+
+            assertEquals(Problem.LowEmissionInside, off(listOf(first), *found, around = routes(other)).notice)
         }
 
     @Test
@@ -127,7 +146,7 @@ class LowEmissionOffTest {
     private fun zone(
         outline: List<Point>,
         vararg routes: UInt,
-    ) = EmissionZone(listOf(outline), routes.toList())
+    ) = EmissionZone(listOf(outline), routes.toList(), avoidable = true)
 
     private fun routes(vararg choices: RoadChoice) = PlanAnswer.Routes(choices.toList(), emptyList(), emptyList())
 

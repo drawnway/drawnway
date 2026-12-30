@@ -22,6 +22,10 @@
     <string name="ev_leave">%1$s: saia da rota em %2$s</string>
     <string name="ev_at">Você está em %1$s</string>
     <string name="ev_going">A caminho de %1$s</string>
+    <string name="ev_way">até o carregador</string>
+    <string name="ev_way_ask">Caminho até o carregador</string>
+    <string name="ev_way_none">Nenhum caminho até o carregador</string>
+    <string name="ev_way_yet">Ainda sem caminho até o carregador</string>
     <string name="ev_taken">Ocupado ou quebrado</string>
     <string name="ev_back">Voltar para a minha rota</string>
     <string name="ev_charged">Carreguei até %1$d%%</string>

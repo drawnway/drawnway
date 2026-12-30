@@ -181,7 +181,7 @@ internal fun guidanceNotice(
                     R.string.off_route,
                     R.drawable.ic_warning,
                     distance = drive.offRouteByM?.let { round(it, state.preferences) },
-                    note = R.string.notice_off_route,
+                    note = if (state.toCharger) R.string.ev_way_yet else R.string.notice_off_route,
                 )
             }
 

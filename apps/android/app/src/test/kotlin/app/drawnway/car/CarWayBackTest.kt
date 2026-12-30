@@ -12,17 +12,25 @@ import org.junit.Test
 
 class CarWayBackTest {
     /** What the car says at a tap that is answered with [answer]. */
-    private fun saidFor(answer: WayBackShown): List<Int> {
+    private fun saidFor(
+        answer: WayBackShown,
+        toCharger: Boolean = false,
+    ): List<Int> {
         val said = mutableListOf<Int>()
         runTest {
             // What an earlier tap ended with is not said again.
             val shown = MutableStateFlow(WayBackShown(problem = WayBackProblem.NoWay))
-            launch { askWayBack({ shown.value = WayBackShown(asking = true) }, shown) { said += it } }
+            launch { askWayBack({ shown.value = WayBackShown(asking = true) }, shown, toCharger) { said += it } }
             testScheduler.runCurrent()
             assertEquals(listOf(R.string.road_finding), said)
             shown.value = answer
         }
         return said
+    }
+
+    @Test
+    fun aWayToAChargerThatIsNotFoundIsNamedForTheCharger() {
+        assertEquals(R.string.ev_way_none, saidFor(WayBackShown(problem = WayBackProblem.NoWay), toCharger = true).last())
     }
 
     @Test

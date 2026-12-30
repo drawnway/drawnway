@@ -71,6 +71,24 @@ private fun windowView(
     )
 }
 
+@StringRes
+private fun WindowView.named(): Int? = if (warn) R.string.back_to_route else sign?.let(::signLabel) ?: toward?.side?.label
+
+/** What is said where there is no turn and no distance to show. Null when there is. */
+@StringRes
+private fun insteadOfTurn(
+    freeDrive: Boolean,
+    noWayToCharger: Boolean,
+): Int? =
+    when {
+        // The name of the drive says why.
+        freeDrive -> R.string.just_drive
+
+        noWayToCharger -> R.string.ev_way_yet
+
+        else -> null
+    }
+
 /**
  * The trip as it fits in the small window: the sign of what comes next and how far it is.
  * Off the route it is the way back, and on a trip straight to a place the way to it.
@@ -81,6 +99,8 @@ internal fun FloatingSign(
     toPlace: Boolean,
     @StringRes signalTitle: Int?,
     freeDrive: Boolean,
+    /** The way beside the route leads to a charger, not back to the line. */
+    toCharger: Boolean,
 ) {
     val hud = LocalHudColors.current
     val current = drive.collectAsStateWithLifecycle().value
@@ -95,9 +115,9 @@ internal fun FloatingSign(
         FloatingAlert(alert.first, alert.second, toll)
         return
     }
-    if (freeDrive) {
-        // No turn and no distance to show: the name of the drive says why.
-        FloatingText(stringResource(R.string.just_drive))
+    val instead = insteadOfTurn(freeDrive, toCharger && current.pointsBack)
+    if (instead != null) {
+        FloatingText(stringResource(instead))
         return
     }
     val view = windowView(current, toPlace)
@@ -105,8 +125,7 @@ internal fun FloatingSign(
     val color = if (warn) hud.onWarning else hud.onSurface
     val distance = rememberDistanceText(view.meters)
     // Heard, the distance alone says nothing of which way: the sign is named before it.
-    val named = if (warn) R.string.back_to_route else view.sign?.let(::signLabel) ?: view.toward?.side?.label
-    val spoken = named?.let { "${stringResource(it)}, $distance" } ?: distance
+    val spoken = view.named()?.let { "${stringResource(it)}, $distance" } ?: distance
     FloatingDistance(distance, spoken, color, if (warn) hud.warning else hud.surface) { icon ->
         view.toward?.let { TowardArrow(it.arrowDeg, color, icon) }
         view.sign?.let { SignIcon(it, color, icon) }

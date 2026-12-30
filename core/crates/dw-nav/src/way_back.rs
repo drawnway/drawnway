@@ -365,6 +365,11 @@ impl Trip {
         self.hold_way_back(path, self.asked_join)
     }
 
+    /// Lets go of the path held, when the driver goes somewhere else.
+    pub fn drop_way_back(&mut self) {
+        self.way_back = None;
+    }
+
     fn hold_way_back(&mut self, path: Vec<LatLng>, asked: Option<f64>) -> bool {
         let Ok(path) = Polyline::new(path) else {
             return false;

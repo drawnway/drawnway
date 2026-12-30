@@ -168,7 +168,7 @@ internal class RoadAsk(
             withContext(compute) { requestFor(way, away) }?.let { zonesOutside(it, outlines, compute) }.orEmpty()
         }
         val off =
-            offEmissionZones(routes, lowEmission::entered, apart) { outlines ->
+            offEmissionZones(routes, { lowEmission.entered(it, way.points) }, apart) { outlines ->
                 routesOf(
                     way.with(zones = way.zones + outlines),
                     away,

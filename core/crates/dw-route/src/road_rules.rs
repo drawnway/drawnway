@@ -248,43 +248,78 @@ fn timed_stretches(
     }
 }
 
-/// The sides of the boundary of a zone, in no order. None unless every corner is where two
-/// sides meet: a boundary with a gap says nothing of what is inside.
-fn sides_of(zone: &Value) -> Option<Vec<(LatLng, LatLng)>> {
-    let rings: Vec<Vec<LatLng>> = match zone.get("members").and_then(Value::as_array) {
-        Some(members) => members
-            .iter()
-            .filter(|member| member.get("type").and_then(Value::as_str) == Some("way"))
-            .map(geometry_of)
-            .collect::<Option<_>>()?,
-        None => vec![geometry_of(zone)?],
-    };
-    let corners: usize = rings.iter().map(Vec::len).sum();
-    if corners > MAX_ZONE_CORNERS {
-        return None;
-    }
-    let sides: Vec<(LatLng, LatLng)> = rings
-        .iter()
-        .flat_map(|ring| ring.iter().copied().zip(ring.iter().copied().skip(1)))
-        .collect();
-    let mut ends: HashMap<(u64, u64), u32> = HashMap::new();
-    for end in sides.iter().flat_map(|&(a, b)| [a, b]) {
-        let key = (end.lat().to_bits(), end.lng().to_bits());
-        *ends.entry(key).or_default() += 1;
-    }
-    let closed = !sides.is_empty() && ends.values().all(|count| count % 2 == 0);
-    closed.then_some(sides)
+/// The sides of the boundary of an area, in no order, and the box around them.
+pub(crate) struct Boundary {
+    sides: Vec<(LatLng, LatLng)>,
+    /// South, west, north and east.
+    bounds: [f64; 4],
 }
 
-/// Whether a ray to the east crosses the boundary an odd number of times.
-fn inside(sides: &[(LatLng, LatLng)], at: LatLng) -> bool {
-    let crossed = sides.iter().filter(|(a, b)| {
-        (a.lat() > at.lat()) != (b.lat() > at.lat()) && {
-            let share = (at.lat() - a.lat()) / (b.lat() - a.lat());
-            at.lng() < a.lng() + share * (b.lng() - a.lng())
+impl Boundary {
+    fn new(sides: Vec<(LatLng, LatLng)>) -> Self {
+        let bounds = sides.iter().fold(
+            [90.0_f64, 180.0, -90.0, -180.0],
+            |[south, west, north, east], (at, _)| {
+                [
+                    south.min(at.lat()),
+                    west.min(at.lng()),
+                    north.max(at.lat()),
+                    east.max(at.lng()),
+                ]
+            },
+        );
+        Self { sides, bounds }
+    }
+
+    /// That of one closed ring.
+    pub(crate) fn of_ring(ring: &[LatLng]) -> Self {
+        Self::new(sides_along(ring).collect())
+    }
+
+    /// That of a whole zone, its holes included. None unless every corner is where two sides
+    /// meet: a boundary with a gap says nothing of what is inside.
+    pub(crate) fn of_zone(zone: &Value) -> Option<Self> {
+        let rings: Vec<Vec<LatLng>> = match zone.get("members").and_then(Value::as_array) {
+            Some(members) => members
+                .iter()
+                .filter(|member| member.get("type").and_then(Value::as_str) == Some("way"))
+                .map(geometry_of)
+                .collect::<Option<_>>()?,
+            None => vec![geometry_of(zone)?],
+        };
+        let corners: usize = rings.iter().map(Vec::len).sum();
+        if corners > MAX_ZONE_CORNERS {
+            return None;
         }
-    });
-    crossed.count() % 2 == 1
+        let sides: Vec<(LatLng, LatLng)> =
+            rings.iter().flat_map(|ring| sides_along(ring)).collect();
+        let mut ends: HashMap<(u64, u64), u32> = HashMap::new();
+        for end in sides.iter().flat_map(|&(a, b)| [a, b]) {
+            let key = (end.lat().to_bits(), end.lng().to_bits());
+            *ends.entry(key).or_default() += 1;
+        }
+        let closed = !sides.is_empty() && ends.values().all(|count| count % 2 == 0);
+        closed.then(|| Self::new(sides))
+    }
+
+    /// Whether a ray to the east from `at` crosses the boundary an odd number of times.
+    pub(crate) fn holds(&self, at: LatLng) -> bool {
+        let [south, west, north, east] = self.bounds;
+        if !(south..=north).contains(&at.lat()) || !(west..=east).contains(&at.lng()) {
+            return false;
+        }
+        let crossed = self.sides.iter().filter(|(a, b)| {
+            (a.lat() > at.lat()) != (b.lat() > at.lat()) && {
+                let share = (at.lat() - a.lat()) / (b.lat() - a.lat());
+                at.lng() < a.lng() + share * (b.lng() - a.lng())
+            }
+        });
+        crossed.count() % 2 == 1
+    }
+}
+
+fn sides_along(ring: &[LatLng]) -> impl Iterator<Item = (LatLng, LatLng)> {
+    ring.iter().copied().zip(ring.iter().copied().skip(1))
 }
 
 /// Places along the line, from its start to its end, that are looked up in every zone.
@@ -309,29 +344,13 @@ pub(crate) fn zone_stretches(
     samples: &[(f64, LatLng)],
     found: &mut Vec<ZoneStretch>,
 ) -> bool {
-    let Some(sides) = sides_of(element) else {
+    let Some(boundary) = Boundary::of_zone(element) else {
         return false;
-    };
-    let [south, west, north, east] = sides.iter().fold(
-        [90.0_f64, 180.0, -90.0, -180.0],
-        |[south, west, north, east], (at, _)| {
-            [
-                south.min(at.lat()),
-                west.min(at.lng()),
-                north.max(at.lat()),
-                east.max(at.lng()),
-            ]
-        },
-    );
-    let within = |at: LatLng| {
-        (south..=north).contains(&at.lat())
-            && (west..=east).contains(&at.lng())
-            && inside(&sides, at)
     };
     let mut runs: Vec<(f64, f64)> = Vec::new();
     let mut was_in = false;
     for &(along, at) in samples {
-        let is_in = within(at);
+        let is_in = boundary.holds(at);
         match runs.last_mut() {
             // Left somewhere between the place before and this one.
             Some(last) if was_in => last.1 = along,

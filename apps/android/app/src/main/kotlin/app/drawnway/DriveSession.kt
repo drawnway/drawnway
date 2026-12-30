@@ -25,6 +25,7 @@ import app.drawnway.nav.VoiceCatalog
 import app.drawnway.nav.VoiceFetch
 import app.drawnway.nav.VoiceOption
 import app.drawnway.nav.herePoint
+import app.drawnway.nav.lastKnownPoint
 import app.drawnway.nav.lowestLimit
 import app.drawnway.nav.roadServiceOf
 import app.drawnway.nav.use
@@ -211,7 +212,7 @@ internal class DriveSession(
     private val roadsReachable = { application.isOnline() || !regionFiles.ready.isEmpty }
 
     /** Places by name, from free public services. */
-    val roads = roadsByName(_state, roadService, regionFiles.ready, dispatchers) { maps.visible?.middleWhenClose() }
+    val roads = roadsByName(_state, roadService, regionFiles.ready, dispatchers) { searchAround(maps.visible, application::lastKnownPoint) }
 
     /** The limits of some hours and the low emission zones along the open route. */
     private val roadRules = roadRulesKeeper(_state, dispatchers, roadService, { core }, clock, application.filesDir)

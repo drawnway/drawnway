@@ -22,6 +22,10 @@
     <string name="ev_leave">%1$s: leave the route in %2$s</string>
     <string name="ev_at">You are at %1$s</string>
     <string name="ev_going">On the way to %1$s</string>
+    <string name="ev_way">to the charger</string>
+    <string name="ev_way_ask">Way to the charger</string>
+    <string name="ev_way_none">No way to the charger found</string>
+    <string name="ev_way_yet">No way to the charger yet</string>
     <string name="ev_taken">Taken or broken</string>
     <string name="ev_back">Back to my route</string>
     <string name="ev_charged">Charged to %1$d%%</string>

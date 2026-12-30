@@ -49,10 +49,17 @@ internal fun OverMap(
     RankedColumn(gap = 8.dp, modifier = modifier) {
         if (driving && !state.paused) {
             RankedItem(MapRank.Turn) {
-                DriveBanner(drive, panel.trip.repeat, toPlace, junction.takeIf { showJunction }, state.preferences.clearColors)
+                DriveBanner(
+                    drive,
+                    panel.trip.repeat,
+                    toPlace,
+                    junction.takeIf { showJunction },
+                    state.preferences.clearColors,
+                    state.toCharger,
+                )
             }
             RankedItem(MapRank.Gps) { GpsNotice(state, gps) }
-            RankedItem(MapRank.WayBack) { WayBackOffer(drive, panel.trip.wayBack) }
+            RankedItem(MapRank.WayBack) { WayBackOffer(drive, panel.trip.wayBack, state.toCharger) }
             // Each has a room of its own: an average that does not fit takes no camera away with it.
             RankedItem(MapRank.Alert, Alignment.Start) { PointAlertCard(drive) }
             RankedItem(MapRank.Zone, Alignment.Start) { ZoneAlertCard(drive) }

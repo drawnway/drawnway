@@ -37,13 +37,23 @@ private const val FULL = 100f
 
 /** The battery while driving: what is left, what will be on arrival and the way to a charger. */
 @Composable
-internal fun ChargeDriving(actions: ElectricActions) {
+internal fun ChargeDriving(
+    actions: ElectricActions,
+    /** The driver has left the line of the route. */
+    offRoute: Boolean,
+) {
     val view by actions.view.collectAsStateWithLifecycle()
     val live = view.live ?: return
     Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
         ChargeNow(live, actions)
         val target = view.target
-        if (target != null) Headed(target, live, view.atCharger, actions) else Offer(view, actions)
+        if (target !=
+            null
+        ) {
+            Headed(target, chargerStage(view.atCharger, target.distanceM - live.alongM, offRoute), actions)
+        } else {
+            Offer(view, actions)
+        }
     }
 }
 
@@ -88,25 +98,47 @@ private fun Offer(
     }
 }
 
+/** How far a driver headed for a charger has got. */
+internal sealed interface ChargerStage {
+    data object At : ChargerStage
+
+    /** Still on the route, to be left in [inM]. */
+    data class Leaves(
+        val inM: Double,
+    ) : ChargerStage
+
+    data object Going : ChargerStage
+}
+
+/** With the charger beside a place of the route still [aheadM] ahead. A driver who left the route is not told to leave it. */
+internal fun chargerStage(
+    atCharger: Boolean,
+    aheadM: Double,
+    offRoute: Boolean,
+): ChargerStage =
+    when {
+        atCharger -> ChargerStage.At
+        offRoute || aheadM <= 0 -> ChargerStage.Going
+        else -> ChargerStage.Leaves(aheadM)
+    }
+
 /** On the way to a charger, or at it. */
 @Composable
 private fun Headed(
     target: NearbyPlace,
-    live: LiveCharge,
-    atCharger: Boolean,
+    stage: ChargerStage,
     actions: ElectricActions,
 ) {
     val name = nearbyName(target)
-    val ahead = target.distanceM - live.alongM
     val where =
-        when {
-            atCharger -> stringResource(R.string.ev_at, name)
-            ahead > 0 -> stringResource(R.string.ev_leave, name, rememberDistanceText(ahead))
-            else -> stringResource(R.string.ev_going, name)
+        when (stage) {
+            ChargerStage.At -> stringResource(R.string.ev_at, name)
+            is ChargerStage.Leaves -> stringResource(R.string.ev_leave, name, rememberDistanceText(stage.inM))
+            ChargerStage.Going -> stringResource(R.string.ev_going, name)
         }
     Text(where, style = MaterialTheme.typography.titleMedium)
     chargerText(target)?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-    if (atCharger) {
+    if (stage == ChargerStage.At) {
         Button({ actions.set(QUICK_CHARGE_PERCENT) }, Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
             Text(stringResource(R.string.ev_charged, QUICK_CHARGE_PERCENT))
         }

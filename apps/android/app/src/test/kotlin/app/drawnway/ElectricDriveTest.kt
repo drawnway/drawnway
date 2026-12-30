@@ -1,23 +1,29 @@
 package app.drawnway
 
+import app.drawnway.core.ChargerAhead
 import app.drawnway.core.ChargerNeeds
 import app.drawnway.core.DriveState
 import app.drawnway.core.LiveCharge
+import app.drawnway.core.NearbyKind
+import app.drawnway.core.NearbyPlace
 import app.drawnway.core.Point
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ElectricDriveTest {
     /** Loses one percent at each position. */
     private class Meter(
         private var percent: Double,
+        private val next: ChargerAhead? = null,
     ) : TripMeter {
-        private fun live() = LiveCharge(percent, percent, false, false, 0.0, null)
+        private fun live() = LiveCharge(percent, percent, false, false, 0.0, next)
 
         override fun moved(
             at: Point,
@@ -85,21 +91,23 @@ class ElectricDriveTest {
     private inner class Trip(
         demo: Boolean,
         scope: TestScope,
+        next: ChargerAhead? = null,
     ) {
         val state = MutableStateFlow(driving(demo))
         val drive = MutableStateFlow<DriveState?>(null)
         val charge = ChargeActions(startPercent = 40)
         val kept = mutableListOf<Int>()
+        var waysAsked = 0
         private val dispatcher = StandardTestDispatcher(scope.testScheduler)
         val electric =
             ElectricDrive(
                 state,
                 drive,
                 charge,
-                ElectricOutside({}, {}, {}, { _, _ -> }, {}, { kept += it }),
+                ElectricOutside({}, {}, { waysAsked++ }, state::showCharger, {}, { kept += it }),
                 scope.backgroundScope,
                 DriveDispatchers(dispatcher, dispatcher, dispatcher, dispatcher),
-            ) { _, battery, _, _ -> Meter(battery.nowPercent) }
+            ) { _, battery, _, _ -> Meter(battery.nowPercent, next) }
 
         fun go(scope: TestScope) {
             electric.follow()
@@ -122,6 +130,57 @@ class ElectricDriveTest {
             testScheduler.runCurrent()
             assertEquals("the next plan starts from it", 37, trip.charge.percent.value)
         }
+
+    /** What every screen reads to name the charger and not the route. */
+    @Test
+    fun theStateTellsOfTheChargerUntilTheDriverTurnsBackOrTheTripEnds() =
+        runTest {
+            val place = NearbyPlace("Fast", NearbyKind.CHARGING, Point(0.0, 0.005), 500.0, 40.0, null, null, null)
+            val trip = Trip(demo = false, this, ChargerAhead(place, Point(0.0, 0.005), 30.0))
+            trip.go(this)
+            assertFalse(trip.state.value.toCharger)
+
+            trip.electric.actions.go()
+            assertTrue(trip.state.value.toCharger)
+            trip.electric.actions.back()
+            assertFalse(trip.state.value.toCharger)
+
+            trip.electric.actions.go()
+            trip.state.value = trip.state.value.copy(phase = Phase.Ready, route = null)
+            testScheduler.runCurrent()
+            assertFalse("the next trip starts without it", trip.state.value.toCharger)
+        }
+
+    @Test
+    fun turningTheElectricCarOffOnTheWayToAChargerLetsGoOfIt() =
+        runTest {
+            val place = NearbyPlace("Fast", NearbyKind.CHARGING, Point(0.0, 0.005), 500.0, 40.0, null, null, null)
+            val trip = Trip(demo = false, this, ChargerAhead(place, Point(0.0, 0.005), 30.0))
+            trip.go(this)
+            trip.electric.actions.go()
+
+            val now = trip.state.value
+            trip.state.value = now.copy(preferences = now.preferences.copy(electricCar = ElectricCar(on = false)))
+            trip.drive.value = after(450.0)
+            testScheduler.runCurrent()
+
+            assertFalse(trip.state.value.toCharger)
+            assertEquals("to the charger, and then back to the line", 2, trip.waysAsked)
+        }
+
+    @Test
+    fun theEndOfATripLeavesWhatTheDriverLookedForMeanwhile() {
+        val place = NearbyPlace("Fast", NearbyKind.CHARGING, Point(0.0, 0.005), 500.0, 40.0, null, null, null)
+        val state = MutableStateFlow(driving(demo = false))
+        state.showCharger(state.value.route, place)
+        val parking = NearbyState(state.value.route, open = true, target = NearbyTarget.Parking, asking = true)
+        state.value = state.value.copy(nearby = parking)
+
+        state.showCharger(state.value.route, null)
+
+        assertEquals(parking, state.value.nearby)
+        assertFalse(state.value.toCharger)
+    }
 
     @Test
     fun aDemonstrationUsesNoCharge() =

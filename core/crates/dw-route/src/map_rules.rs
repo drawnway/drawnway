@@ -13,6 +13,7 @@ use serde_json::Value;
 use crate::RouteError;
 use crate::check::{MAX_PROBLEMS, MERGE_GAP_M, ProblemKind, RouteProblem};
 use crate::conditional::{LocalTime, TimedAccess};
+use crate::overpass;
 use crate::provider::query_points;
 use crate::request::{RouteOptions, VehicleKind, VehicleSize};
 use crate::way_match::{Along, ON_WAY_M, along_way, geometry_of};
@@ -170,17 +171,7 @@ pub fn read_map_rules(
     line: &Polyline,
     options: RouteOptions,
 ) -> Result<MapRules, RouteError> {
-    check_size(answer)?;
-    let answer: Value =
-        serde_json::from_slice(answer).map_err(|error| RouteError::Json(Box::new(error)))?;
-    // The service says in a remark that it gave up part way.
-    if answer.get("remark").is_some() {
-        return Err(RouteError::UnknownFormat);
-    }
-    let elements = answer
-        .get("elements")
-        .and_then(Value::as_array)
-        .ok_or(RouteError::UnknownFormat)?;
+    let elements = &overpass::elements(answer)?;
     let mut reading = Reading::of(line, options);
     let mut seen = HashSet::new();
     for element in elements.iter().take(MAX_LISTS * MAX_ELEMENTS) {

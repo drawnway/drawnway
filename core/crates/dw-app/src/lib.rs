@@ -38,7 +38,8 @@ mod zones;
 
 pub use alert_sound::{AlertSound, QuietAlerts};
 pub use alerts::{
-    CameraAhead, CameraKind, CameraRule, HazardAhead, HazardKind, shown_cameras, shown_red_lights,
+    CameraAhead, CameraKind, HazardAhead, HazardKind, shown_cameras, shown_red_lights,
+    shown_zone_gates,
 };
 pub use app::{
     DEFAULT_BREAK_AFTER_MIN, DEFAULT_SPEED_TOLERANCE_KPH, Event, Input, Model, Output,

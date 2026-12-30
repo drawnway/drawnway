@@ -34,7 +34,7 @@ internal class MainCarScreen(
         car.service.collectLatest { service ->
             invalidate()
             val session = service?.session ?: return@collectLatest
-            combine(session.state, session.drive) { state, fix -> carView(state, fix, car.setUp()) to state.preferences.language }
+            combine(session.state, session.drive) { state, current -> carView(state, current, car.setUp()) to state.preferences.language }
                 .distinctUntilChanged()
                 .collect { invalidate() }
         }

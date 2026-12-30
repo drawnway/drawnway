@@ -92,13 +92,13 @@ internal sealed interface CarView {
 
 internal fun carView(
     state: UiState,
-    fix: DriveState?,
+    drive: DriveState?,
     setUp: Boolean,
     round: Rounder = ::shownFor,
     nowMillis: Long = System.currentTimeMillis(),
 ): CarView =
     when {
-        state.phase == Phase.Driving -> drivingView(state, fix, round, nowMillis)
+        state.phase == Phase.Driving -> drivingView(state, drive, round, nowMillis)
         !setUp -> CarView.Setup
         state.phase == Phase.Arrived -> CarView.Arrived(state.route?.title)
         state.phase == Phase.Loading -> CarView.Loading
@@ -110,14 +110,14 @@ internal fun carView(
 
 private fun drivingView(
     state: UiState,
-    fix: DriveState?,
+    drive: DriveState?,
     round: Rounder,
     nowMillis: Long,
 ): CarView {
-    val notice = guidanceNotice(state, fix, round, nowMillis) ?: return CarView.Home(state.problem)
+    val notice = guidanceNotice(state, drive, round, nowMillis) ?: return CarView.Home(state.problem)
     // A notice with a note of its own stands for a state with no turn to show.
     val turn =
-        fix?.next?.takeIf { notice.note == null }?.let {
+        drive?.next?.takeIf { notice.note == null }?.let {
             CarTurn(
                 sign = it.sign,
                 then = it.then,
@@ -131,9 +131,9 @@ private fun drivingView(
     return CarView.Driving(
         notice = notice,
         turn = turn,
-        secondsLeft = fix?.timeLeftS?.takeIf { notice.arrival != null }?.let(::wholeMinutes),
+        secondsLeft = drive?.timeLeftS?.takeIf { notice.arrival != null }?.let(::wholeMinutes),
         destination = state.route?.title,
-        wayBack = fix?.wayBackOffered == true,
+        wayBack = drive?.wayBackOffered == true,
     )
 }
 
@@ -185,9 +185,9 @@ private fun UiState.needsDecision(): Boolean {
 /** The road alert written over the car map, or null. */
 internal fun carAlert(
     state: UiState,
-    fix: DriveState?,
+    drive: DriveState?,
     round: Rounder = ::shownFor,
-): AlertLine? = guidanceNotice(state, fix, round, 0L)?.let(::alertLine)
+): AlertLine? = guidanceNotice(state, drive, round, 0L)?.let(::alertLine)
 
 /** What the car says of a problem. It never asks for typing or for anything on the phone while moving. */
 @StringRes

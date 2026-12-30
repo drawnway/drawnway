@@ -146,7 +146,7 @@ internal fun carTarget(state: UiState): PlaceTarget =
         blocked = state.plan.blockedLines(),
     )
 
-/** The camera or rough stretch ahead, on the part of the map no template covers. */
+/** The camera, bump, mark of the driver or toll ahead, on the part of the map no template covers. */
 @Composable
 private fun BoxScope.CarAlert(
     session: DriveSession,
@@ -155,7 +155,7 @@ private fun BoxScope.CarAlert(
 ) {
     val alerts =
         remember(session) {
-            combine(session.state, session.drive) { state, fix -> carAlert(state, fix)?.let { it to state.preferences.language } }
+            combine(session.state, session.drive) { state, current -> carAlert(state, current)?.let { it to state.preferences.language } }
                 .distinctUntilChanged()
         }
     val alert by alerts.collectAsStateWithLifecycle(null)

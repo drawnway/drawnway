@@ -1,10 +1,11 @@
 //! The range of an electric vehicle on a route, its stops to charge and the charge of its
 //! battery while driving, as records.
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
 use dw_geo::{LatLng, Meters, Polyline};
 
+use crate::locked::Locked;
 use crate::nearby::{Charger, NearbyPlace};
 use crate::planned::RouteHeights;
 use crate::{CoreError, Point, places};
@@ -179,7 +180,7 @@ impl From<dw_route::LiveCharge> for LiveCharge {
 /// The charge of the battery over one drive of one route.
 #[derive(uniffi::Object)]
 pub struct TripCharge {
-    state: Mutex<dw_route::TripCharge>,
+    state: Locked<dw_route::TripCharge>,
 }
 
 #[uniffi::export]
@@ -204,7 +205,7 @@ impl TripCharge {
         let known = Known::of(&line, heights, roads);
         let trip = dw_route::TripCharge::new(line, battery.into(), chargers, &known.ground());
         Ok(Arc::new(Self {
-            state: Mutex::new(trip),
+            state: Locked::new(trip),
         }))
     }
 
@@ -213,13 +214,17 @@ impl TripCharge {
     /// # Errors
     /// [`CoreError::BadPlace`] when the position is not on Earth.
     pub fn moved(&self, at: Point, along_m: f64, off_route: bool) -> Result<LiveCharge, CoreError> {
-        Ok(self.lock().moved(on_earth(at)?, along_m, off_route).into())
+        Ok(self
+            .state
+            .lock()
+            .moved(on_earth(at)?, along_m, off_route)
+            .into())
     }
 
     /// The driver says what the car shows.
     #[must_use]
     pub fn correct(&self, percent: f64) -> LiveCharge {
-        self.lock().correct(percent).into()
+        self.state.lock().correct(percent).into()
     }
 
     /// Takes the `answer` to [`chargers_query`], asked for on the way.
@@ -227,9 +232,9 @@ impl TripCharge {
     /// # Errors
     /// [`CoreError::BadRouteFile`] for an answer that cannot be read.
     pub fn chargers(&self, answer: Vec<u8>, needs: ChargerNeeds) -> Result<LiveCharge, CoreError> {
-        let line = self.lock().line().clone();
+        let line = self.state.lock().line().clone();
         let found = chargers(&line, Some(answer), needs)?;
-        Ok(self.lock().set_chargers(found).into())
+        Ok(self.state.lock().set_chargers(found).into())
     }
 
     /// The charger at `at` is taken or broken.
@@ -237,20 +242,14 @@ impl TripCharge {
     /// # Errors
     /// [`CoreError::BadPlace`] when the place is not on Earth.
     pub fn give_up(&self, at: Point) -> Result<LiveCharge, CoreError> {
-        Ok(self.lock().give_up(on_earth(at)?).into())
+        Ok(self.state.lock().give_up(on_earth(at)?).into())
     }
 
     /// Real use over estimated use, told by the charge `left` at the end. To be kept, and
     /// given back in [`Battery::learned`]. Absent when the trip tells nothing.
     #[must_use]
     pub fn ratio(&self, left: f64) -> Option<f64> {
-        self.lock().ratio(left)
-    }
-}
-
-impl TripCharge {
-    fn lock(&self) -> std::sync::MutexGuard<'_, dw_route::TripCharge> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+        self.state.lock().ratio(left)
     }
 }
 

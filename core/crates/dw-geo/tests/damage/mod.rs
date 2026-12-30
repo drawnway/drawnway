@@ -10,6 +10,8 @@
     clippy::unwrap_used,
     clippy::indexing_slicing,
     clippy::disallowed_methods,
+    clippy::disallowed_types,
+    clippy::print_stderr,
     reason = "a test stops at the first surprise, and this one is told how long to run and times itself"
 )]
 

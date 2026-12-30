@@ -1,5 +1,7 @@
 use std::f64::consts::FRAC_PI_4;
 
+use crate::latlng::EARTH_RADIUS_M;
+use crate::tiles::MAX_LATITUDE;
 use crate::{Bearing, GeoError, LatLng, Meters};
 
 /// Upper bound on points in one line. Route files are untrusted input.
@@ -393,8 +395,6 @@ impl Segment {
 /// How many point checks [`Polyline::simplified`] may spend per point of the line. A road
 /// needs about the logarithm of its point count.
 const SIMPLIFY_WORK_PER_POINT: usize = 64;
-const EARTH_RADIUS_M: f64 = 6_371_008.8;
-const MERCATOR_MAX_LAT: f64 = 85.051_128;
 
 /// Distance in meters from `point` to the place `share` of the way from `a` to `b`, on the
 /// straight stretch a map draws between them.
@@ -421,7 +421,7 @@ fn mercator_y(point: LatLng) -> f64 {
 }
 
 fn mercator_lat(point: LatLng) -> f64 {
-    point.lat().clamp(-MERCATOR_MAX_LAT, MERCATOR_MAX_LAT)
+    point.lat().clamp(-MAX_LATITUDE, MAX_LATITUDE)
 }
 
 /// The closest of `segments` to `position`, the first of those as close. None with none.

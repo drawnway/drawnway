@@ -5,8 +5,8 @@
 
 use std::sync::Arc;
 
-use dw_app::{Input, KeptProblem, KeptStretch, step};
-use dw_geo::{LatLng, Meters, Polyline, Timestamp};
+use dw_app::{Input, KeptProblem, KeptStretch};
+use dw_geo::{LatLng, Meters, Polyline};
 use dw_route::{
     DrawnFile, LocalTime, MapRules, RoadLimits, RouteError, check_route, closures_in_tiles,
     map_rules_query, read_map_rules, rewritten_gpx, road_tiles, road_tiles_in_box,
@@ -135,18 +135,8 @@ impl From<WarnedStretch> for KeptStretch {
 impl State {
     /// Hands the stretches to warn of to a trip that follows the loaded route.
     pub(crate) fn follow_kept(&mut self, now_ms: u64) {
-        let driving = self.route.as_ref().is_some_and(|route| {
-            self.model
-                .trip()
-                .is_some_and(|trip| Arc::ptr_eq(trip.route(), route))
-        });
-        if driving {
-            // Nothing is said from this alone.
-            step(
-                &mut self.model,
-                Input::SetKeptStretches(Arc::clone(&self.kept)),
-                Timestamp::new(now_ms),
-            );
+        if self.is_on_loaded_route() {
+            self.take(Input::SetKeptStretches(Arc::clone(&self.kept)), now_ms);
         }
     }
 }
@@ -159,7 +149,7 @@ impl Core {
         let mut state = self.lock();
         if state.load == load {
             state.kept = stretches.into_iter().map(KeptStretch::from).collect();
-            state.follow_kept(now_ms);
+            state.between(now_ms, |state| state.follow_kept(now_ms));
         }
     }
 }

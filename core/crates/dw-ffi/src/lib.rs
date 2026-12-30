@@ -5,18 +5,16 @@
 //! enum, so the Kotlin and Swift sides stay free of logic too.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, MutexGuard};
 
 use crate::avoid_street::{AvoidedStreet, known};
 use crate::file_parts::RouteNote;
+use crate::locked::Locked;
 pub use assist::{Lane, LaneArrow, LitShare, LowEmission, SignStyle, ZoneOnRoute};
 use dw_app::HazardKind as AppHazardKind;
 use dw_app::KeptStretch;
 use dw_app::Sign as CoreSign;
-use dw_app::{
-    DEFAULT_BREAK_AFTER_MIN, DEFAULT_SPEED_TOLERANCE_KPH, Effect, EffectId, EffectResult, Event,
-    Input, Model, Output, RoadLimitShown, Settings, WayBackMode, step,
-};
+use dw_app::{Effect, EffectId, EffectResult, Event, Input, Model, Output, Settings, step};
 use dw_geo::{
     Area, Bearing, Kph, LatLng, Meters, PlaceError, Polyline, Seconds, Timestamp, corridor_areas,
     parse_place, place_name,
@@ -46,6 +44,7 @@ mod file_parts;
 mod junction;
 mod limits;
 mod link;
+mod locked;
 mod nearby;
 mod note;
 mod opening_hours;
@@ -1057,25 +1056,38 @@ struct State {
     notes: Vec<LineNote>,
     /// The last step failed.
     failed: bool,
+    /// What came of the inputs that are not answered with an [`Update`]. It goes out with the
+    /// next one.
+    held: Output,
 }
 
 impl State {
+    /// Takes an input whose call has no [`Update`] to answer with.
+    fn take(&mut self, input: Input, now_ms: u64) {
+        let output = step(&mut self.model, input, Timestamp::new(now_ms));
+        self.hold(output);
+    }
+
+    fn hold(&mut self, output: Output) {
+        append(&mut self.held, output);
+    }
+
+    /// Runs `act` between two answers. A defect of ours in it does not end the trip, as in
+    /// [`guarded`].
+    fn between(&mut self, now_ms: u64, act: impl FnOnce(&mut Self)) {
+        if catch_unwind(AssertUnwindSafe(|| act(self))).is_err() {
+            let output = recover(self, now_ms);
+            self.hold(output);
+        }
+    }
+
     /// Gives a trip along the loaded route what was read beside that route.
     fn hand_beside(&mut self, now_ms: u64) {
-        if !self
-            .route
-            .as_ref()
-            .is_some_and(|route| self.is_driving(route))
-        {
+        if !self.is_on_loaded_route() {
             return;
         }
         if let Some(beside) = self.beside.clone() {
-            // Nothing is said or shown from this alone: the answer of the start stands.
-            step(
-                &mut self.model,
-                Input::SetRoadPoints(beside),
-                Timestamp::new(now_ms),
-            );
+            self.take(Input::SetRoadPoints(beside), now_ms);
         }
         self.follow_limits(now_ms);
         self.follow_rules(now_ms);
@@ -1341,7 +1353,7 @@ pub fn route_areas(
 /// The app core. One per process; every method is safe to call from any thread.
 #[derive(uniffi::Object)]
 pub struct Core {
-    state: Mutex<State>,
+    state: Locked<State>,
 }
 
 impl std::fmt::Debug for Core {
@@ -1361,30 +1373,13 @@ impl Core {
     pub fn new(language_tag: &str) -> Result<Arc<Self>, CoreError> {
         let settings = Settings {
             locale: Some(Locale::negotiate(language_tag)),
-            verbosity: Verbosity::Full,
-            units: CoreUnits::Metric,
-            speed_tolerance_kph: DEFAULT_SPEED_TOLERANCE_KPH,
-            speed_tolerance_percent: 0,
-            speed_limit_kph: None,
-            break_after_min: Some(DEFAULT_BREAK_AFTER_MIN),
-            camera_alerts: true,
-            red_light_alerts: true,
-            zone_alerts: true,
-            bump_alerts: true,
-            crossing_alerts: true,
-            rough_alerts: true,
-            closed_alerts: true,
-            road_limit: RoadLimitShown::default(),
-            sign_warning: false,
-            way_back: WayBackMode::default(),
-            assists: dw_app::Assists::default(),
-            quiet: dw_app::QuietAlerts::default(),
+            ..Settings::default()
         };
         let model = Model::new(settings).map_err(|error| CoreError::Startup {
             reason: chain(&error),
         })?;
         Ok(Arc::new(Self {
-            state: Mutex::new(State {
+            state: Locked::new(State {
                 model,
                 route: None,
                 kind: RouteKind::Drawn,
@@ -1395,6 +1390,7 @@ impl Core {
                 kept: Arc::default(),
                 notes: Vec::new(),
                 failed: false,
+                held: Output::default(),
             }),
         }))
     }
@@ -1665,7 +1661,7 @@ impl Core {
                 };
                 advance(&mut state, Input::Location(fix), now_ms)
             }
-            Err(_) => update(&state.model, Vec::new(), Vec::new()),
+            Err(_) => reply(&mut state, Output::default()),
         }
     }
 
@@ -1773,10 +1769,8 @@ impl Core {
 }
 
 impl Core {
-    /// A panic in another call must not take guidance down with it: the state is still the
-    /// last consistent one the core wrote, so keep using it.
-    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock()
     }
 }
 
@@ -1797,17 +1791,34 @@ fn guarded(state: &mut State, now_ms: u64, act: impl FnOnce(&mut Model) -> Outpu
     } else {
         recover(state, now_ms)
     };
-    let events = output.events.into_iter().map(CoreEvent::from).collect();
-    let effects = output.effects.into_iter().map(CoreEffect::from).collect();
+    reply(state, output)
+}
+
+/// The answer to a call: what was held since the last one, and then what came of this one.
+fn reply(state: &mut State, output: Output) -> Update {
+    let parts = [std::mem::take(&mut state.held), output];
+    let events = parts.iter().flat_map(|part| part.events.iter().copied());
+    let events = events.map(CoreEvent::from).collect();
+    let effects = parts.into_iter().flat_map(|part| part.effects);
+    let effects = effects.map(CoreEffect::from).collect();
     update(&state.model, events, effects)
 }
 
+fn append(first: &mut Output, then: Output) {
+    first.events.extend(then.events);
+    first.effects.extend(then.effects);
+}
+
+/// Starts the core over. What was held before stays held, and is older than this answer.
 fn recover(state: &mut State, now_ms: u64) -> Output {
+    let before = std::mem::take(&mut state.held);
     let now = Timestamp::new(now_ms);
     let again = std::mem::replace(&mut state.failed, true);
     let mut output = state.model.recover(again, now).unwrap_or_default();
     // What was read beside the route may be what the core fails on. Guidance goes on without it.
     let handed = !again && catch_unwind(AssertUnwindSafe(|| state.hand_beside(now_ms))).is_ok();
+    // To be told after the recovery, which stops whatever was being said.
+    append(&mut output, std::mem::replace(&mut state.held, before));
     if !handed {
         (state.beside, state.limits, state.rules) = (None, None, None);
         state.notes.clear();
@@ -2008,11 +2019,9 @@ impl Core {
             return Err(CoreError::OtherRoute);
         }
         state.beside = Some(Arc::clone(&points));
-        step(
-            &mut state.model,
-            Input::SetRoadPoints(points),
-            Timestamp::new(now_ms),
-        );
+        state.between(now_ms, |state| {
+            state.take(Input::SetRoadPoints(points), now_ms);
+        });
         drop(state);
         Ok(marks)
     }
@@ -2027,7 +2036,7 @@ impl Core {
         let route = state.route.clone().ok_or(CoreError::NoRoute)?;
         let kind = state.kind;
         let started = advance(&mut state, input(route, kind), now_ms);
-        state.hand_beside(now_ms);
+        state.between(now_ms, |state| state.hand_beside(now_ms));
         Ok(started)
     }
 }
@@ -2411,6 +2420,105 @@ mod tests {
         assert!(again.drive.is_none(), "its place is looked for anew");
         let drive = on_first_leg(&core, 310).drive.expect("the trip goes on");
         assert!((drive.remaining_m - 990.0).abs() < 15.0);
+    }
+
+    /// The voice says every sentence to its end at once.
+    fn hear(core: &Core, update: &Update, now_ms: u64) {
+        for effect in &update.effects {
+            if let CoreEffect::Speak { id, .. } = effect {
+                core.speech_finished(*id, true, now_ms);
+            }
+        }
+    }
+
+    /// Drives onto the route and then leaves it, for `seconds` after the first position off it.
+    fn leave_the_route(core: &Core, seconds: u64) -> Vec<Update> {
+        for step in 0..=30_u32 {
+            let update = on_first_leg(core, step * 10);
+            hear(core, &update, u64::from(step) * 1_000);
+        }
+        let away = |second: u64| {
+            let fix = LocationFix {
+                lat: 400.0 / 111_195.0,
+                lng: 300.0 / 111_195.0,
+                accuracy_m: 5.0,
+                speed_mps: Some(10.0),
+                bearing_deg: Some(0.0),
+                time_ms: second * 1_000,
+            };
+            let update = core.location(fix, second * 1_000);
+            hear(core, &update, second * 1_000);
+            update
+        };
+        (31..=31 + seconds).map(away).collect()
+    }
+
+    fn says(update: &Update, words: &str) -> bool {
+        update
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CoreEffect::Speak { text, .. } if text.contains(words)))
+    }
+
+    #[test]
+    fn what_is_said_while_the_road_is_being_read_reaches_the_driver() {
+        let core = Core::new("en").unwrap();
+        core.load_route(&gpx(), false).unwrap();
+        core.start_trip(0).unwrap();
+        let left = leave_the_route(&core, 60);
+        let told = left
+            .iter()
+            .position(|update| says(update, "left the route"))
+            .expect("the driver is told of leaving");
+
+        // The same drive, with an answer about the road read at the moment the position that tells came.
+        let core = Core::new("en").unwrap();
+        core.load_route(&gpx(), false).unwrap();
+        core.start_trip(0).unwrap();
+        let before = u64::try_from(told).unwrap() - 1;
+        assert!(
+            !leave_the_route(&core, before)
+                .iter()
+                .any(|update| says(update, "left the route"))
+        );
+        let now_ms = (32 + before) * 1_000;
+        core.set_warned_stretches(1, Vec::new(), now_ms);
+
+        assert!(says(&core.tick(now_ms + 1), "left the route"));
+    }
+
+    #[test]
+    fn what_was_held_before_a_failure_goes_out_before_the_recovery() {
+        let core = Core::new("en").unwrap();
+        core.load_route(&gpx(), false).unwrap();
+        core.start_trip(0).unwrap();
+        {
+            let mut state = core.lock();
+            state.held.events.push(Event::Arrived);
+            state.between(1_000, |_| panic!("a defect"));
+        }
+
+        let events = core.tick(2_000).events;
+        assert_eq!(events, vec![CoreEvent::Arrived, CoreEvent::Recovered]);
+    }
+
+    #[test]
+    fn what_was_held_goes_out_with_the_answer_to_a_position_that_is_ignored() {
+        let core = Core::new("en").unwrap();
+        core.lock().held.events.push(Event::Arrived);
+        let nowhere = LocationFix {
+            lat: f64::NAN,
+            lng: 0.0,
+            accuracy_m: 5.0,
+            speed_mps: None,
+            bearing_deg: None,
+            time_ms: 1_000,
+        };
+
+        assert_eq!(
+            core.location(nowhere, 1_000).events,
+            vec![CoreEvent::Arrived]
+        );
     }
 
     #[test]

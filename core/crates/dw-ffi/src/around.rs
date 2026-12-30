@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-use dw_app::{CameraRule, Input, shown_cameras, shown_red_lights, step};
-use dw_geo::{LatLng, Timestamp};
+use dw_app::{Input, shown_cameras, shown_red_lights, shown_zone_gates};
+use dw_geo::LatLng;
 use dw_route::{
     RoadPoints, closed_roads_around, read_road_here, road_points_around, road_tiles_around,
 };
@@ -58,12 +58,9 @@ impl RoadMarks {
                 .copied()
                 .map(point)
                 .collect(),
-            zones: if CameraRule::of(&points.countries) == CameraRule::Exact {
-                let gates = points.zone_starts.iter().chain(&points.zone_ends);
-                gates.map(|gate| point(gate.position)).collect()
-            } else {
-                Vec::new()
-            },
+            zones: shown_zone_gates(points)
+                .map(|gate| point(gate.position))
+                .collect(),
             signals: points.signals.iter().copied().map(point).collect(),
             bumps: points.bumps.iter().copied().map(point).collect(),
             crossings: points.crossings.iter().copied().map(point).collect(),
@@ -102,11 +99,9 @@ impl Core {
 
     /// Takes the answer to [`Self::road_here_query`]. An empty one says there was none.
     pub fn set_road_here(&self, answer: &[u8], now_ms: u64) {
-        step(
-            &mut self.lock().model,
-            Input::SetLimitHere(read_road_here(answer)),
-            Timestamp::new(now_ms),
-        );
+        self.lock().between(now_ms, |state| {
+            state.take(Input::SetLimitHere(read_road_here(answer)), now_ms);
+        });
     }
 
     /// Takes the files [`Self::around_due`] named, with the place it named. Answers with what
@@ -130,11 +125,9 @@ impl Core {
         // The files are read with the core free: a position must not wait for it.
         let points = Arc::new(road_points_around(&files, at)?);
         let marks = RoadMarks::of(&points);
-        step(
-            &mut self.lock().model,
-            Input::SetAroundPoints { points, at },
-            Timestamp::new(now_ms),
-        );
+        self.lock().between(now_ms, |state| {
+            state.take(Input::SetAroundPoints { points, at }, now_ms);
+        });
         Ok(marks)
     }
 
@@ -159,11 +152,9 @@ impl Core {
         let files: Vec<&[u8]> = files.iter().map(Vec::as_slice).collect();
         // Read with the core free, as the points are.
         let roads = Arc::new(closed_roads_around(&files, at, options.into())?);
-        step(
-            &mut self.lock().model,
-            Input::SetClosedAround { roads, at },
-            Timestamp::new(now_ms),
-        );
+        self.lock().between(now_ms, |state| {
+            state.take(Input::SetClosedAround { roads, at }, now_ms);
+        });
         Ok(())
     }
 }

@@ -281,10 +281,12 @@ impl Core {
             },
             now_ms,
         );
-        state.follow_limits(now_ms);
-        state.follow_rules(now_ms);
-        state.follow_kept(now_ms);
-        state.follow_notes(now_ms);
+        state.between(now_ms, |state| {
+            state.follow_limits(now_ms);
+            state.follow_rules(now_ms);
+            state.follow_kept(now_ms);
+            state.follow_notes(now_ms);
+        });
         Ok(changed)
     }
 }

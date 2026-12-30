@@ -6,24 +6,51 @@ import app.drawnway.core.CameraAhead
 import app.drawnway.core.HazardAhead
 import app.drawnway.core.HazardKind
 import app.drawnway.core.OwnAlertAhead
+import app.drawnway.core.OwnAlertKind
 
-/** The mark of the driver's own to show: a camera hides it only while the camera is the nearer one. */
-internal fun ownAlertShown(
-    camera: CameraAhead?,
-    own: OwnAlertAhead?,
-): OwnAlertAhead? = own?.takeIf { it.distanceM < (camera?.distanceM ?: Double.POSITIVE_INFINITY) }
+/** The one thing on the road ahead to warn of, wherever the trip is shown. */
+internal sealed interface RoadAhead {
+    data class Hazard(
+        val ahead: HazardAhead,
+    ) : RoadAhead
+
+    data class Own(
+        val ahead: OwnAlertAhead,
+    ) : RoadAhead
+
+    data class Camera(
+        val ahead: CameraAhead,
+    ) : RoadAhead
+}
 
 /**
- * What comes first on the road is shown first: a camera on the route hides only what is not nearer than it.
- * A stretch where speed is checked has no distance and may last long: it hides nothing.
+ * What comes first on the road is told first. A camera hides what is not nearer than it, unless it is
+ * only near the route or has no distance: a stretch where speed is checked may last long.
  */
-internal fun hazardShown(
+internal fun roadAhead(
     camera: CameraAhead?,
     hazard: HazardAhead?,
-): HazardAhead? {
+    own: OwnAlertAhead?,
+): RoadAhead? {
+    val hazardM = hazard?.distanceM ?: Double.POSITIVE_INFINITY
+    val ownM = own?.distanceM ?: Double.POSITIVE_INFINITY
     val cameraM = camera?.takeUnless { it.near }?.distanceM ?: Double.POSITIVE_INFINITY
-    return hazard?.takeIf { it.distanceM < cameraM }
+    return when {
+        hazard != null && hazardM < cameraM && hazardM <= ownM -> RoadAhead.Hazard(hazard)
+        own != null && ownM < cameraM -> RoadAhead.Own(own)
+        else -> camera?.let(RoadAhead::Camera)
+    }
 }
+
+/** The line of the notification for a mark of the driver's own, with the distance in it. */
+@get:StringRes
+internal val OwnAlertKind.noticeLine: Int
+    get() =
+        when (this) {
+            OwnAlertKind.HOLE -> R.string.notice_own_hole
+            OwnAlertKind.BUMP -> R.string.notice_bump
+            OwnAlertKind.CAMERA -> R.string.notice_camera
+        }
 
 @get:StringRes
 internal val HazardKind.aheadName: Int

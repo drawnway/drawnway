@@ -2,6 +2,11 @@
 //! between public landmarks. A real recorded drive shows where someone lives, so a file
 //! that leaves these areas fails the build.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "a test of the files kept in the repository, never part of the core"
+)]
+
 use std::fs;
 use std::path::Path;
 

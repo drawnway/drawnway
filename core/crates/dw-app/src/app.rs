@@ -272,6 +272,7 @@ pub enum Event {
 
 /// The result of one step.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[must_use = "an effect that is dropped is a sentence the driver never hears"]
 pub struct Output {
     pub events: Vec<Event>,
     /// Work for the platform, in the order it must be started.
@@ -1033,9 +1034,20 @@ impl Model {
         output.events = vec![Event::Recovered];
         Ok(output)
     }
+
+    /// What was timed is of other words now.
+    fn forget_timed_sentence(&mut self) {
+        if let Some(trip) = self.trip.as_mut() {
+            trip.forget_sentence();
+        }
+    }
 }
 
 /// Advances the app by one input. `now` is the only source of time.
+#[expect(
+    clippy::too_many_lines,
+    reason = "an arm for each input, so that the compiler finds one that is forgotten"
+)]
 pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
     let mut output = Output::default();
     match input {
@@ -1072,16 +1084,28 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::RepeatPrompt => say_maneuver(model, 0, now, &mut output),
         Input::SayWhatFollows => say_maneuver(model, 1, now, &mut output),
         Input::Location(fix) => on_location(model, &fix, now, &mut output),
-        voice @ (Input::SetLocale(_) | Input::SetVerbosity(_)) => {
-            change_voice(model, &voice, &mut output);
+        Input::SetLocale(locale) => {
+            model.settings.locale = Some(locale);
+            model.forget_timed_sentence();
         }
+        Input::SetVerbosity(verbosity) => set_verbosity(model, verbosity, &mut output),
         Input::SetClipLocale(locale) => model.clip_locale = locale,
         Input::SetUnits(units) => change_units(model, units, now, &mut output),
-        speed @ (Input::SetSpeedTolerance(_)
-        | Input::SetSpeedTolerancePercent(_)
-        | Input::SetSignWarning(_)
-        | Input::SetSpeedLimit(_)) => {
-            change_speed_warning(model, &speed);
+        // The speed now is judged again after each choice of what to be warned of about it.
+        Input::SetSpeedTolerance(kph) => {
+            model.settings.speed_tolerance_kph = kph.min(MAX_SPEED_TOLERANCE_KPH);
+            judge_speed(model, now, &mut output);
+        }
+        Input::SetSpeedTolerancePercent(percent) => {
+            model.settings.speed_tolerance_percent = percent.min(MAX_SPEED_TOLERANCE_PERCENT);
+            judge_speed(model, now, &mut output);
+        }
+        Input::SetSignWarning(on) => {
+            model.settings.sign_warning = on;
+            judge_speed(model, now, &mut output);
+        }
+        Input::SetSpeedLimit(limit) => {
+            model.settings.speed_limit_kph = limit;
             judge_speed(model, now, &mut output);
         }
         Input::SetMissedTurns(mut places) => {
@@ -1100,8 +1124,10 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             model.rejoining.failed(needed);
         }
         Input::SetWayBackMode(mode) => model.settings.way_back = mode,
-        charge @ (Input::SetChargerStop(_) | Input::SayChargeShort) => {
-            take_charge(model, &charge, now, &mut output);
+        Input::SetChargerStop(on) => model.rejoining.set_to_charger(on),
+        Input::SayChargeShort => {
+            model.when_quiet = Some(Status::ChargeShort);
+            say_when_quiet(model, now, &mut output);
         }
         Input::SetAroundPoints { points, at } => {
             if let Some(free) = model.free.as_mut() {
@@ -1124,13 +1150,18 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::SetRoadLimitShown(shown) => model.settings.road_limit = shown,
         Input::SetOwnAlerts(points) => model.own.set(points),
         Input::Tick => tick(model, now, &mut output),
-        help @ (Input::SetClock { .. }
-        | Input::SetRoadRules(_)
-        | Input::SetKeptStretches(_)
-        | Input::SetAssist(..)
-        | Input::SetAlertSound(..)
-        | Input::CloseNotice(_)) => {
-            take_help(model, help, now);
+        Input::SetClock {
+            unix_ms,
+            utc_offset_min,
+        } => model.clock = Some(Clock::new(unix_ms, utc_offset_min, now.mono_ms)),
+        Input::SetRoadRules(rules) => take_road_rules(model, rules),
+        Input::SetKeptStretches(stretches) => model.kept.take(stretches),
+        Input::SetAssist(assist, on) => model.settings.assists.set(assist, on),
+        Input::SetAlertSound(kind, said) => model.settings.quiet.set(kind, said),
+        Input::CloseNotice(notice) => {
+            if let Some(view) = model.whole_view() {
+                model.closed.close(notice, &view, now.mono_ms);
+            }
         }
         Input::EffectResult { id, result } => effect_ended(model, id, result, now, &mut output),
     }
@@ -1138,34 +1169,6 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
     follow_closed(model, now);
     output.wake_at_ms = model.wake_at_ms();
     output
-}
-
-/// What the driver chose to be warned of about the speed. The speed now is judged again after it.
-fn change_speed_warning(model: &mut Model, input: &Input) {
-    let settings = &mut model.settings;
-    match *input {
-        Input::SetSpeedTolerance(kph) => {
-            settings.speed_tolerance_kph = kph.min(MAX_SPEED_TOLERANCE_KPH);
-        }
-        Input::SetSpeedTolerancePercent(percent) => {
-            settings.speed_tolerance_percent = percent.min(MAX_SPEED_TOLERANCE_PERCENT);
-        }
-        Input::SetSignWarning(on) => settings.sign_warning = on,
-        Input::SetSpeedLimit(limit) => settings.speed_limit_kph = limit,
-        _ => {}
-    }
-}
-
-/// What an electric car's battery asks of the trip.
-fn take_charge(model: &mut Model, input: &Input, now: Timestamp, output: &mut Output) {
-    match *input {
-        Input::SetChargerStop(on) => model.rejoining.set_to_charger(on),
-        Input::SayChargeShort => {
-            model.when_quiet = Some(Status::ChargeShort);
-            say_when_quiet(model, now, output);
-        }
-        _ => {}
-    }
 }
 
 /// Says what was left for a quiet moment, once.
@@ -1185,22 +1188,12 @@ fn say_when_quiet(model: &mut Model, now: Timestamp, output: &mut Output) {
     }
 }
 
-/// The language or how much is said changed.
-fn change_voice(model: &mut Model, input: &Input, output: &mut Output) {
-    match *input {
-        Input::SetLocale(locale) => model.settings.locale = Some(locale),
-        Input::SetVerbosity(verbosity) => {
-            model.settings.verbosity = verbosity;
-            if matches!(verbosity, Verbosity::AlertsOnly | Verbosity::Mute) {
-                model.speech.clear(&mut output.effects);
-            }
-        }
-        _ => return,
+fn set_verbosity(model: &mut Model, verbosity: Verbosity, output: &mut Output) {
+    model.settings.verbosity = verbosity;
+    if matches!(verbosity, Verbosity::AlertsOnly | Verbosity::Mute) {
+        model.speech.clear(&mut output.effects);
     }
-    // What was timed is of other words now.
-    if let Some(trip) = model.trip.as_mut() {
-        trip.forget_sentence();
-    }
+    model.forget_timed_sentence();
 }
 
 /// Forgets the closed notices of what is now behind the driver.
@@ -1379,27 +1372,6 @@ fn effect_ended(
     }
 }
 
-/// Takes what the helps of [`Assists`] are told.
-fn take_help(model: &mut Model, input: Input, now: Timestamp) {
-    match input {
-        Input::SetClock {
-            unix_ms,
-            utc_offset_min,
-        } => model.clock = Some(Clock::new(unix_ms, utc_offset_min, now.mono_ms)),
-        Input::SetRoadRules(rules) => take_road_rules(model, rules),
-        Input::SetKeptStretches(stretches) => model.kept.take(stretches),
-        Input::SetAssist(assist, on) => model.settings.assists.set(assist, on),
-        Input::SetAlertSound(kind, said) => model.settings.quiet.set(kind, said),
-        Input::CloseNotice(notice) => {
-            if let Some(view) = model.whole_view() {
-                model.closed.close(notice, &view, now.mono_ms);
-            }
-        }
-        // Every other input is taken by `step` itself.
-        _ => {}
-    }
-}
-
 /// Keeps what holds on stretches of the route of the trip. A trip straight to a place has
 /// no route.
 fn take_road_rules(model: &mut Model, rules: Arc<RoadRules>) {
@@ -1440,7 +1412,6 @@ fn take_road_limits(model: &mut Model, route: Arc<Route>, limits: Arc<RoadLimits
     });
 }
 
-/// Guidance goes quiet until the driver takes the trip up again.
 /// Moves on the estimate of where the vehicle is, while no position comes.
 fn coast(model: &mut Model, now: Timestamp, silent_ms: u64) {
     if !model.active() || model.paused || silent_ms < COAST_AFTER_MS {

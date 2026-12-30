@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.R
+import app.drawnway.RoadAhead
 import app.drawnway.aheadName
 import app.drawnway.core.CameraAhead
 import app.drawnway.core.CameraKind
@@ -37,9 +38,8 @@ import app.drawnway.core.DriveState
 import app.drawnway.core.HazardAhead
 import app.drawnway.core.SignStyle
 import app.drawnway.core.ZoneAhead
-import app.drawnway.hazardShown
 import app.drawnway.mapIcon
-import app.drawnway.ownAlertShown
+import app.drawnway.roadAhead
 import kotlinx.coroutines.flow.StateFlow
 
 private val ALERT_ICON = 44.dp
@@ -55,24 +55,13 @@ internal val LocalCloseNotice = staticCompositionLocalOf<(DriveNotice) -> Unit> 
 @Composable
 internal fun PointAlertCard(drive: StateFlow<DriveState?>) {
     val state = drive.collectAsStateWithLifecycle().value ?: return
-    val hazard = hazardShown(state.camera, state.hazard)
     val close = LocalCloseNotice.current
     // One card at a time, for what comes first. The next one takes its place once it is passed.
-    val own = ownAlertShown(state.camera, state.own)
-    when {
-        hazard != null && hazard.distanceM <= (own?.distanceM ?: Double.POSITIVE_INFINITY) -> {
-            HazardCard(hazard) {
-                close(DriveNotice.HAZARD)
-            }
-        }
-
-        own != null -> {
-            OwnAlertCard(own)
-        }
-
-        else -> {
-            state.camera?.let { camera -> CameraCard(camera, state.signStyle) { close(DriveNotice.CAMERA) } }
-        }
+    when (val ahead = roadAhead(state.camera, state.hazard, state.own)) {
+        is RoadAhead.Hazard -> HazardCard(ahead.ahead) { close(DriveNotice.HAZARD) }
+        is RoadAhead.Own -> OwnAlertCard(ahead.ahead)
+        is RoadAhead.Camera -> CameraCard(ahead.ahead, state.signStyle) { close(DriveNotice.CAMERA) }
+        null -> Unit
     }
 }
 

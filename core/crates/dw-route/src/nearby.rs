@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::electric::{Charger, charger_of};
 use crate::line_notes::{openable, waypoint_marks};
+use crate::overpass;
 use crate::provider::query_points;
 use crate::xml::{check_size, clean_name};
 use crate::{DrawnFile, RouteError};
@@ -102,6 +103,12 @@ pub struct NearbyPlace {
 /// it. Absent when nothing of the route is left.
 #[must_use]
 pub fn along_query(line: &Polyline, kind: NearbyKind, from: Meters) -> Option<String> {
+    Some(query(&around_line(line, from)?, kind))
+}
+
+/// The filter for what is beside the next stretch of `line`, from `from` along it. Absent when
+/// nothing of the route is left.
+pub(crate) fn around_line(line: &Polyline, from: Meters) -> Option<String> {
     let (points, tolerance) = query_points(&stretch(line, from)?);
     let reach = BESIDE_M + tolerance;
     let mut around = String::new();
@@ -109,7 +116,7 @@ pub fn along_query(line: &Polyline, kind: NearbyKind, from: Meters) -> Option<St
         // Writing to a String cannot fail.
         let _ = write!(around, ",{:.5},{:.5}", point.lat(), point.lng());
     }
-    Some(query(&format!("(around:{reach:.0}{around})"), kind))
+    Some(format!("(around:{reach:.0}{around})"))
 }
 
 /// The query for the car parks around `destination`.
@@ -123,9 +130,12 @@ pub fn parking_query(destination: LatLng) -> String {
     query(&around, NearbyKind::Parking)
 }
 
+/// What every query for places begins with.
+pub(crate) const QUERY_HEAD: &str = "[out:json][timeout:25];";
+
 fn query(around: &str, kind: NearbyKind) -> String {
     format!(
-        "[out:json][timeout:25];nwr{around}{};out center {MAX_ELEMENTS};",
+        "{QUERY_HEAD}nwr{around}{};out center {MAX_ELEMENTS};",
         kind.filter()
     )
 }
@@ -314,17 +324,7 @@ pub(crate) fn read_elements(
     kind: NearbyKind,
     most: usize,
 ) -> Result<(Vec<NearbyPlace>, usize), RouteError> {
-    check_size(answer)?;
-    let answer: Value =
-        serde_json::from_slice(answer).map_err(|error| RouteError::Json(Box::new(error)))?;
-    // The service says in a remark that it gave up part way. Such a list is not kept.
-    if answer.get("remark").is_some() {
-        return Err(RouteError::UnknownFormat);
-    }
-    let elements = answer
-        .get("elements")
-        .and_then(Value::as_array)
-        .ok_or(RouteError::UnknownFormat)?;
+    let elements = &overpass::elements(answer)?;
     let places = elements
         .iter()
         .take(most)

@@ -96,10 +96,11 @@ class GuidanceNoticeTest {
         val bump = HazardAhead(HazardKind.SPEED_BUMP, distanceM = 121.0, lengthM = null)
         val far = CameraAhead(CameraKind.SPEED, distanceM = 301.0, limitKph = null)
         val camera = far.copy(distanceM = 60.0)
-        assertEquals(bump, hazardShown(null, bump))
-        assertEquals(bump, hazardShown(far, bump))
-        assertNull(hazardShown(camera, bump))
-        assertNull(hazardShown(far.copy(distanceM = 121.0), bump))
+        val asFar = far.copy(distanceM = 121.0)
+        assertEquals(RoadAhead.Hazard(bump), roadAhead(null, bump, null))
+        assertEquals(RoadAhead.Hazard(bump), roadAhead(far, bump, null))
+        assertEquals(RoadAhead.Camera(camera), roadAhead(camera, bump, null))
+        assertEquals(RoadAhead.Camera(asFar), roadAhead(asFar, bump, null))
         assertEquals(HazardNotice(HazardKind.SPEED_BUMP, shown(120.0)), notice(driving, fix(40.0).copy(hazard = bump))?.hazard)
         assertNull(notice(driving, fix(40.0).copy(camera = camera, hazard = bump))?.hazard)
     }
@@ -108,18 +109,38 @@ class GuidanceNoticeTest {
     fun aMarkOfTheDriverIsHiddenOnlyByANearerCamera() {
         val hole = OwnAlertAhead(id = 1uL, kind = OwnAlertKind.HOLE, distanceM = 60.0)
         val far = CameraAhead(CameraKind.SPEED, distanceM = 600.0, limitKph = null)
-        assertEquals(hole, ownAlertShown(far, hole))
-        assertNull(ownAlertShown(far.copy(distanceM = 40.0), hole))
-        assertEquals(hole, ownAlertShown(far.copy(distanceM = null), hole))
-        assertEquals(hole, ownAlertShown(null, hole))
-        assertNull(ownAlertShown(far, null))
+        val nearer = far.copy(distanceM = 40.0)
+        assertEquals(RoadAhead.Own(hole), roadAhead(far, null, hole))
+        assertEquals(RoadAhead.Camera(nearer), roadAhead(nearer, null, hole))
+        assertEquals(RoadAhead.Own(hole), roadAhead(far.copy(distanceM = null), null, hole))
+        assertEquals(RoadAhead.Own(hole), roadAhead(null, null, hole))
+        assertEquals(RoadAhead.Camera(far), roadAhead(far, null, null))
+        assertNull(roadAhead(null, null, null))
+    }
+
+    @Test
+    fun aCameraOnlyNearTheRouteDoesNotHideAMarkOfTheDriver() {
+        val hole = OwnAlertAhead(id = 1uL, kind = OwnAlertKind.HOLE, distanceM = 60.0)
+        val beside = CameraAhead(CameraKind.SPEED, distanceM = 40.0, limitKph = null, near = true)
+        assertEquals(RoadAhead.Own(hole), roadAhead(beside, null, hole))
+    }
+
+    @Test
+    fun ofABumpOfTheMapAndAMarkOfTheDriverTheNearerIsTold() {
+        val bump = HazardAhead(HazardKind.SPEED_BUMP, distanceM = 121.0, lengthM = null)
+        val hole = OwnAlertAhead(id = 1uL, kind = OwnAlertKind.HOLE, distanceM = 60.0)
+        val told = notice(driving, fix(40.0).copy(hazard = bump, own = hole))
+        assertNull(told?.hazard)
+        assertEquals(OwnAlertNotice(OwnAlertKind.HOLE, shown(60.0)), told?.own)
+        assertEquals(AlertLine(R.string.notice_own_hole, shown(60.0)), told?.let(::alertLine))
+        assertEquals(RoadAhead.Hazard(bump), roadAhead(null, bump, hole.copy(distanceM = 121.0)))
     }
 
     @Test
     fun aStretchWhereSpeedIsCheckedHidesNothingOnTheRoad() {
         val bump = HazardAhead(HazardKind.SPEED_BUMP, distanceM = 121.0, lengthM = null)
         val zone = CameraAhead(CameraKind.SPEED, distanceM = null, limitKph = null)
-        assertEquals(bump, hazardShown(zone, bump))
+        assertEquals(RoadAhead.Hazard(bump), roadAhead(zone, bump, null))
         val both =
             GuidanceNotice(
                 R.string.navigation_active,

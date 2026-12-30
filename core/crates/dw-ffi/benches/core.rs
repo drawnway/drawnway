@@ -4,7 +4,8 @@
 //! Run from `core/`: `cargo bench -p dw-ffi --bench core`.
 #![expect(
     clippy::unwrap_used,
-    reason = "a benchmark: a broken setup should stop it"
+    clippy::print_stderr,
+    reason = "a benchmark: a broken setup should stop it, and it tells the size of what is kept"
 )]
 
 use std::fmt::Write as _;

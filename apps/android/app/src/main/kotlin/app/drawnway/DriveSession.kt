@@ -10,7 +10,6 @@ import app.drawnway.core.CoreEvent
 import app.drawnway.core.CoreException
 import app.drawnway.core.DriveNotice
 import app.drawnway.core.DriveState
-import app.drawnway.core.Language
 import app.drawnway.core.LocationFix
 import app.drawnway.core.Point
 import app.drawnway.core.Talk
@@ -974,15 +973,6 @@ internal fun UiState.languageTag(): String =
             .configuration.locales[0]
             .toLanguageTag()
 
-/** The core picks the closest language it speaks; English when there is none. */
-internal fun coreLanguage(tag: String): Language =
-    when (Locale.forLanguageTag(tag).language) {
-        "pt" -> Language.PORTUGUESE_BRAZIL
-        "es" -> Language.SPANISH
-        "zh" -> Language.CHINESE_SIMPLIFIED
-        else -> Language.ENGLISH
-    }
-
 private fun Location.toCoreFix() =
     LocationFix(
         lat = latitude,
@@ -992,12 +982,3 @@ private fun Location.toCoreFix() =
         bearingDeg = if (hasBearing()) bearing.toDouble() else null,
         timeMs = (elapsedRealtimeNanos / NANOS_PER_MILLI).toULong(),
     )
-
-/** The tag the core speaks a language with, which is the voice the engine is asked for. */
-internal fun Language.spokenTag(): String =
-    when (this) {
-        Language.ENGLISH -> "en"
-        Language.PORTUGUESE_BRAZIL -> "pt-BR"
-        Language.SPANISH -> "es"
-        Language.CHINESE_SIMPLIFIED -> "zh-CN"
-    }

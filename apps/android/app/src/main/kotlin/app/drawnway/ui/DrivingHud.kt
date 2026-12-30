@@ -141,7 +141,7 @@ internal fun DrivingPanel(
             modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
         )
     }
-    if (current != null && !trip.paused) ChargeDriving(actions.electric)
+    if (current != null && !trip.paused) ChargeDriving(actions.electric, current.offRoute)
     // Paused, with no signal or before a position confirms the place again, the time left is an
     // old one, and a demo arrives nowhere: nobody is sent an arrival time from it.
     val stale = trip.demo || trip.paused || trip.signalLost || current?.confident != true

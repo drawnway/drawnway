@@ -40,6 +40,13 @@ For a change that touches the Android app or the interface it calls (`dw-ffi`), 
 ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:ktlintCheck :app:detekt :app:checkNoPhoneHome
 ```
 
+A change to a trip can also be driven from start to stop on an emulator with the app installed.
+It needs [Maestro](https://docs.maestro.dev), and CI does not run it:
+
+```
+tools/run_trip.sh
+```
+
 ## CI
 
 One workflow, `CI`, runs on every pull request and on pushes to `main`. Its jobs run in parallel:

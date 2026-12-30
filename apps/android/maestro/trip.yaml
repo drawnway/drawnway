@@ -1,0 +1,40 @@
+# One whole trip with no GPS and no file: the simulated trip the app offers under "How to use".
+# Run it with apps/android/tools/run_trip.sh, which also sets the app to English.
+appId: ${APP_ID}
+name: A simulated trip from start to stop
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Menu"
+    timeout: 30000
+- tapOn: "Menu"
+- tapOn: "How to use"
+- tapOn: "See a simulated trip"
+# On the road: the state of the trip and what stops it.
+- extendedWaitUntil:
+    visible: "Stop"
+    timeout: 30000
+- assertVisible: "Simulation"
+- extendedWaitUntil:
+    visible: ".*(mph|km/h).*"
+    timeout: 20000
+- takeScreenshot: trip-driving
+- tapOn: "Pause"
+- extendedWaitUntil:
+    visible: "Resume|Continue"
+    timeout: 10000
+- tapOn: "Resume|Continue"
+- extendedWaitUntil:
+    visible: "Pause"
+    timeout: 10000
+- tapOn: "Stop"
+- runFlow:
+    when:
+      visible: "End this trip\\?"
+    commands:
+      - tapOn: "Stop"
+- extendedWaitUntil:
+    notVisible: "Pause"
+    timeout: 10000
+- takeScreenshot: trip-ended

@@ -393,6 +393,8 @@ internal fun DriveBanner(
     /** The hard junction ahead, when there is one and the driver wants to see it. */
     junction: JunctionState? = null,
     clearColors: Boolean = false,
+    /** The way beside the route leads to a charger, not back to the line. */
+    toCharger: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val current = drive.collectAsStateWithLifecycle().value ?: return
@@ -410,7 +412,7 @@ internal fun DriveBanner(
         sign = next.sign,
         distanceText = distanceText,
         // A turn of the way back is told from one of the route.
-        street = next.street ?: stringResource(R.string.back_to_route).takeIf { current.wayBack },
+        street = next.street ?: stringResource(if (toCharger) R.string.ev_way else R.string.back_to_route).takeIf { current.wayBack },
         offRoute = current.pointsBack,
         onSay = onSay,
         modifier = modifier,

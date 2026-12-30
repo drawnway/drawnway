@@ -4,7 +4,9 @@ use fluent_bundle::concurrent::FluentBundle;
 use fluent_bundle::{FluentArgs, FluentResource, FluentValue};
 use unic_langid::LanguageIdentifier;
 
-use crate::{Action, Locale, Prompt, SpokenDistance, Status, VoiceError, Whereabouts};
+use crate::{
+    Action, Locale, Prompt, SpokenDistance, Status, VoiceError, WeatherDanger, Whereabouts,
+};
 
 type Bundle = FluentBundle<FluentResource>;
 
@@ -86,6 +88,7 @@ impl Catalog {
                 args.set("price", money);
                 self.message(locale, "toll-price", Some(&args))
             }
+            Prompt::Weather { danger, distance } => self.weather(locale, *danger, *distance),
             Prompt::Camera { distance } => {
                 let mut args = FluentArgs::new();
                 args.set("distance", self.distance(locale, *distance)?);
@@ -162,6 +165,21 @@ impl Catalog {
                 self.message(locale, "announce-then", Some(&args))
             }
         }
+    }
+
+    fn weather(
+        &self,
+        locale: Locale,
+        danger: WeatherDanger,
+        distance: Option<SpokenDistance>,
+    ) -> Result<String, VoiceError> {
+        let key = weather_key(danger, distance.is_some());
+        let Some(distance) = distance else {
+            return self.message(locale, key, None);
+        };
+        let mut args = FluentArgs::new();
+        args.set("distance", self.distance(locale, distance)?);
+        self.message(locale, key, Some(&args))
     }
 
     pub(crate) fn action(&self, locale: Locale, action: Action) -> Result<String, VoiceError> {
@@ -281,6 +299,18 @@ pub(crate) fn action_key(action: Action) -> &'static str {
         Action::EnterRoundabout => "action-enter-roundabout",
         Action::Arrive => "action-arrive",
         Action::Roundabout { .. } => "action-roundabout",
+    }
+}
+
+/// The message of weather that is some way off, or of weather the driver is in.
+pub(crate) fn weather_key(danger: WeatherDanger, ahead: bool) -> &'static str {
+    match (danger, ahead) {
+        (WeatherDanger::HeavyRain, true) => "weather-heavy-rain",
+        (WeatherDanger::HeavyRain, false) => "weather-heavy-rain-now",
+        (WeatherDanger::Storm, true) => "weather-storm",
+        (WeatherDanger::Storm, false) => "weather-storm-now",
+        (WeatherDanger::Ice, true) => "weather-ice",
+        (WeatherDanger::Ice, false) => "weather-ice-now",
     }
 }
 
@@ -405,10 +435,12 @@ pub(crate) fn capitalized(text: &str) -> String {
 mod tests {
     use std::collections::BTreeSet;
 
+    use dw_geo::Meters;
     use dw_route::ExitSign;
     use fluent_syntax::ast::Entry;
 
     use super::*;
+    use crate::{Units, Verbosity, weather_prompt};
 
     const SOURCES: [(Locale, &str); 4] = [
         (Locale::En, include_str!("../locales/en.ftl")),
@@ -750,6 +782,81 @@ mod tests {
         ] {
             let said = catalog.render_in(&Prompt::Status(Status::ClosedRoad), locale);
             assert_eq!(capitalized(&said.unwrap()), text);
+        }
+    }
+
+    #[test]
+    fn dangerous_weather_is_said_in_every_language() {
+        let catalog = Catalog::new().unwrap();
+        let say = |danger, ahead: Option<f64>, locale| {
+            let ahead = ahead.map(Meters::new);
+            let prompt = weather_prompt(danger, ahead, Verbosity::AlertsOnly, Units::Metric);
+            capitalized(&catalog.render_in(&prompt.unwrap(), locale).unwrap())
+        };
+        for (locale, ahead, now) in [
+            (
+                Locale::En,
+                [
+                    "Heavy rain in about 5 kilometers. Slow down",
+                    "Thunderstorm in about 5 kilometers. Slow down",
+                    "Freezing rain in about 5 kilometers. The road may be icy, slow down",
+                ],
+                [
+                    "Heavy rain here. Slow down",
+                    "Thunderstorm here. Slow down",
+                    "Freezing rain here. The road may be icy, slow down",
+                ],
+            ),
+            (
+                Locale::PtBr,
+                [
+                    "Chuva forte daqui a cerca de 5 quilômetros. Reduza a velocidade",
+                    "Temporal daqui a cerca de 5 quilômetros. Reduza a velocidade",
+                    "Chuva congelante daqui a cerca de 5 quilômetros. Pode haver gelo na pista, reduza a velocidade",
+                ],
+                [
+                    "Chuva forte neste trecho. Reduza a velocidade",
+                    "Temporal neste trecho. Reduza a velocidade",
+                    "Chuva congelante neste trecho. Pode haver gelo na pista, reduza a velocidade",
+                ],
+            ),
+            (
+                Locale::Es,
+                [
+                    "Lluvia fuerte en aproximadamente 5 kilómetros. Reduce la velocidad",
+                    "Tormenta eléctrica en aproximadamente 5 kilómetros. Reduce la velocidad",
+                    "Lluvia helada en aproximadamente 5 kilómetros. Puede haber hielo en la calzada, reduce la velocidad",
+                ],
+                [
+                    "Lluvia fuerte en este tramo. Reduce la velocidad",
+                    "Tormenta eléctrica en este tramo. Reduce la velocidad",
+                    "Lluvia helada en este tramo. Puede haber hielo en la calzada, reduce la velocidad",
+                ],
+            ),
+            (
+                Locale::ZhCn,
+                [
+                    "约5公里后有强降雨，请您减速慢行",
+                    "约5公里后有雷暴，请您减速慢行",
+                    "约5公里后有冻雨，路面可能结冰，请您减速慢行",
+                ],
+                [
+                    "您正处于强降雨路段，请减速慢行",
+                    "您正处于雷暴路段，请减速慢行",
+                    "您正处于冻雨路段，路面可能结冰，请减速慢行",
+                ],
+            ),
+        ] {
+            let dangers = [
+                WeatherDanger::HeavyRain,
+                WeatherDanger::Storm,
+                WeatherDanger::Ice,
+            ];
+            for ((danger, ahead), now) in dangers.into_iter().zip(ahead).zip(now) {
+                // 4 800 m is told as the whole kilometers a forecast can know.
+                assert_eq!(say(danger, Some(4_800.0), locale), ahead);
+                assert_eq!(say(danger, None, locale), now);
+            }
         }
     }
 

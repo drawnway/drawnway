@@ -19,6 +19,7 @@ import app.drawnway.nav.DemoDrive
 import app.drawnway.nav.LastSeen
 import app.drawnway.nav.LocationSource
 import app.drawnway.nav.PhoneRouter
+import app.drawnway.nav.RoadService
 import app.drawnway.nav.Speaker
 import app.drawnway.nav.VoiceCatalog
 import app.drawnway.nav.VoiceFetch
@@ -47,13 +48,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
@@ -430,7 +434,7 @@ internal class DriveSession(
             dispatchers.compute,
             charge.heights::ask,
             charge,
-            tollsOf({ query -> roadService.beside(query).bytes }, dispatchers.compute) { state.value.preferences.ownTolls },
+            tollsOf({ query -> roadService.beside(query, byTap = true).bytes }, dispatchers.compute) { state.value.preferences.ownTolls },
             manyRoutes::openEachTrack,
             weatherOf(roadService, dispatchers.compute),
             noteVoices,
@@ -481,9 +485,6 @@ internal class DriveSession(
             BackupUnlock(folderCopyVault(application)::key),
         )
 
-    /** The same backup on a server of the driver. */
-    internal val cloudBackup = cloudBackupFor(application, backups, scope, dispatchers.io)
-
     private val speaker =
         Speaker(
             application,
@@ -529,9 +530,14 @@ internal class DriveSession(
             ),
         )
 
+    private val copied =
+        copyPrints(_state, voicePacks.state, planned.plans).flowOn(dispatchers.compute).shareIn(scope, SharingStarted.Lazily, replay = 1)
+
     /** The same backup in a folder of the driver, written by itself after a change. */
-    internal val folderCopy =
-        folderCopyFor(application, backups, copyPrints(_state, voicePacks.state, planned.plans), scope, dispatchers.io)
+    internal val folderCopy = folderCopyFor(application, backups, copied, scope, dispatchers.io)
+
+    /** The same backup on a server of the driver. */
+    internal val cloudBackup = cloudBackupFor(application, backups, copied, scope, dispatchers.io)
 
     /** Records the driver's own voice, in the language spoken now. */
     val voiceStudio =
@@ -569,13 +575,12 @@ internal class DriveSession(
         history.load()
         drawing.restore()
         // Warns where the plate may not drive on the open route. It watches the state by itself.
-        val plateSources =
-            PlateSources(fetch = { roadService.file(BuildConfig.RESTRICTIONS_URL).bytes }, core = { core }, wallClock = wallClock)
-        watchPlate(application, _state, scope, dispatchers, plateSources)
+        watchPlate(application, _state, scope, dispatchers, plateSourcesOf(roadService, wallClock) { core })
         wayBack.follow()
         electric.follow()
+        scope.tellWeather(state, drive, weatherOf(roadService, dispatchers.compute)) { onCore { setWeatherAhead(it, clock()) } }
         routeCheck.follow()
-        ownAlerts.follow { alerts -> clock().let { now -> onCore { setOwnAlerts(alerts, now) } } }
+        ownAlerts.follow { onCore { setOwnAlerts(it, clock()) } }
     }
 
     /** The demo trip on a route that comes with the app. */
@@ -927,6 +932,12 @@ private fun coreFailed(
     onFailure()
     return null
 }
+
+private fun plateSourcesOf(
+    service: RoadService,
+    wallClock: () -> Long,
+    core: () -> Core?,
+) = PlateSources(fetch = { service.file(BuildConfig.RESTRICTIONS_URL).bytes }, core = core, wallClock = wallClock)
 
 /** Runs on the core thread. */
 private fun Core.startOfTrip(

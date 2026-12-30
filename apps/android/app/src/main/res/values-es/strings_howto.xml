@@ -40,13 +40,13 @@
     <string name="howto_note">Dejar un recordatorio hablado en el camino</string>
     <string name="howto_note_text">1. Abre una ruta. Mantén el dedo sobre un punto de la línea en el mapa. O toca \"%4$s\", después \"%3$s\", y elige el punto con la barra.\n2. Toca \"%1$s\". Después escribe, por ejemplo, \"Tía Rosa, portón azul\", o toca \"%2$s\" y dilo, en 10 segundos como máximo.\n3. Cuando te acercas, la voz lee el texto o suena tu grabación.\n4. La grabación es parte del archivo de la ruta: quien reciba el archivo y lo abra en Drawnway también la oye. Un enlace no lleva las notas.</string>
     <string name="howto_ways">Elegir entre el camino cómodo y el corto</string>
-    <string name="howto_ways_text">1. Toca \"%1$s\" y elige un lugar, luego \"%2$s\".\n2. Cada camino dice por qué está ahí: más rápido, más corto, menos giros, menos cruces sin semáforo. Toca el que quieras.\n3. En \"%3$s\" defines el estilo que se usa primero y si quieres evitar peajes, autopistas, ferris y caminos de tierra.</string>
+    <string name="howto_ways_text">1. Toca \"%1$s\" y elige un lugar, luego \"%2$s\".\n2. Cada camino dice por qué está ahí: más rápido, más corto, menos giros, menos cruces sin semáforo. Toca el que quieras. La app aprende el tipo que más usas y lo pone primero.\n3. En \"%3$s\" defines el estilo que se usa primero y si quieres evitar peajes, autopistas, ferris y caminos de tierra.</string>
     <string name="howto_lights">Cruzar avenidas solo con semáforo</string>
     <string name="howto_lights_text">1. En \"%1$s\", activa \"%2$s\" y elige cuánto más puede tardar el camino.\n2. Pide una ruta a un lugar. La app busca un camino con menos cruces sin semáforo.\nDepende de los semáforos que conoce el mapa. Si no hay tal camino, dice cuántos cruces quedan.</string>
     <string name="howto_closed">La calle de adelante está cerrada</string>
     <string name="howto_closed_text">1. En el viaje, toca el botón \"%1$s\" y confirma.\n2. La app busca un desvío y te lleva de vuelta a tu ruta.\nLa marca vale hasta el final de este viaje, solo en tu teléfono.</string>
     <string name="howto_nearby">Encontrar combustible, comida o aparcamiento en el camino</string>
-    <string name="howto_nearby_text">1. Con una ruta abierta, toca \"%1$s\" sobre el mapa.\n2. Elige lo que necesitas. La lista dice a qué distancia está cada uno y cuánto se aparta de la ruta.\n3. Toca uno para verlo o ir hasta allí.</string>
+    <string name="howto_nearby_text">1. Con una ruta abierta, toca \"%1$s\" sobre el mapa.\n2. Elige lo que necesitas. La lista dice a qué distancia está cada uno y cuánto se aparta de la ruta.\n3. Toca uno, en la lista o en el mapa, para verlo o ir hasta allí.</string>
     <string name="howto_speed">Saber el límite y recibir avisos</string>
     <string name="howto_speed_text">1. En el viaje, el límite de la vía aparece junto a tu velocidad. Si es una estimación, está marcado.\n2. En \"%1$s\", \"%4$s\" te avisa cuando superas el límite de la señal. Elige ahí desde cuánto por encima avisar, y activa \"%2$s\" para una velocidad tuya.\n3. Sin ruta, toca \"%3$s\": el límite también aparece.\nManda la señal de la vía.</string>
     <string name="howto_large">Conducir un camión o una autocaravana</string>
@@ -54,7 +54,7 @@
     <string name="howto_myvoice">Oír las indicaciones con tu propia voz</string>
     <string name="howto_myvoice_text">1. En \"%1$s\", toca \"%2$s\" y lee cada frase en voz alta.\n2. Guárdala y elígela en la lista. Lo que no grabaste lo dice la voz del teléfono.\n3. ¿Recibiste un archivo de voz? Usa \"%3$s\".</string>
     <string name="howto_backup">Cambiar de teléfono sin perder nada</string>
-    <string name="howto_backup_text">1. Al final del menú, toca \"%1$s\" y guarda el archivo donde quieras.\n2. En el teléfono nuevo, toca \"%2$s\" y elige ese archivo. Vuelven rutas, lugares y opciones.\n3. ¿Tienes Nextcloud u otro servidor WebDAV? Usa \"%3$s\". La copia queda allí.\n4. \"%4$s\" guarda sola una copia en una carpeta de este teléfono o de una app de nube.</string>
+    <string name="howto_backup_text">1. Al final del menú, toca \"%1$s\" y guarda el archivo donde quieras.\n2. En el teléfono nuevo, toca \"%2$s\" y elige ese archivo. Vuelven rutas, lugares y opciones.\n3. ¿Tienes Nextcloud u otro servidor WebDAV? Usa \"%3$s\". La copia queda allí. Un interruptor allí la envía sola tras los cambios.\n4. \"%4$s\" guarda sola una copia en una carpeta de este teléfono o de una app de nube.</string>
     <string name="hint_guide">¿Eres nuevo? \"%1$s\", arriba en el menú, muestra cómo hacer cada cosa.</string>
     <string name="hint_details">Toca \"%1$s\" para ver peajes, subidas y los cruces difíciles antes de salir.</string>
     <string name="hint_press_map">Mantén el dedo en el mapa para evitar un lugar o dejar un recordatorio hablado.</string>

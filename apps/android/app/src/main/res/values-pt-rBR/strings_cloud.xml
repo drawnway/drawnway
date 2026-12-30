@@ -7,6 +7,7 @@
     <string name="cloud_password">Senha</string>
     <string name="cloud_connect">Conectar</string>
     <string name="cloud_save">Enviar um backup agora</string>
+    <string name="cloud_auto">Enviar sozinho depois de mudanças</string>
     <string name="cloud_sent_at">Último envio: %1$s</string>
     <string name="cloud_restore">Restaurar o backup</string>
     <string name="cloud_restore_ask">As configurações deste celular serão trocadas pelas do backup. As rotas e os lugares dele são somados aos seus.</string>
@@ -20,6 +21,8 @@
     <string name="cloud_refused">O servidor recusou o usuário ou a senha</string>
     <string name="cloud_no_folder">Essa pasta não existe no servidor</string>
     <string name="cloud_no_backup">Ainda não há backup na pasta</string>
+    <string name="cloud_server_busy">O servidor não consegue fazer isso agora. Tente de novo daqui a pouco</string>
     <string name="cloud_bad_answer">O servidor deu uma resposta inesperada. Confira o endereço</string>
     <string name="cloud_storage">Este celular não consegue guardar a senha com segurança, então ela não foi guardada</string>
+    <string name="cloud_changed">O backup no servidor não é o que este celular enviou ou restaurou por último. Restaure-o ou envie este manualmente</string>
 </resources>

@@ -121,6 +121,15 @@ pub enum Whereabouts {
     Left,
 }
 
+/// Weather ahead that is told while driving, the least dangerous first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum WeatherDanger {
+    HeavyRain,
+    Storm,
+    /// Rain that freezes on the road.
+    Ice,
+}
+
 /// How urgent a prompt is, for the queue that plays them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Priority {
@@ -163,6 +172,11 @@ pub enum Prompt {
     },
     /// A toll is coming up, and what it costs.
     TollPrice(SpokenPrice),
+    /// Dangerous weather this far ahead. Absent when the driver is in it already.
+    Weather {
+        danger: WeatherDanger,
+        distance: Option<SpokenDistance>,
+    },
 }
 
 impl Prompt {
@@ -192,7 +206,7 @@ impl Prompt {
     #[must_use]
     pub fn names_units(&self) -> bool {
         match self {
-            Self::Maneuver { distance, .. } => distance.is_some(),
+            Self::Maneuver { distance, .. } | Self::Weather { distance, .. } => distance.is_some(),
             Self::Place { .. }
             | Self::Camera { .. }
             | Self::AverageZone { .. }
@@ -214,6 +228,7 @@ impl Prompt {
             ) => Priority::High,
             // They wait their turn and never take the place of an instruction that is waiting.
             Self::Stretch { .. }
+            | Self::Weather { .. }
             | Self::Status(
                 Status::SpeedBump
                 | Status::HoleAhead
@@ -371,6 +386,31 @@ pub fn stretch_prompt(
 pub fn toll_prompt(price: Option<SpokenPrice>, verbosity: Verbosity) -> Option<Prompt> {
     let prompt = price.map_or(Prompt::Status(Status::Toll), Prompt::TollPrice);
     (verbosity != Verbosity::Mute).then_some(prompt)
+}
+
+/// The prompt for dangerous weather, `ahead` of the driver or around them: an alert too. From
+/// a kilometer or a mile on it names whole ones, as a forecast knows no better.
+#[must_use]
+pub fn weather_prompt(
+    danger: WeatherDanger,
+    ahead: Option<Meters>,
+    verbosity: Verbosity,
+    units: Units,
+) -> Option<Prompt> {
+    let unit = match units {
+        Units::Metric => 1_000.0,
+        Units::Imperial => 1_609.344,
+    };
+    let distance = ahead.map(|ahead| {
+        let meters = ahead.get();
+        let meters = if meters >= unit {
+            (meters / unit).round() * unit
+        } else {
+            meters
+        };
+        SpokenDistance::round(Meters::new(meters), units)
+    });
+    (verbosity != Verbosity::Mute).then_some(Prompt::Weather { danger, distance })
 }
 
 /// The prompt at the start of an average speed zone, an alert too. The limit is said in the

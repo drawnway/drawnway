@@ -26,7 +26,7 @@ impl AlertSound {
             Prompt::AverageZone { .. } => return Some(Self::AverageZones),
             Prompt::TollPrice(_) => return Some(Self::Tolls),
             Prompt::Stretch { status, .. } | Prompt::Status(status) => status,
-            Prompt::Maneuver { .. } | Prompt::Place { .. } => return None,
+            Prompt::Maneuver { .. } | Prompt::Place { .. } | Prompt::Weather { .. } => return None,
         };
         match status {
             Status::CameraNear | Status::DangerZone => Some(Self::Cameras),

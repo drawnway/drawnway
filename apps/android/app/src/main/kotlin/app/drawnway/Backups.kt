@@ -275,6 +275,7 @@ internal fun restoredOver(
     preferencesOf(values, kept).copy(
         country = kept.country,
         onlineLookups = kept.onlineLookups,
+        weatherAhead = kept.weatherAhead,
         phoneVoice = kept.phoneVoice,
         calendarDrives = kept.calendarDrives,
         learnTrips = kept.learnTrips,

@@ -33,10 +33,15 @@ import org.maplibre.geojson.Point as GeoPoint
 // Blue and orange stay apart for colour blind drivers, and width and dashes tell them apart too.
 internal val FirstLineColor = Color(0xFF0072B2)
 internal val SecondLineColor = Color(0xFFE69F00)
+
+// The dashes alone are lost on the main roads of the map, which are orange too.
+internal val SecondLineBed = Color(0xFF0F172A)
 private const val FIRST_SOURCE = "dw-two-first"
 private const val SECOND_SOURCE = "dw-two-second"
 private const val FIRST_WIDTH = 9f
 private const val SECOND_WIDTH = 4f
+private const val SECOND_BED = "dw-two-second-bed"
+private const val SECOND_BED_WIDTH = 7f
 private const val MARK_SOURCE = "two-lines-mark"
 private const val MARK_RADIUS = 8f
 private const val MARK_EDGE = 4f
@@ -98,6 +103,13 @@ private fun addTwoLines(style: Style) {
     style.addSource(GeoJsonSource(FIRST_SOURCE))
     style.addSource(GeoJsonSource(SECOND_SOURCE))
     style.addSource(GeoJsonSource(MARK_SOURCE))
+    val bed =
+        LineLayer(SECOND_BED, SECOND_SOURCE).withProperties(
+            PropertyFactory.lineColor(SecondLineBed.toArgb()),
+            PropertyFactory.lineWidth(SECOND_BED_WIDTH),
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+        )
     val first =
         LineLayer(FIRST_SOURCE, FIRST_SOURCE).withProperties(
             PropertyFactory.lineColor(FirstLineColor.toArgb()),
@@ -111,6 +123,8 @@ private fun addTwoLines(style: Style) {
             PropertyFactory.lineWidth(SECOND_WIDTH),
             PropertyFactory.lineDasharray(DASHES),
         )
+    // Under the first line, which stays whole where both take the same road.
+    style.addUnderNames(bed)
     style.addUnderNames(first)
     style.addUnderNames(second)
     style.addLayer(

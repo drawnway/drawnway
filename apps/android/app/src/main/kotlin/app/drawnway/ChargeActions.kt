@@ -107,5 +107,5 @@ internal fun chargesOf(
     startPercent: Int?,
 ): ChargeActions {
     val heights = KeptHeights(lineHeights(service, compute))
-    return chargeActions({ query -> service.beside(query).bytes }, compute, heights, roads, startPercent ?: USUAL_PERCENT)
+    return chargeActions({ query -> service.beside(query, byTap = true).bytes }, compute, heights, roads, startPercent ?: USUAL_PERCENT)
 }

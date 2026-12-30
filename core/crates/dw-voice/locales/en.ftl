@@ -158,3 +158,11 @@ money-usd = { $n } { $count ->
    *[other] dollars
 }
 money-zar = { $n } rand
+
+# Dangerous weather on the way. "-now" is said when the driver is in it already.
+weather-heavy-rain = heavy rain in about { $distance }. Slow down
+weather-heavy-rain-now = heavy rain here. Slow down
+weather-storm = thunderstorm in about { $distance }. Slow down
+weather-storm-now = thunderstorm here. Slow down
+weather-ice = freezing rain in about { $distance }. The road may be icy, slow down
+weather-ice-now = freezing rain here. The road may be icy, slow down

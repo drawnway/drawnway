@@ -31,14 +31,45 @@ impl From<dw_route::WeatherKind> for WeatherKind {
     }
 }
 
+/// More stretches than a forecast of a dozen places can hold.
+pub(crate) const MOST_AHEAD: usize = 100;
+
+impl From<WeatherKind> for dw_route::WeatherKind {
+    fn from(kind: WeatherKind) -> Self {
+        match kind {
+            WeatherKind::Rain => Self::Rain,
+            WeatherKind::HeavyRain => Self::HeavyRain,
+            WeatherKind::Ice => Self::Ice,
+            WeatherKind::Snow => Self::Snow,
+            WeatherKind::Storm => Self::Storm,
+            WeatherKind::Fog => Self::Fog,
+            WeatherKind::StrongWind => Self::StrongWind,
+        }
+    }
+}
+
 /// Weather that holds from one place of the route to another, in meters along it.
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
 pub struct WeatherAhead {
     pub kind: WeatherKind,
     pub from_m: f64,
+    /// The first place known to have it. It begins somewhere between `from_m` and here.
+    pub certain_m: f64,
     pub to_m: f64,
     /// When the driver gets there, in seconds since 1970.
     pub at_unix: i64,
+}
+
+impl From<WeatherAhead> for dw_route::WeatherAhead {
+    fn from(ahead: WeatherAhead) -> Self {
+        Self {
+            kind: ahead.kind.into(),
+            from: Meters::new(ahead.from_m),
+            certain: Meters::new(ahead.certain_m),
+            to: Meters::new(ahead.to_m),
+            at_unix: ahead.at_unix,
+        }
+    }
 }
 
 /// The forecast for one trip.
@@ -76,6 +107,7 @@ pub fn weather_along(
         .map(|ahead| WeatherAhead {
             kind: ahead.kind.into(),
             from_m: ahead.from.get(),
+            certain_m: ahead.certain.get(),
             to_m: ahead.to.get(),
             at_unix: ahead.at_unix,
         })

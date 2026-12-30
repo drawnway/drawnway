@@ -175,3 +175,11 @@ money-zar = { $n } { $count ->
     [one] rand
    *[other] rands
 }
+
+# Dangerous weather on the way. "-now" is said when the driver is in it already.
+weather-heavy-rain = lluvia fuerte en aproximadamente { $distance }. Reduce la velocidad
+weather-heavy-rain-now = lluvia fuerte en este tramo. Reduce la velocidad
+weather-storm = tormenta eléctrica en aproximadamente { $distance }. Reduce la velocidad
+weather-storm-now = tormenta eléctrica en este tramo. Reduce la velocidad
+weather-ice = lluvia helada en aproximadamente { $distance }. Puede haber hielo en la calzada, reduce la velocidad
+weather-ice-now = lluvia helada en este tramo. Puede haber hielo en la calzada, reduce la velocidad

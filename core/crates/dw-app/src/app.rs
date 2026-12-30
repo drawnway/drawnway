@@ -7,12 +7,12 @@ use dw_nav::{
 };
 use dw_route::{
     CarpoolStretch, ClosedRoad, LineNote, Maneuver, ManeuverKind, RoadLimits, RoadPoints,
-    RoadRules, Route, SignStyle, SpeedLimitSource, road_here_request,
+    RoadRules, Route, SignStyle, SpeedLimitSource, WeatherAhead, road_here_request,
 };
 use dw_voice::{
     Catalog, Cue, Locale, Priority, Prompt, SpokenPrice, Status, Units, Verbosity, VoiceError,
     Whereabouts, alert_prompt, camera_prompt, maneuver_prompt, place_prompt, status_prompt,
-    stretch_prompt, toll_prompt, zone_prompt,
+    stretch_prompt, toll_prompt, weather_prompt, zone_prompt,
 };
 
 use crate::alert_sound::{AlertSound, QuietAlerts};
@@ -31,6 +31,7 @@ use crate::surface::RoughWarning;
 use crate::track::DrivenTrack;
 use crate::view::{DriveView, RoadLimit, Sign, TripSummary};
 use crate::way_back::{Rejoining, WayBackMode};
+use crate::weather::WeatherOnWay;
 use crate::zones::{ZoneAhead, Zones};
 
 /// Closer than this, a repeated instruction names no distance: it is "now".
@@ -130,6 +131,10 @@ pub enum Input {
     /// The notes the driver wrote on the route of the trip under way, in the order they are
     /// driven past. They last as long as the route does.
     SetLineNotes(Vec<LineNote>),
+    /// The weather along the route of the trip under way, as last forecast, in meters along it.
+    /// Only the dangerous kinds are told. It replaces what was known and lasts as long as the
+    /// route does. Without a trip on a route it is dropped.
+    SetWeatherAhead(Vec<WeatherAhead>),
     /// The turns the driver missed on earlier trips, to be told of from farther away. They
     /// replace those known before.
     SetMissedTurns(Vec<LatLng>),
@@ -430,6 +435,7 @@ pub struct Model {
     rough: RoughWarning,
     /// What the driver wrote on the same route.
     notes: NotesAhead,
+    weather: WeatherOnWay,
     own: OwnAlerts,
     /// The turns missed on earlier trips.
     missed: Arc<[LatLng]>,
@@ -513,6 +519,7 @@ impl Model {
             road_limits: None,
             rough: RoughWarning::default(),
             notes: NotesAhead::default(),
+            weather: WeatherOnWay::default(),
             own: OwnAlerts::default(),
             missed: Arc::from([]),
             missed_now: None,
@@ -1106,6 +1113,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             model.missed = places.into();
         }
         Input::SetLineNotes(notes) => model.notes = NotesAhead::new(notes),
+        Input::SetWeatherAhead(found) => take_weather(model, &found),
         Input::SetBreakReminder(minutes) => set_break_reminder(model, minutes),
         Input::SetRoadPoints(points) => take_road_points(model, &points),
         Input::SetWayBack(path) => take_way_back(model, path, false, now, &mut output),
@@ -1274,6 +1282,17 @@ fn take_road_points(model: &mut Model, points: &RoadPoints) {
         .filter(|t| t.kind() != RouteKind::Direct)
     {
         trip.learn_lights(&points.signals);
+    }
+}
+
+/// Keeps the forecast for the route of the trip. A trip straight to a place has none.
+fn take_weather(model: &mut Model, found: &[WeatherAhead]) {
+    let on_route = model
+        .trip
+        .as_ref()
+        .is_some_and(|trip| trip.kind() != RouteKind::Direct);
+    if on_route {
+        model.weather.take(found);
     }
 }
 
@@ -1470,6 +1489,7 @@ fn begin(
     model.kept = KeptAhead::default();
     model.when_quiet = None;
     model.notes = NotesAhead::default();
+    model.weather = WeatherOnWay::default();
     model.heading_to = heading_to;
     model.own.restart();
     model.free = None;
@@ -1532,6 +1552,7 @@ fn change_route(
     model.rough = RoughWarning::default();
     model.kept = KeptAhead::default();
     model.notes = NotesAhead::default();
+    model.weather = model.weather.for_next_route(along);
     model.coast_at_ms = None;
     model.trip = Some(trip);
 }
@@ -1634,6 +1655,7 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
     watch_schools(model, now, output);
     watch_low_emission(model, now, output);
     watch_kept(model, now, output);
+    watch_weather(model, now, output);
     say_when_quiet(model, now, output);
     watch_tolls(model, now, output);
     watch_sun(model, now, output);
@@ -1821,6 +1843,28 @@ fn watch_kept(model: &mut Model, now: Timestamp, output: &mut Output) {
         .advance(cursor.along, cursor.speed)
         .and_then(|status| alert_prompt(status, model.settings.verbosity))
     {
+        say(model, &prompt, now, output);
+    }
+}
+
+/// Tells the driver of dangerous weather ahead, once, in a quiet moment.
+fn watch_weather(model: &mut Model, now: Timestamp, output: &mut Output) {
+    // Muted or mid sentence nothing is marked as told, so it is told when there is room. It so
+    // never takes the turn of an instruction.
+    let settings = model.settings;
+    if settings.verbosity == Verbosity::Mute || model.speech.is_busy(now.mono_ms) {
+        return;
+    }
+    let Some(cursor) = cursor_on_route(model) else {
+        return;
+    };
+    let prompt = model
+        .weather
+        .advance(cursor.along, cursor.speed)
+        .and_then(|(danger, ahead)| {
+            weather_prompt(danger, ahead, settings.verbosity, settings.units)
+        });
+    if let Some(prompt) = prompt {
         say(model, &prompt, now, output);
     }
 }

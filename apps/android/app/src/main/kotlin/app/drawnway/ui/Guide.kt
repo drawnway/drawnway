@@ -50,6 +50,7 @@ private val TARGET = 56.dp
 private val DOT = 8.dp
 private val CURRENT_DOT = 14.dp
 private val ART_MAX_WIDTH = 420.dp
+private val WORDS_MAX_WIDTH = 600.dp
 
 /**
  * The tour of the app, one step to a page. A swipe or the buttons move between pages. Page
@@ -118,7 +119,7 @@ private fun PageView(
                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             ) {
                 Picture(page, active)
-                Words(page, Modifier.fillMaxWidth())
+                Words(page, Modifier.widthIn(max = WORDS_MAX_WIDTH).fillMaxWidth())
             }
         }
     }

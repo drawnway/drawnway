@@ -278,6 +278,10 @@
     <string name="why_way_here">在这里，您可以画出自己的路线。</string>
     <string name="why_swap_others">它们会在途中更换您的路线。</string>
     <string name="why_swap_here">在这里，您的路线绝不会被换成更快的路线。</string>
+    <string name="why_wider_others">它们可能带您在小街里绕来绕去。</string>
+    <string name="why_wider_here">在这里，您可以走更宽的街道，即使稍远一些。</string>
+    <string name="why_more_others">它们只显示几条路线。</string>
+    <string name="why_more_here">在这里，最多有 7 条路线供您选择。</string>
     <string name="why_streets_others">它们会带您走任何街道。</string>
     <string name="why_streets_here">在这里，您可以标记要避开的街道。</string>
     <string name="why_ads_others">它们显示广告并要求注册。</string>

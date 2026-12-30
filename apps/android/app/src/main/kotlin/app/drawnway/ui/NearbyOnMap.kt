@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ElevatedButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
@@ -76,42 +78,56 @@ internal fun NearbyOnMap(
             if (offerAlong && route.toPlace == null) Chip(R.string.nearby_along, actions.show)
             RestChip(state, route, actions)
             if (state.offersParking()) ParkingOffer(state, drive, actions)
-            nearby.focus?.let { place ->
-                val wholeScreen = LocalWholeScreen.current
-                val driving = state.phase == Phase.Driving
-                val found = FoundPlace(name = nearbyName(place), detail = "", point = place.position)
-                val replace =
-                    {
-                        actions.close()
-                        closeRoute()
-                        open.showFound(found)
-                    }
-                BackHandler(onBack = actions.close)
-                val park =
-                    {
-                        val others = lotsAfter(place.position, nearby.places, nearby.openNow)
-                        actions.park(PlacePin(place.position, place.name), others, stopsLeft(drive))
-                        actions.close()
-                    }
-                val parks = nearby.target == NearbyTarget.Destination && state.canPark()
-                val stop =
-                    {
-                        actions.stopAt(PlacePin(place.position, found.name), stopsLeft(drive))
-                        actions.close()
-                    }
-                PickedCard(
-                    place = place,
-                    nearby = nearby,
-                    onClose = actions.close,
-                    // A line that was drawn or brought in is never changed: the way there is a trip of its own.
-                    onOpen = { wholeScreen(replace) }.takeUnless { driving && state.canSkipStop() },
-                    onPark = park.takeIf { parks },
-                    onStop = stop.takeIf { state.canSkipStop() && !parks },
-                )
-            }
         }
     }
     if (!state.listsPlaces()) NearbySheet(nearby, actions)
+}
+
+/** The place picked among those on the map, and what can be done with it. */
+@Composable
+internal fun NearbyPicked(
+    state: UiState,
+    drive: StateFlow<DriveState?>,
+    actions: NearbyActions,
+    open: PlaceActions,
+    closeRoute: () -> Unit,
+) {
+    val route = state.route ?: return
+    if (state.phase != Phase.Ready && state.phase != Phase.Driving) return
+    if (state.showsPlacesAlone()) return
+    val nearby = state.nearby.of(route)
+    val place = nearby.focus ?: return
+    val wholeScreen = LocalWholeScreen.current
+    val driving = state.phase == Phase.Driving
+    val found = FoundPlace(name = nearbyName(place), detail = "", point = place.position)
+    val replace =
+        {
+            actions.close()
+            closeRoute()
+            open.showFound(found)
+        }
+    BackHandler(onBack = actions.close)
+    val park =
+        {
+            val others = lotsAfter(place.position, nearby.places, nearby.openNow)
+            actions.park(PlacePin(place.position, place.name), others, stopsLeft(drive))
+            actions.close()
+        }
+    val parks = nearby.target == NearbyTarget.Destination && state.canPark()
+    val stop =
+        {
+            actions.stopAt(PlacePin(place.position, found.name), stopsLeft(drive))
+            actions.close()
+        }
+    PickedCard(
+        place = place,
+        nearby = nearby,
+        onClose = actions.close,
+        // A line that was drawn or brought in is never changed: the way there is a trip of its own.
+        onOpen = { wholeScreen(replace) }.takeUnless { driving && state.canSkipStop() },
+        onPark = park.takeIf { parks },
+        onStop = stop.takeIf { state.canSkipStop() && !parks },
+    )
 }
 
 /** The way to the rest stops ahead, offered while a break is suggested, and their list. */
@@ -190,7 +206,7 @@ private fun PickedCard(
     onStop: (() -> Unit)?,
 ) {
     Surface(shape = MaterialTheme.shapes.medium, shadowElevation = 4.dp) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
             Text(nearbyName(place), style = MaterialTheme.typography.titleMedium)
             val line = nearbyLine(place, nearby.target ?: NearbyTarget.Parking, nearby.openNow[place.position])
             Text(line, style = MaterialTheme.typography.bodyMedium)

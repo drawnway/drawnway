@@ -53,6 +53,8 @@ internal fun AlertsPage(
             }
         }
         Note(stringResource(R.string.camera_law_note))
+        SwitchRow(stringResource(R.string.weather_tell), preferences.weatherAhead) { on -> change { it.copy(weatherAhead = on) } }
+        Note(stringResource(R.string.weather_tell_note))
         OwnAlertSection(preferences, change)
     }
     MoreChoices(SettingsPage.Speed) {

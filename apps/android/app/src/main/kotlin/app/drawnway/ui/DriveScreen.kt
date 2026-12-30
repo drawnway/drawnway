@@ -30,9 +30,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -109,8 +111,7 @@ fun DriveScreen(
     val savedShown = rememberSaveable { mutableStateOf(false) }
     val saved = LocalSavedPlaces provides savedPlacesHandle(state.places.size, savedShown, drawer)
     val always = LocalAlwaysAvoided provides rememberAlwaysAvoided(state.keptAvoided, state.keptStreets, places.roads)
-    val near = LocalNearby provides state.nearby.of(state.route)
-    val shown = arrayOf(LocalUnits provides units, near, signs, state.providedPlates(), own, saved, always)
+    val shown = arrayOf(LocalUnits provides units, *providedNearby(state, nearby), signs, state.providedPlates(), own, saved, always)
     CompositionLocalProvider(
         *shown,
         LocalWayBack provides trip.wayBack.shown,
@@ -217,7 +218,9 @@ private fun Content(
     // saved places is searched for with the route left open under it.
     val searchShown = searching.on && (state.phase == Phase.Idle || pageShown)
     Box(if (searchShown || pageShown) Modifier.clearAndSetSemantics { } else Modifier) {
-        MapWithPanel(state, drive, onOpenMenu, panel, picking, located, locate)
+        CompositionLocalProvider(LocalOpenMenu provides onOpenMenu) {
+            MapWithPanel(state, drive, onOpenMenu, panel, picking, located, locate)
+        }
     }
     if (state.phase != Phase.Driving) {
         EndsDialog(state.endsOn, panel.places.roads)
@@ -332,7 +335,7 @@ private fun MapWithPanel(
                 val seenHeight = maxHeight - covered
                 val banner = bannerFrame(maxWidth, shown = state.phase == Phase.Driving && !state.paused)
                 val junction = remember { JunctionState() }
-                val showJunction = state.showsJunction(seenHeight, banner.place.atStart)
+                val showJunction = state.showsJunction(seenHeight, banner.place.atStart, LocalDensity.current.fontScale)
                 MapPane(
                     styleUrl = styleUrl,
                     line = state.shownLine(),
@@ -343,10 +346,7 @@ private fun MapWithPanel(
                     junction = junction.takeIf { showJunction },
                     drive = drive,
                     blind = state.signalLost,
-                    onArea = {
-                        picking.area = it
-                        panel.menu.mapMoved(it)
-                    },
+                    onArea = { area -> panel.menu.mapMoved(area.also { picking.area = it }) },
                     look = state.preferences.look,
                     modifier = Modifier.fillMaxSize(),
                     saving = saving,
@@ -358,25 +358,25 @@ private fun MapWithPanel(
                 )
                 val gps = rememberGpsSight(driving = state.phase == Phase.Driving)
                 val buttons = seenHeight >= homeRoom(topInsets, gps)
-                OverMap(
-                    state = state,
-                    drive = drive,
-                    panel = panel,
-                    junction = junction,
-                    showJunction = showJunction,
-                    gps = gps,
-                    modifier =
-                        Modifier
-                            .align(if (banner.place.atStart) Alignment.TopStart else Alignment.TopCenter)
-                            .heightIn(max = state.roomOverMap(seenHeight, banner.place.atStart, buttons))
-                            .overMap(topInsets, state.atHome(), banner.place),
-                )
+                CompositionLocalProvider(LocalBannerCrowded provides crowdsBanner(seenHeight.value, LocalDensity.current.fontScale)) {
+                    OverMap(
+                        state = state,
+                        drive = drive,
+                        panel = panel,
+                        junction = junction,
+                        showJunction = showJunction,
+                        gps = gps,
+                        modifier = bannerRoom(banner.place, topInsets, state, state.roomOverMap(seenHeight, banner.place.atStart, buttons)),
+                    )
+                }
                 MapControls(state, panel, picking.on, onOpenMenu, onLocate, buttons)
             }
         },
         panel = { room -> Panel(state, drive, panel, picking, sheet, room) },
         keepMap = state.phase == Phase.Ready,
         leastMap = state.mapRoom(),
+        underTrip = state.phase == Phase.Driving || state.phase == Phase.Arrived,
+        pinsStart = state.phase == Phase.Ready && !picking.on && state.showsReadyPanel(),
         sheet = sheet,
     )
 }

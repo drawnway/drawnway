@@ -3,6 +3,7 @@ package app.drawnway
 import app.drawnway.nav.DavService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.emptyFlow
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -21,6 +22,14 @@ import java.io.IOException
 
 private const val FOLDER = "https://cloud.example/dav/files/me"
 private const val PASSWORD = "not-a-real-password"
+
+private object NoQueue : SendQueue {
+    override val runs = emptyFlow<Any>()
+
+    override fun send(now: Boolean) = Unit
+
+    override fun cancel() = Unit
+}
 
 class CloudBackupTest {
     @get:Rule
@@ -84,6 +93,18 @@ class CloudBackupTest {
                     Note.BackupRestored
                 },
             ),
+            CloudAutoSend(
+                CloudVault(disk, box),
+                NoQueue,
+                temporary.newFolder("waiting"),
+                { file ->
+                    file.writeText("mine")
+                    Note.BackupSaved
+                },
+                emptyFlow(),
+                CoroutineScope(Dispatchers.Unconfined),
+                Dispatchers.Unconfined,
+            ),
             CoroutineScope(Dispatchers.Unconfined),
             Dispatchers.Unconfined,
             nowMs = { 1_000L },
@@ -110,11 +131,21 @@ class CloudBackupTest {
         connect()
         asked.clear()
         cloud.actions.save()
-        assertEquals(listOf("PUT", "MOVE"), asked.map { it.method })
-        assertEquals("$FOLDER/drawnway-backup.zip.part", asked.first().url.toString())
-        assertEquals("$FOLDER/drawnway-backup.zip", asked.last().header("Destination"))
+        // The last one asks how the server marks the file just sent.
+        assertEquals(listOf("PUT", "MOVE", "GET"), asked.map { it.method })
+        // Of this phone alone, so another sending to the same folder does not write into it.
+        val part = asked.first().url.toString()
+        assertTrue(part, Regex("""\Q$FOLDER\E/drawnway-backup-[0-9a-f]{8}\.zip\.part""").matches(part))
+        assertEquals("$FOLDER/drawnway-backup.zip", asked[1].header("Destination"))
         assertEquals(Note.BackupSaved, shown.note)
-        assertEquals("nothing is left in the cache", 0, temporary.root.list()?.size)
+        assertEquals(
+            "nothing is left in the cache",
+            emptyList<String>(),
+            temporary.root
+                .list()
+                .orEmpty()
+                .filter { it.endsWith(".zip") },
+        )
 
         asked.clear()
         codes["PUT"] = 507
@@ -215,6 +246,16 @@ class CloudBackupTest {
         assertEquals(FOLDER, shown.server)
         assertNull(shown.sentAt)
         assertNull(CloudVault(disk, box).sentAt())
+    }
+
+    @Test
+    fun aBackupDeletedIsNotPutBackByTheNextChange() {
+        connect()
+        cloud.actions.turnAuto(true)
+        assertTrue(shown.auto)
+        cloud.actions.delete()
+        assertFalse(shown.auto)
+        assertFalse(CloudVault(disk, box).auto)
     }
 
     @Test

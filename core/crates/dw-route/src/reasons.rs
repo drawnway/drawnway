@@ -126,6 +126,27 @@ pub fn choice_reasons(choices: &[ChoiceFacts]) -> Vec<Option<ChoiceReason>> {
     reasons
 }
 
+/// The last routes taken that tell what the driver likes. What they took before no longer counts.
+pub const TAKEN_KEPT: usize = 10;
+/// Fewer than this for the same reason is chance.
+const USUAL_FROM: usize = 3;
+
+/// The route to put first: the one offered for the reason the driver usually takes a route for.
+/// `taken` has the reasons of those they took, the latest last. `None` until most of them are for
+/// one reason, and when no route is offered for it.
+#[must_use]
+pub fn usual_choice(offered: &[Option<ChoiceReason>], taken: &[ChoiceReason]) -> Option<usize> {
+    let latest = taken
+        .get(taken.len().saturating_sub(TAKEN_KEPT)..)
+        .unwrap_or_default();
+    let times = |reason| latest.iter().filter(|taken| **taken == reason).count();
+    let usual = latest
+        .iter()
+        .copied()
+        .find(|reason| times(*reason) >= USUAL_FROM && 2 * times(*reason) > latest.len())?;
+    offered.iter().position(|reason| *reason == Some(usual))
+}
+
 /// The one route that `holds`, when there is exactly one.
 fn only(choices: &[ChoiceFacts], holds: impl Fn(&ChoiceFacts) -> bool) -> Option<usize> {
     let mut holding = choices
@@ -182,6 +203,31 @@ pub fn telling_roads(roads: &[Vec<String>]) -> Vec<Option<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_kind_of_route_mostly_taken_goes_first() {
+        use ChoiceReason::{Fastest, NoToll, Shortest, Widest};
+        let offered = [Some(Fastest), None, Some(Widest)];
+        assert_eq!(usual_choice(&offered, &[Widest; 3]), Some(2));
+        // Twice is chance, and half of them is no habit.
+        assert_eq!(usual_choice(&offered, &[Widest; 2]), None);
+        let half = [Widest, Fastest, Widest, Fastest, Widest, Shortest];
+        assert_eq!(usual_choice(&offered, &half), None);
+        // None is offered for it this time.
+        assert_eq!(usual_choice(&offered, &[NoToll; 5]), None);
+        assert_eq!(usual_choice(&offered, &[]), None);
+    }
+
+    #[test]
+    fn a_new_habit_takes_the_place_of_the_old_one() {
+        use ChoiceReason::{Fastest, Widest};
+        let offered = [Some(Fastest), Some(Widest)];
+        let mut taken = vec![Widest; 30];
+        taken.extend([Fastest; 5]);
+        assert_eq!(usual_choice(&offered, &taken), None);
+        taken.push(Fastest);
+        assert_eq!(usual_choice(&offered, &taken), Some(0));
+    }
 
     fn route(minutes: f64, km: f64) -> ChoiceFacts {
         ChoiceFacts {

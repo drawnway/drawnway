@@ -9,6 +9,7 @@ import android.os.LocaleList
 import androidx.annotation.StringRes
 import androidx.core.content.edit
 import app.drawnway.core.AlertSound
+import app.drawnway.core.ChoiceReason
 import app.drawnway.core.Curves
 import app.drawnway.core.Detour
 import app.drawnway.core.OwnToll
@@ -330,6 +331,10 @@ data class Preferences(
     val litStreets: Boolean = true,
     /** And it is the one chosen until the driver picks another. */
     val preferLit: Boolean = false,
+    /** The kind of route the driver usually takes goes first. */
+    val usualFirst: Boolean = true,
+    /** What the routes the driver took were offered for, the latest last. They never leave the phone but in a backup. */
+    val takenFor: List<ChoiceReason> = emptyList(),
     /** The driver is told of a speed bump ahead. */
     val bumpAlerts: Boolean = true,
     /** The same for level crossings of a railway or a tram line. */
@@ -378,6 +383,8 @@ data class Preferences(
     val askToRecalculate: Boolean = true,
     /** A stretch with a problem that the driver drives anyway is said before it is reached. */
     val keptWarnings: Boolean = true,
+    /** Dangerous weather ahead is told on the way. Off until asked for: it sends rough places of the route by itself. */
+    val weatherAhead: Boolean = false,
     /** The licence plate, cleaned. Only its last digit is used, and only on this device. */
     val plate: String? = null,
     /** Whether a route is checked for places where the plate may not drive. */

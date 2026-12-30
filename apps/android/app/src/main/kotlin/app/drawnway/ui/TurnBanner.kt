@@ -6,6 +6,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -38,8 +39,6 @@ import androidx.compose.ui.unit.sp
 import app.drawnway.R
 import app.drawnway.core.NextTurn
 import app.drawnway.core.Sign
-
-private val SIGN_SIZE = 64.dp
 
 /** More signs than this after the first are not taken in at a glance. */
 private const val MOST_THEN = 2
@@ -93,11 +92,7 @@ internal fun TurnBanner(
     val back = backToRoute?.takeIf { offRoute && offRouteBy != null }
     val text = bannerText(sign, distanceText, leadsTo(street, signpost), OffRoute(offRouteBy, back).takeIf { offRoute })
     val follow = if (offRoute) emptyList() else then.take(MOST_THEN)
-    // Beside a distance in large text there is no room for a second sign.
-    // With large letters or in a narrow banner what follows would squeeze the distance.
-    val thenBelow = LocalPanelBeside.current || LocalDensity.current.fontScale >= LARGE_TEXT
     val spoken = (listOf(text.spoken) + follow.map { thenText(it) } + listOfNotNull(lanes.spoken())).joinToString(", ")
-    val where = text.where
     val repeat = stringResource(R.string.repeat_instruction)
     val follows = stringResource(R.string.what_follows)
     AnnouncedOffRoute(offRoute, modifier) {
@@ -129,16 +124,9 @@ internal fun TurnBanner(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
                 ) {
-                    val icon = Modifier.size(SIGN_SIZE)
+                    val icon = Modifier.size(bannerSignSize())
                     if (back != null) TowardArrow(back.arrowDeg, foreground, icon) else SignIcon(sign, foreground, icon)
-                    Column(Modifier.weight(1f)) {
-                        Text(text.large, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                        if (where != null) {
-                            Text(where, fontSize = 20.sp, color = secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
-                        if (thenBelow) ThenSigns(follow, secondary, foreground, inRow = true)
-                    }
-                    if (!thenBelow) ThenSigns(follow, secondary, foreground, inRow = false)
+                    BannerWords(text, follow, offRoute, secondary, foreground)
                 }
                 LaneRow(lanes, foreground)
                 // Off the route the junction is not the news either.
@@ -148,6 +136,31 @@ internal fun TurnBanner(
             }
         }
     }
+}
+
+/** The distance, where the turn leads, and the maneuvers that follow it. */
+@Composable
+private fun RowScope.BannerWords(
+    text: BannerText,
+    follow: List<Sign>,
+    offRoute: Boolean,
+    secondary: Color,
+    foreground: Color,
+) {
+    val crowded = LocalBannerCrowded.current
+    // Over a low map the voice alone tells what follows.
+    val then = if (crowded) emptyList() else follow
+    // With large letters or in a narrow banner what follows would squeeze the distance.
+    val below = LocalPanelBeside.current || LocalDensity.current.fontScale >= LARGE_TEXT
+    Column(Modifier.weight(1f)) {
+        Text(text.large, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, autoSize = distanceAutoSize())
+        if (text.where != null) {
+            val lines = if (crowded && !offRoute) 1 else 2
+            Text(text.where, fontSize = 20.sp, color = secondary, maxLines = lines, overflow = TextOverflow.Ellipsis)
+        }
+        if (below) ThenSigns(then, secondary, foreground, inRow = true)
+    }
+    if (!below) ThenSigns(then, secondary, foreground, inRow = false)
 }
 
 /** The picture of the junction across the banner, lower where the window is. */

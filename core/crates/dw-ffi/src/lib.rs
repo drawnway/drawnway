@@ -1730,6 +1730,17 @@ impl Core {
         advance(&mut self.lock(), Input::SetBreakReminder(minutes), now_ms)
     }
 
+    /// The weather forecast along the route of the trip under way, in meters along it. The
+    /// driver is told of heavy rain, storms and freezing rain before reaching them.
+    pub fn set_weather_ahead(&self, ahead: Vec<weather::WeatherAhead>, now_ms: u64) -> Update {
+        let ahead = ahead
+            .into_iter()
+            .take(weather::MOST_AHEAD)
+            .map(Into::into)
+            .collect();
+        advance(&mut self.lock(), Input::SetWeatherAhead(ahead), now_ms)
+    }
+
     /// The turns the driver missed on earlier trips, the newest first. They are told of from
     /// farther away. A place that is not on Earth is left out.
     pub fn set_missed_turns(&self, places: Vec<Point>, now_ms: u64) -> Update {

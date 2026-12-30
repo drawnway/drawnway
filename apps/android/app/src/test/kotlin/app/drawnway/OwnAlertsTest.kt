@@ -128,6 +128,22 @@ class OwnAlertsTest {
         }
 
     @Test
+    fun `a mark made after one with no place takes its note away`() =
+        runTest {
+            val state = MutableStateFlow(UiState())
+            val store = OwnAlertStore(File(folder.root, "own-alerts.tsv"))
+            var here: DriveState? = null
+            val marks = OwnAlerts(store, backgroundScope, StandardTestDispatcher(testScheduler), state) { here }
+
+            marks.actions.begin()
+            assertEquals(Note.NoPlaceToMark, state.value.note)
+            here = STANDING
+            marks.actions.begin()
+
+            assertNull(state.value.note)
+        }
+
+    @Test
     fun `a mark nobody took back stays and is no longer told`() =
         runTest {
             val state = MutableStateFlow(UiState())

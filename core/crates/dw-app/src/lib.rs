@@ -31,6 +31,9 @@ mod view;
 mod way_back;
 #[cfg(test)]
 mod way_back_tests;
+mod weather;
+#[cfg(test)]
+mod weather_tests;
 mod zones;
 
 pub use alert_sound::{AlertSound, QuietAlerts};

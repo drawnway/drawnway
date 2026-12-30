@@ -62,6 +62,8 @@ internal fun RoadPlan.unblocked(
         lanes = open.map { null } + choices.indices.map(lanes::getOrNull),
         entered = open.map { emptyList<Entered>() } + choices.indices.map { entered.getOrNull(it).orEmpty() },
         improving = false,
+        // It was the driver who let it through: what is found later does not take its place.
+        byDriver = true,
         blocked = still,
         looked = null,
     )

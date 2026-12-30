@@ -3,11 +3,13 @@ package app.drawnway.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -72,6 +74,12 @@ internal fun OverMap(
                 )
             }
         }
+        // Apart from the chips: it was asked for, so it takes what room is left and scrolls in it.
+        RankedItem(MapRank.Picked, Alignment.End, scrolls = true) {
+            AskingToEndTrip(driving, panel.trip.stop) {
+                NearbyPicked(state, drive, panel.nearby, panel.places, panel.library.close)
+            }
+        }
     }
 }
 
@@ -79,9 +87,19 @@ internal fun OverMap(
 internal fun UiState.showsJunction(
     mapHeight: Dp,
     beside: Boolean,
+    fontScale: Float = 1f,
 ): Boolean {
     if (phase != Phase.Driving || paused || !preferences.junctionView) return false
-    return roomOverMap(mapHeight, beside, buttons = false) >= if (beside) SIDE_JUNCTION_ROOM else JUNCTION_ROOM
+    return roomOverMap(mapHeight, beside, buttons = false) >= junctionRoom(beside, fontScale)
+}
+
+/** The words over and under the picture grow with the letters, past those the room was measured with. */
+internal fun junctionRoom(
+    beside: Boolean,
+    fontScale: Float,
+): Dp {
+    val grown = (fontScale - JUNCTION_FONT_SCALE).coerceAtLeast(0f)
+    return if (beside) SIDE_JUNCTION_ROOM + SIDE_JUNCTION_WORDS * grown else JUNCTION_ROOM + JUNCTION_WORDS * grown
 }
 
 /** The least height for the turn, the picture of a junction under it and one notice. */
@@ -89,6 +107,11 @@ private val JUNCTION_ROOM = 390.dp
 
 /** The same beside the vehicle, where the picture is lower and the notices wait. */
 private val SIDE_JUNCTION_ROOM = 240.dp
+
+/** What of those is words, and the letter size up to which they fit as they are. */
+private val JUNCTION_WORDS = 240.dp
+private val SIDE_JUNCTION_WORDS = 130.dp
+private const val JUNCTION_FONT_SCALE = 1.3f
 
 /** What the menu button takes in the low corner of the map during a trip, under a banner at the side. */
 private val LOW_MENU_ROOM = MAP_CREDIT_ROOM + 12.dp + 56.dp
@@ -125,7 +148,7 @@ internal fun MapControls(
     }
     val insets = WindowInsets.safeDrawing.only(mapInsets(LocalPanelBeside.current))
     val edge = Modifier.windowInsetsPadding(insets).padding(12.dp)
-    Box(Modifier.fillMaxSize().padding(bottom = mapUnderPanel())) {
+    BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = mapUnderPanel())) {
         if (state.atHome()) {
             HomeBar(onOpenMenu, panel.search, edge.align(Alignment.TopCenter)) { CommandMic(state, panel, onOpenMenu) }
             if (buttons) LocateButton(askingLocationFirst(onLocate))
@@ -133,10 +156,17 @@ internal fun MapControls(
             val low = WindowInsets.safeDrawing.only(lowInsets(LocalPanelBeside.current))
             val corner = Modifier.align(Alignment.BottomStart).windowInsetsPadding(low).padding(12.dp)
             // The kinds of a mark take the whole width while they are asked.
+            val place = lowButtonsPlace(maxWidth.value, maxHeight.value, LocalPanelBeside.current)
+            if (place == LowButtonsPlace.None) {
+                // Never out of reach, even where it covers a part of the turn.
+                if (!menuInTripPanel()) MenuButton(onOpenMenu, corner)
+                return@BoxWithConstraints
+            }
             if (!state.markingAlert) {
                 LowButtons(
                     corner.padding(bottom = MAP_CREDIT_ROOM),
-                    menu = { MenuButton(onOpenMenu) },
+                    aside = place == LowButtonsPlace.Aside,
+                    menu = { if (!menuInTripPanel()) MenuButton(onOpenMenu) },
                     mic = { FloatingCommandMic(state, panel, onOpenMenu) },
                 )
             }
@@ -152,11 +182,13 @@ internal fun MapControls(
 @Composable
 private fun LowButtons(
     modifier: Modifier,
+    /** One beside the other: under a banner at the side, or on a map too low for both. */
+    aside: Boolean,
     menu: @Composable () -> Unit,
     mic: @Composable () -> Unit,
 ) {
     val gap = Arrangement.spacedBy(12.dp)
-    if (LocalPanelBeside.current) {
+    if (aside) {
         Row(modifier, horizontalArrangement = gap) {
             menu()
             mic()
@@ -172,6 +204,18 @@ private fun LowButtons(
 /** The edges the buttons low on the map keep clear of. Beside the panel the map reaches the bottom of the window. */
 internal fun lowInsets(beside: Boolean): WindowInsetsSides =
     if (beside) WindowInsetsSides.Bottom + WindowInsetsSides.Start else WindowInsetsSides.Horizontal
+
+/** Where the banner and its cards go in the map, no lower than [height]. */
+internal fun BoxScope.bannerRoom(
+    place: BannerPlace,
+    insets: WindowInsets,
+    state: UiState,
+    height: Dp,
+): Modifier =
+    Modifier
+        .align(if (place.atStart) Alignment.TopStart else Alignment.TopCenter)
+        .heightIn(max = height)
+        .overMap(insets, state.atHome(), place)
 
 /** Clear of the edges of the window, of the search on the first screen, and no wider than a banner is read. */
 internal fun Modifier.overMap(

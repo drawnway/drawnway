@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -24,6 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.drawnway.LoadedRoute
@@ -78,10 +82,17 @@ internal fun NearbySheet(
         ) {
             val target = nearby.target
             if (target == null) {
-                Categories(nearby.route, actions.pick)
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Categories(nearby.route, actions.pick)
+                }
             } else {
-                Text(stringResource(target.title()), style = MaterialTheme.typography.titleLarge)
-                Answer(nearby, target, actions)
+                Text(
+                    stringResource(target.title()),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.semantics { heading() },
+                )
+                // The list gives way, so the button under it keeps its height in a low window.
+                Answer(nearby, target, actions, Modifier.weight(1f, fill = false))
                 if (target != NearbyTarget.Destination) {
                     TextButton(onClick = actions.show, modifier = Modifier.heightIn(min = TARGET_HEIGHT)) {
                         Text(stringResource(R.string.back))
@@ -101,7 +112,11 @@ internal fun ColumnScope.NearbyPanel(
     val target = nearby.target ?: return
     BackHandler(onBack = actions.close)
     ScrollsAbove {
-        Text(stringResource(target.title()), style = MaterialTheme.typography.titleLarge)
+        Text(
+            stringResource(target.title()),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.semantics { heading() },
+        )
         Answer(nearby, target, actions)
     }
     TextButton(onClick = actions.close, modifier = Modifier.heightIn(min = TARGET_HEIGHT)) { Text(stringResource(R.string.close)) }
@@ -124,6 +139,7 @@ private fun Answer(
     nearby: NearbyState,
     target: NearbyTarget,
     actions: NearbyActions,
+    list: Modifier = Modifier,
 ) {
     when {
         nearby.asking -> {
@@ -142,7 +158,7 @@ private fun Answer(
         }
 
         else -> {
-            LazyColumn(Modifier.heightIn(max = ROW_HEIGHT * ROWS_SHOWN)) {
+            LazyColumn(list.heightIn(max = ROW_HEIGHT * ROWS_SHOWN)) {
                 items(nearby.places) { place -> PlaceRow(place, target, nearby.openNow[place.position]) { actions.focus(place) } }
             }
         }

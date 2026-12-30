@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -123,6 +124,8 @@ internal fun SettingsList(
     }
 }
 
+private const val LARGE_LETTERS = 1.3f
+
 /** The top of a page: the way back and what the page is. */
 @Composable
 internal fun SettingsTitle(
@@ -132,8 +135,12 @@ internal fun SettingsTitle(
 ) {
     PageTitle(stringResource(page.label), onBack) {
         if (howTosOf(page).isEmpty()) return@PageTitle
-        TextButton(onClick = onHow, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.howto_how), color = Color.White)
+        val how = stringResource(R.string.howto_how)
+        // Beside the words in large letters the name of the page would break in the middle of a word.
+        if (LocalDensity.current.fontScale >= LARGE_LETTERS) {
+            IconButton(onClick = onHow) { Icon(painterResource(R.drawable.ic_help), how, tint = Color.White) }
+        } else {
+            TextButton(onClick = onHow, modifier = Modifier.heightIn(min = 48.dp)) { Text(how, color = Color.White) }
         }
     }
 }

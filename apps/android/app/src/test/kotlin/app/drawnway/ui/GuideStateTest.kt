@@ -36,6 +36,15 @@ class GuideStateTest {
     }
 
     @Test
+    fun theMoreWaysComeUpOneAfterAnotherAndAreAllThereAtTheEnd() {
+        val ways = 0 until 5
+        assertTrue(ways.all { wayShown(0f, it) == 0f && wayShown(1f, it) == 1f })
+        assertTrue(ways.zipWithNext().all { (first, next) -> wayShown(0.4f, first) >= wayShown(0.4f, next) })
+        assertTrue(wayShown(0.15f, 0) > 0f)
+        assertEquals(0f, wayShown(0.15f, 1), 0f)
+    }
+
+    @Test
     fun quickTapsSkipNoStepOfTheFirstTour() {
         assertEquals(1, stepAhead(settled = 0, target = 1, count = 5, required = true))
         assertEquals(2, stepAhead(settled = 0, target = 1, count = 5, required = false))

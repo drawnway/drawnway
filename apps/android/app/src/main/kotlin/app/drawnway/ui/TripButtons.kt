@@ -2,6 +2,7 @@ package app.drawnway.ui
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -39,20 +40,23 @@ internal fun TripButtons(
 ) {
     // Ending a trip takes a second tap: the button sits where a thumb lands by accident.
     var ending by rememberSaveable { mutableStateOf(false) }
-    // With large text two labels side by side are cut short, so each button takes a row.
-    if (LocalDensity.current.fontScale >= STACKED_FONT_SCALE) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PauseButton(paused, actions, Modifier.fillMaxWidth())
+    // With large text or in a narrow panel two labels side by side are cut short, so each button takes a row.
+    BoxWithConstraints {
+        val fontScale = LocalDensity.current.fontScale
+        if (fontScale >= STACKED_FONT_SCALE || stacks(maxWidth.value, fontScale)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PauseButton(paused, actions, Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    StopButton(Modifier.weight(1f)) { ending = true }
+                    if (timeLeft != null) ShareArrival(timeLeft, actions.share)
+                }
+            }
+        } else {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PauseButton(paused, actions, Modifier.weight(1f))
                 StopButton(Modifier.weight(1f)) { ending = true }
                 if (timeLeft != null) ShareArrival(timeLeft, actions.share)
             }
-        }
-    } else {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PauseButton(paused, actions, Modifier.weight(1f))
-            StopButton(Modifier.weight(1f)) { ending = true }
-            if (timeLeft != null) ShareArrival(timeLeft, actions.share)
         }
     }
     if (ending) EndTripDialog(onEnd = actions.stop, onDismiss = { ending = false })

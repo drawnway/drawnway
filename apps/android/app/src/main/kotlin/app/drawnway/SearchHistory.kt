@@ -13,8 +13,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 
-/** As far apart as two searches for one place end: the door of a hospital, or a car park beside it. */
-private const val SAME_PLACE_M = 300.0
+/** As far apart as two searches for one place end: two car parks near it, each up to 500 m to its own side. */
+private const val SAME_PLACE_M = 1_000.0
 private val NUMBER = Regex(""" \(\d+\)$""")
 
 /** A route the driver searched for, and the road that tells it from the others there were. */

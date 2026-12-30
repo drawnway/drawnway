@@ -3,7 +3,8 @@ package app.drawnway.ui
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -16,6 +17,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -70,12 +72,20 @@ internal fun MarkAlertButton(modifier: Modifier = Modifier) {
         return
     }
     BackHandler(onBack = own.actions.cancel)
-    Box(modifier) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+    BoxWithConstraints(modifier) {
+        val kinds = @Composable { one: Modifier ->
             for (kind in OwnAlertKind.entries) {
-                Button(onClick = { own.actions.choose(kind) }, modifier = Modifier.weight(1f).heightIn(min = 80.dp)) {
+                Button(onClick = { own.actions.choose(kind) }, modifier = one) {
                     Text(stringResource(kind.label), textAlign = TextAlign.Center)
                 }
+            }
+        }
+        // With no width for three side by side their names would break inside a word.
+        if (stacks(maxWidth.value, LocalDensity.current.fontScale)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { kinds(Modifier.fillMaxWidth().heightIn(min = 56.dp)) }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                kinds(Modifier.weight(1f).heightIn(min = 80.dp))
             }
         }
         Announced(OwnAlertKind.entries.map { stringResource(it.label) }.joinToString(", "))

@@ -92,9 +92,16 @@ internal fun PlaceBanner(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
-            if (toward != null) TowardArrow(toward.arrowDeg, hud.onSurface, Modifier.size(64.dp))
+            if (toward != null) TowardArrow(toward.arrowDeg, hud.onSurface, Modifier.size(bannerSignSize()))
             Column {
-                Text(distanceText, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(
+                    distanceText,
+                    fontSize = 40.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                    autoSize = distanceAutoSize(),
+                )
                 Text(straight, fontSize = 20.sp, color = hud.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }

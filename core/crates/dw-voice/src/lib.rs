@@ -20,6 +20,7 @@ pub use error::VoiceError;
 pub use locale::Locale;
 pub use money::SpokenPrice;
 pub use prompt::{
-    Action, Cue, Priority, Prompt, Status, Verbosity, Whereabouts, alert_prompt, camera_prompt,
-    maneuver_prompt, place_prompt, status_prompt, stretch_prompt, toll_prompt, zone_prompt,
+    Action, Cue, Priority, Prompt, Status, Verbosity, WeatherDanger, Whereabouts, alert_prompt,
+    camera_prompt, maneuver_prompt, place_prompt, status_prompt, stretch_prompt, toll_prompt,
+    weather_prompt, zone_prompt,
 };

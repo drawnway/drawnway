@@ -15,8 +15,11 @@ data class Looked(
     val tolls: Tolls? = null,
     val climbMeters: Double? = null,
 ) {
-    /** Nothing was answered: the services were not reached. */
-    val isEmpty: Boolean get() = crossings == null && tolls == null && climbMeters == null
+    /** Something asked for was not answered. The map on the phone may tell the crossings with no network. */
+    fun isMissing(countCrossings: Boolean): Boolean = tolls == null || climbMeters == null || (countCrossings && crossings == null)
+
+    /** What is known now, with what an earlier try told where this one had no answer. */
+    fun or(before: Looked?): Looked = Looked(crossings ?: before?.crossings, tolls ?: before?.tolls, climbMeters ?: before?.climbMeters)
 }
 
 /** Asks for one route what the screens of a single route ask, with the same questions. */

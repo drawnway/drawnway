@@ -67,10 +67,21 @@ internal fun DifferenceScene(
                     if (others) {
                         lineSwapped(lines, part(), seen, colors)
                     } else {
-                        // The faster way comes up here too, and the line is followed past it.
-                        if (part() >= SWAP_FROM) dashes(lines.faster, seen)
-                        follow(lines.drawn, part(), seen)
+                        lineKept(
+                            lines.drawn,
+                            lines.faster.takeIf { part() >= SWAP_FROM },
+                            part(),
+                            seen,
+                        )
                     }
+                }
+
+                Difference.Wider -> {
+                    widerStreets(if (others) lines.ways.zigzag else lines.ways.avenue, part(), seen)
+                }
+
+                Difference.MoreWays -> {
+                    moreWays(if (others) lines.ways.few else lines.ways.all, part(), seen)
                 }
 
                 Difference.Streets -> {
@@ -92,6 +103,8 @@ private class Lines {
     val through = measured(cornersThrough(listOf(HOME_SIDE, FAR_SIDE)))
     val round = measured(cornersThrough(ROUND))
 
+    val ways = WayLines()
+
     /** The faster way the line is given up for, from where the vehicle is by then. */
     val faster =
         drawn.getPosition(drawn.length * SWAP_AT).let { from ->
@@ -111,7 +124,7 @@ private fun DrawScope.streets(colors: ArtColors) {
     for (x in floatArrayOf(22f, 50f, 78f)) line(colors.faint, 6f, x, 0f, x, SIDE_HEIGHT)
 }
 
-private fun DrawScope.follow(
+internal fun DrawScope.follow(
     way: PathMeasure,
     part: Float,
     colors: ArtColors,

@@ -40,13 +40,13 @@
     <string name="howto_note">在途中设置语音提醒</string>
     <string name="howto_note_text">1. 打开路线。在地图上长按路线中的一点，或点按“%4$s”，再点按“%3$s”并用滑块选择位置。\n2. 点按“%1$s”。然后输入，例如“罗莎阿姨家，蓝色大门”，或点按“%2$s”直接说，最长 10 秒。\n3. 快到时，语音会读出文字，或播放您的录音。\n4. 录音保存在路线文件中：收到文件并用 Drawnway 打开的人也能听到。链接不包含备注。</string>
     <string name="howto_ways">在舒适与较短路线之间选择</string>
-    <string name="howto_ways_text">1. 点按“%1$s”选择地点，再点“%2$s”。\n2. 每条路线都会说明理由：更快、更短、转弯更少、无信号灯路口更少。点按您想要的那条。\n3. 在“%3$s”中设置优先使用的风格，以及是否避开收费、高速、轮渡和土路。</string>
+    <string name="howto_ways_text">1. 点按“%1$s”选择地点，再点“%2$s”。\n2. 每条路线都会说明理由：更快、更短、转弯更少、无信号灯路口更少。点按您想要的那条。应用会记住您常选的类型，并优先显示。\n3. 在“%3$s”中设置优先使用的风格，以及是否避开收费、高速、轮渡和土路。</string>
     <string name="howto_lights">只在有信号灯处穿过大路</string>
     <string name="howto_lights_text">1. 在“%1$s”中打开“%2$s”，选择最多可多花多少时间。\n2. 请求前往某地的路线。应用会寻找无信号灯路口更少的走法。\n这取决于地图上已有的信号灯。若没有这样的路线，会告诉您还剩几个这样的路口。</string>
     <string name="howto_closed">前方道路封闭</string>
     <string name="howto_closed_text">1. 行驶中点按“%1$s”按钮并确认。\n2. 应用会寻找绕行路线，并带您回到原路线。\n该标记只在本次行程有效，且只保存在您的手机上。</string>
     <string name="howto_nearby">查找沿途加油、用餐或停车</string>
-    <string name="howto_nearby_text">1. 打开路线后，点按地图上的“%1$s”。\n2. 选择所需类型。列表会显示距离以及偏离路线多远。\n3. 点按其中一个即可查看或前往。</string>
+    <string name="howto_nearby_text">1. 打开路线后，点按地图上的“%1$s”。\n2. 选择所需类型。列表会显示距离以及偏离路线多远。\n3. 点按列表或地图上的其中一个，即可查看或前往。</string>
     <string name="howto_speed">了解限速并获得提醒</string>
     <string name="howto_speed_text">1. 行驶中，限速显示在车速旁边。估算值会有标记。\n2. 在“%1$s”中，“%4$s”会在您超过标志限速时提醒。可在此选择超过多少时提醒，并可打开“%2$s”设定自己的速度。\n3. 没有路线时，点按“%3$s”，也会显示限速。\n以道路标志为准。</string>
     <string name="howto_large">驾驶卡车或房车</string>
@@ -54,7 +54,7 @@
     <string name="howto_myvoice">用自己的声音播报</string>
     <string name="howto_myvoice_text">1. 在“%1$s”中点按“%2$s”，朗读每个句子。\n2. 保存后在列表中选择它。没有录制的句子由手机语音播报。\n3. 收到别人的语音文件？使用“%3$s”。</string>
     <string name="howto_backup">换手机不丢数据</string>
-    <string name="howto_backup_text">1. 在菜单底部点按“%1$s”，把文件保存在您喜欢的位置。\n2. 在新手机上点按“%2$s”并选择该文件。路线、地点和设置都会恢复。\n3. 有 Nextcloud 或其他 WebDAV 服务器？使用“%3$s”。\n4. “%4$s”会自动把副本写入手机或云应用的文件夹。</string>
+    <string name="howto_backup_text">1. 在菜单底部点按“%1$s”，把文件保存在您喜欢的位置。\n2. 在新手机上点按“%2$s”并选择该文件。路线、地点和设置都会恢复。\n3. 有 Nextcloud 或其他 WebDAV 服务器？使用“%3$s”。您也可以在那里打开开关，在更改后自动发送。\n4. “%4$s”会自动把副本写入手机或云应用的文件夹。</string>
     <string name="hint_guide">第一次使用？菜单顶部的“%1$s”会教您每项操作。</string>
     <string name="hint_details">出发前点按“%1$s”，查看收费、坡度和复杂路口。</string>
     <string name="hint_press_map">长按地图可避开某地，或在那里留下语音提醒。</string>

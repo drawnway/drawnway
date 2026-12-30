@@ -17,6 +17,8 @@
     <string name="low_emission_alerts">Avisar de zonas de bajas emisiones</string>
     <string name="school_alerts">Avisar de zonas escolares</string>
     <string name="sun_glare_alerts">Avisar del sol bajo de frente</string>
+    <string name="usual_first">Mostrar primero el tipo de ruta que más uso</string>
+    <string name="reason_usual">Tu elección habitual</string>
     <string name="lit_streets">Señalar rutas mejor iluminadas de noche</string>
     <string name="prefer_lit">Dejar elegida la ruta mejor iluminada</string>
     <string name="local_names">Decir los nombres de calles solo en el idioma de la voz</string>

@@ -106,6 +106,23 @@ pub enum ChoiceReason {
     Curviest,
 }
 
+impl From<ChoiceReason> for dw_route::ChoiceReason {
+    fn from(reason: ChoiceReason) -> Self {
+        match reason {
+            ChoiceReason::NoFerry => Self::NoFerry,
+            ChoiceReason::NoToll => Self::NoToll,
+            ChoiceReason::Widest => Self::Widest,
+            ChoiceReason::Straightest => Self::Straightest,
+            ChoiceReason::Fastest => Self::Fastest,
+            ChoiceReason::Shortest => Self::Shortest,
+            ChoiceReason::FewestUnlit => Self::FewestUnlit,
+            ChoiceReason::FewestTurns => Self::FewestTurns,
+            ChoiceReason::NoHighway => Self::NoHighway,
+            ChoiceReason::Curviest => Self::Curviest,
+        }
+    }
+}
+
 impl From<dw_route::ChoiceReason> for ChoiceReason {
     fn from(reason: dw_route::ChoiceReason) -> Self {
         match reason {
@@ -205,6 +222,23 @@ pub fn choice_reasons(choices: Vec<ChoiceFacts>) -> Vec<Option<ChoiceReason>> {
         .into_iter()
         .map(|reason| reason.map(ChoiceReason::from))
         .collect()
+}
+
+/// The place in the list of the route of the kind the driver usually takes, given the reasons of the
+/// routes `offered` and of those `taken` before, the latest last. `None` while there is no habit.
+#[uniffi::export]
+#[must_use]
+pub fn usual_choice(offered: Vec<Option<ChoiceReason>>, taken: Vec<ChoiceReason>) -> Option<u32> {
+    let offered: Vec<_> = offered.into_iter().map(|one| one.map(Into::into)).collect();
+    let taken: Vec<_> = taken.into_iter().map(Into::into).collect();
+    dw_route::usual_choice(&offered, &taken).and_then(|index| u32::try_from(index).ok())
+}
+
+/// How many of the routes taken are worth keeping for [`usual_choice`].
+#[uniffi::export]
+#[must_use]
+pub fn taken_kept() -> u32 {
+    u32::try_from(dw_route::TAKEN_KEPT).unwrap_or(u32::MAX)
 }
 
 /// The order the route service found best for `stops` stops, each as the place it had in the

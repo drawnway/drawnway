@@ -161,10 +161,11 @@ internal fun DrawScope.routeUpTo(
     route: PathMeasure,
     part: Float,
     colors: ArtColors,
+    width: Float = ROUTE_WIDTH,
 ) {
     val seen = Path()
     route.getSegment(0f, route.length * part, seen, true)
-    drawPath(seen, colors.route, style = Stroke(ROUTE_WIDTH, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    drawPath(seen, colors.route, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
 /** The arrow of the map, [part] of the way along the route and pointing along it. */

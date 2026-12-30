@@ -15,6 +15,8 @@ class SettingsSearchTest {
             R.string.language to "Idioma",
             R.string.settings_alerts to "Alertas e velocidade",
             R.string.speedometer to "Mostrar minha velocidade",
+            R.string.tracker_address to "Endereço do servidor Traccar",
+            R.string.cloud_help to "Para o Nextcloud e outros servidores com WebDAV.",
         )
 
     private fun found(query: String) = settingsNamed(query) { names[it] ?: "?" }.map { it.name }
@@ -25,6 +27,13 @@ class SettingsSearchTest {
         assertEquals(listOf(R.string.language), found("ídioma"))
         assertTrue(found("  ").isEmpty())
         assertTrue(found("helicóptero").isEmpty())
+    }
+
+    @Test
+    fun whatIsKnownByTheNameOfItsServerIsFoundByIt() {
+        assertEquals(listOf(R.string.tracker_title), found("traccar"))
+        assertEquals(listOf(R.string.cloud_title), found("nextcloud"))
+        assertEquals(listOf(R.string.cloud_title), found("webdav"))
     }
 
     @Test

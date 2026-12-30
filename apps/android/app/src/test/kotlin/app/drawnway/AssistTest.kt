@@ -98,5 +98,7 @@ class AssistTest {
         assertEquals(0, asked.wellLitAt(asked, 1).selected)
         assertEquals(1, asked.wellLitAt(asked, 1, take = true).selected)
         assertEquals(2, asked.selecting(2).wellLitAt(asked, 1, take = true).selected)
+        // A tap on the one already marked is a pick too.
+        assertEquals(0, asked.copy(byDriver = true).wellLitAt(asked, 1, take = true).selected)
     }
 }

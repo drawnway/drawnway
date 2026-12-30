@@ -5,6 +5,7 @@ import android.text.format.DateFormat
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,6 +38,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -132,38 +134,7 @@ internal fun DrivingPanel(
 ) {
     val current = drive.collectAsStateWithLifecycle().value
     TripKind(trip)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        SpeedGauges(current, preferences.speedometer, trip, preferences.limitOnlyAbove)
-        Column(Modifier.weight(1f)) {
-            when {
-                trip.paused -> {
-                    Text(stringResource(R.string.paused), fontSize = 22.sp, style = MaterialTheme.typography.titleLarge)
-                }
-
-                current == null -> {
-                    Text(
-                        stringResource(R.string.waiting_for_gps),
-                        fontSize = 22.sp,
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                    trip.lengthM?.let {
-                        Text(
-                            rememberDistanceText(it),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                // With no route there is no arrival to tell, nor a distance left.
-                !trip.freeDrive -> {
-                    TripProgress(current)
-                }
-            }
-        }
-        if (trip.ownRoute != null && !trip.paused) RoadClosedButton(trip.ownRoute, trip.closing, actions.closed)
-        MuteButton(preferences.muted, onMute)
-    }
+    DriveHeader(current, preferences, trip, onMute, actions.closed)
     if (current != null && trip.lengthM != null) {
         LinearProgressIndicator(
             progress = { tripShare(trip.lengthM, current.remainingM) },
@@ -211,7 +182,7 @@ private val WHOLE_CLOCK_WIDTH = 88.dp
 
 /** The arrival time over the time and distance left. Without a time yet, the distance alone. */
 @Composable
-private fun TripProgress(current: DriveState) {
+internal fun TripProgress(current: DriveState) {
     val distance = rememberDistanceText(current.remainingM)
     val timeLeft = current.timeLeftS
     if (timeLeft == null) {
@@ -316,7 +287,12 @@ internal fun ArrivedSummary(
     share: ((String) -> Unit)?,
     side: ArrivalSide? = null,
 ) {
-    Text(stringResource(R.string.arrived), style = MaterialTheme.typography.headlineSmall)
+    val arrived = stringResource(R.string.arrived)
+    Box {
+        Text(arrived, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+        // The trip ending is said by itself: the panel changed under the reader.
+        Announced(arrived)
+    }
     if (side != null) {
         val told = if (side == ArrivalSide.LEFT) R.string.arrived_on_left else R.string.arrived_on_right
         Text(stringResource(told), style = MaterialTheme.typography.titleMedium)

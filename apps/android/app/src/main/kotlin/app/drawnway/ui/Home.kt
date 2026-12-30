@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.drawnway.Phase
 import app.drawnway.R
@@ -102,7 +103,7 @@ internal fun BoxScope.LocateButton(onLocate: () -> Unit) {
             Modifier
                 .align(Alignment.BottomEnd)
                 // Above the credit of the map, which must stay readable.
-                .padding(end = 12.dp, bottom = MAP_CREDIT_ROOM)
+                .padding(end = 12.dp, bottom = creditRoom())
                 .size(BAR_HEIGHT)
                 .semantics {
                     role = Role.Button
@@ -112,6 +113,13 @@ internal fun BoxScope.LocateButton(onLocate: () -> Unit) {
         Box(contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_locate), contentDescription = null) }
     }
 }
+
+/** What the credit of the map takes at its foot. It grows with the letters past those [MAP_CREDIT_ROOM] was measured with. */
+@Composable
+private fun creditRoom(): Dp = MAP_CREDIT_ROOM + CREDIT_WORDS * (LocalDensity.current.fontScale - CREDIT_FONT_SCALE).coerceAtLeast(0f)
+
+private val CREDIT_WORDS = 20.dp
+private const val CREDIT_FONT_SCALE = 1.3f
 
 /** What can be done with no place in mind: just driving, or a line of one's own from a file, drawn or driven. */
 class HomeWays(

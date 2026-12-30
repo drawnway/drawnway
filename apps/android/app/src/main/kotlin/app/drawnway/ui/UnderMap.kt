@@ -6,14 +6,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.Layout
@@ -22,6 +25,9 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+
+/** Lines longer than this are hard to follow. */
+private val PANEL_CONTENT_MAX = 600.dp
 
 /** What the panel is drawn on: round at the top under the map, and with the bar to pull it by when it is a [sheet]. */
 @Composable
@@ -40,7 +46,14 @@ internal fun PanelSurface(
             if (pulled != null) SheetHandle(pulled)
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = scroll.padding(start = 20.dp, end = 20.dp, top = if (pulled == null) 16.dp else 0.dp, bottom = 16.dp),
+                modifier =
+                    Modifier
+                        // Under the map of a tablet the panel is as wide as the window: its lines and buttons are not.
+                        .align(Alignment.CenterHorizontally)
+                        .widthIn(max = PANEL_CONTENT_MAX)
+                        .fillMaxWidth()
+                        .then(scroll)
+                        .padding(start = 20.dp, end = 20.dp, top = if (pulled == null) 16.dp else 0.dp, bottom = 16.dp),
                 content = content,
             )
         }
@@ -70,7 +83,9 @@ internal fun UnderMap(
         modifier = Modifier.fillMaxSize(),
     ) { (mapRoom, panelRoom), room ->
         val rest = most.roundToPx()
-        val placed = panelRoom.measure(room.copy(minHeight = 0, maxHeight = rest + (sheet?.pulledPx?.roundToInt() ?: 0)))
+        // Pulled up in a taller window, it would go under the status bar of this one.
+        val pulled = (sheet?.pulledPx ?: 0f).coerceAtMost(rangePx.coerceAtLeast(0f)).roundToInt()
+        val placed = panelRoom.measure(room.copy(minHeight = 0, maxHeight = rest + pulled))
         sheet?.takenPx = (placed.height - rest).toFloat()
         val covered = if (sheet == null) placed.height else minOf(placed.height, rest)
         val height = (room.maxHeight - covered + PANEL_CORNER.roundToPx()).coerceIn(0, room.maxHeight)

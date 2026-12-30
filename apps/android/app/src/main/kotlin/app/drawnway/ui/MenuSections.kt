@@ -25,6 +25,7 @@ import app.drawnway.RouteChoice
 import app.drawnway.ThemeChoice
 import app.drawnway.WayBackChoice
 import app.drawnway.hasSmallWindows
+import app.drawnway.learningTaken
 
 /** The break suggested after a long time at the wheel: whether, and after how long. */
 @Composable
@@ -115,6 +116,7 @@ internal fun RoadRouteExtras(
     change: ((Preferences) -> Preferences) -> Unit,
 ) {
     SwitchRow(stringResource(R.string.road_unlit_counts), preferences.unlitCounts) { on -> change { it.copy(unlitCounts = on) } }
+    SwitchRow(stringResource(R.string.usual_first), preferences.usualFirst) { on -> change { it.learningTaken(on) } }
     SwitchRow(stringResource(R.string.lit_streets), preferences.litStreets) { on -> change { it.copy(litStreets = on) } }
     Reveal(preferences.litStreets) {
         SwitchRow(stringResource(R.string.prefer_lit), preferences.preferLit) { on -> change { it.copy(preferLit = on) } }

@@ -10,6 +10,10 @@ import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/** The least one that scrolls is worth showing in: a line and a button. */
+private val LEAST_SCROLL = 96.dp
 
 /** What is said over the map, what the driver needs first at the top. The order on screen is another matter. */
 internal enum class MapRank(
@@ -25,6 +29,9 @@ internal enum class MapRank(
     Zone(notice = true),
     WayBack(notice = true),
     Advice(notice = true),
+
+    /** The place the driver tapped on the map. */
+    Picked(notice = false),
     Download(notice = true),
     Nearby(notice = false),
 }
@@ -57,6 +64,7 @@ internal fun fitting(
 private data class Ranked(
     val rank: MapRank,
     val alignment: Alignment.Horizontal,
+    val scrolls: Boolean,
 ) : ParentDataModifier {
     override fun Density.modifyParentData(parentData: Any?): Any = this@Ranked
 }
@@ -66,9 +74,11 @@ private data class Ranked(
 internal fun RankedItem(
     rank: MapRank,
     alignment: Alignment.Horizontal = Alignment.CenterHorizontally,
+    /** Whether it scrolls, so it can be shown in less than it needs. */
+    scrolls: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    Box(Ranked(rank, alignment)) { content() }
+    Box(Ranked(rank, alignment, scrolls)) { content() }
 }
 
 /**
@@ -85,18 +95,26 @@ internal fun RankedColumn(
     Layout(content, modifier) { measurables, constraints ->
         // Each is as tall as it needs. Held to the height left, the turn would lose its lower half.
         val free = constraints.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity)
-        val placed = measurables.map { it.measure(free) }
         val asked = measurables.map { it.parentData as Ranked }
         val space = gap.roundToPx()
-        val shown = fitting(placed.map(Placeable::height), asked.map(Ranked::rank), constraints.maxHeight, space)
-        val width = placed.filterIndexed { index, _ -> index in shown }.maxOfOrNull(Placeable::width) ?: 0
-        val height = shown.sumOf { placed[it].height } + space * (shown.size - 1).coerceAtLeast(0)
-        val whole = width.coerceIn(constraints.minWidth, constraints.maxWidth)
-        layout(whole, height.coerceIn(constraints.minHeight, constraints.maxHeight)) {
+        val least = LEAST_SCROLL.roundToPx()
+        // One that scrolls is measured last, once it is known what room the others leave it.
+        val whole = measurables.mapIndexed { index, one -> if (asked[index].scrolls) null else one.measure(free) }
+        val needed =
+            measurables.mapIndexed { index, one ->
+                whole[index]?.height ?: minOf(one.maxIntrinsicHeight(constraints.maxWidth), least)
+            }
+        val shown = fitting(needed, asked.map(Ranked::rank), constraints.maxHeight, space)
+        val taken = shown.sumOf { whole[it]?.height ?: 0 } + space * (shown.size - 1).coerceAtLeast(0)
+        val left = if (constraints.hasBoundedHeight) maxOf(constraints.maxHeight - taken, least) else Constraints.Infinity
+        val placed = shown.sorted().associateWith { whole[it] ?: measurables[it].measure(free.copy(maxHeight = left)) }
+        val width = placed.values.maxOfOrNull(Placeable::width) ?: 0
+        val height = placed.values.sumOf(Placeable::height) + space * (placed.size - 1).coerceAtLeast(0)
+        val wide = width.coerceIn(constraints.minWidth, constraints.maxWidth)
+        layout(wide, height.coerceIn(constraints.minHeight, constraints.maxHeight)) {
             var top = 0
-            for (index in shown.sorted()) {
-                val item = placed[index]
-                item.place(asked[index].alignment.align(item.width, whole, layoutDirection), top)
+            for ((index, item) in placed) {
+                item.place(asked[index].alignment.align(item.width, wide, layoutDirection), top)
                 top += item.height + space
             }
         }

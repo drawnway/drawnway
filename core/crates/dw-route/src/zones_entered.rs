@@ -8,7 +8,9 @@ use serde_json::Value;
 
 use crate::RouteError;
 use crate::overpass;
-use crate::road_rules::{MAX_ZONES, MAX_ZONES_ASKED, samples_of, zone_stretches, zones_part};
+use crate::road_rules::{
+    Boundary, MAX_ZONES, MAX_ZONES_ASKED, samples_of, zone_stretches, zones_part,
+};
 use crate::way_match::geometry_of;
 
 /// How far a corner taken out of a boundary may lie from it, at first and at most.
@@ -25,7 +27,7 @@ pub struct ZoneEntered {
     pub areas: Vec<Polygon>,
     /// The routes that enter it, by their place in the list asked about.
     pub routes: Vec<usize>,
-    /// They enter a part of it where none of them begins or ends, so another way could stay out.
+    /// They enter a part of it that holds no place of the trip, so another way could stay out.
     pub avoidable: bool,
 }
 
@@ -42,6 +44,8 @@ pub fn zones_entered_query(routes: &[Polyline]) -> Option<String> {
 }
 
 /// Reads the answer to [`zones_entered_query`] for the same routes, or for others in its box.
+/// `places` are where the trip has to go, its stops among them. Where the routes begin and end
+/// counts as one with or without being there.
 ///
 /// # Errors
 /// [`RouteError::Json`] for broken JSON, [`RouteError::UnknownFormat`] when it is not such an
@@ -49,9 +53,15 @@ pub fn zones_entered_query(routes: &[Polyline]) -> Option<String> {
 pub fn read_zones_entered(
     answer: &[u8],
     routes: &[Polyline],
+    places: &[LatLng],
 ) -> Result<Vec<ZoneEntered>, RouteError> {
     let elements = &overpass::elements(answer)?;
     let samples: Vec<_> = routes.iter().map(samples_of).collect();
+    let ends = routes.iter().flat_map(|route| {
+        let points = route.points();
+        [points.first(), points.last()]
+    });
+    let places: Vec<LatLng> = ends.flatten().chain(places).copied().collect();
     let mut seen = HashSet::new();
     let entered = elements
         .iter()
@@ -64,53 +74,48 @@ pub fn read_zones_entered(
             ))
         })
         .filter_map(|zone| {
-            let mut stretches = Vec::new();
-            let mut holds_an_end = false;
-            let mut entering = Vec::new();
-            for (index, samples) in samples.iter().enumerate() {
-                stretches.clear();
-                if zone_stretches(zone, 0, None, samples, &mut stretches) {
-                    entering.push(index);
-                    let length = samples.last().map_or(0.0, |(along, _)| *along);
-                    holds_an_end |= stretches
-                        .iter()
-                        .any(|stretch| stretch.from.get() <= 0.0 || stretch.to.get() >= length);
-                }
-            }
+            let enters = |samples: &Vec<_>| zone_stretches(zone, 0, None, samples, &mut Vec::new());
+            let entering: Vec<usize> = samples
+                .iter()
+                .enumerate()
+                .filter(|(_, samples)| enters(samples))
+                .map(|(index, _)| index)
+                .collect();
             if entering.is_empty() {
                 return None;
             }
-            let areas = areas_of(zone).unwrap_or_default();
-            // With no area to look at, the zone is one part.
-            let avoidable = if areas.is_empty() {
-                !holds_an_end
-            } else {
-                areas.iter().any(|area| is_only_crossed(area, routes))
-            };
+            let rings = rings_of_zone(zone);
             Some(ZoneEntered {
-                areas,
+                avoidable: is_avoidable(zone, rings.as_deref(), &samples, &places),
+                areas: rings.and_then(areas_of).unwrap_or_default(),
                 routes: entering,
-                avoidable,
             })
         });
     Ok(entered.take(MAX_ZONES).collect())
 }
 
-/// Whether a route goes through `area` and none begins or ends in it.
-fn is_only_crossed(area: &Polygon, routes: &[Polyline]) -> bool {
-    let ends = |route: &Polyline| {
-        let points = route.points();
-        [points.first(), points.last()]
-            .into_iter()
-            .flatten()
-            .any(|&end| area.contains(end))
+/// Whether a part of the zone is entered and holds none of `places`. It is told by the boundary as
+/// the map has it: the areas are made simpler, and can leave out the very corner a route cuts.
+fn is_avoidable(
+    zone: &Value,
+    rings: Option<&[Vec<LatLng>]>,
+    samples: &[Vec<(f64, LatLng)>],
+    places: &[LatLng],
+) -> bool {
+    let holds_a_place = |part: &Boundary| places.iter().any(|&place| part.holds(place));
+    let Some(rings) = rings else {
+        // Its parts cannot be told apart, so it is one.
+        return Boundary::of_zone(zone).is_some_and(|whole| !holds_a_place(&whole));
     };
-    !routes.iter().any(ends) && routes.iter().any(|route| !area.stretches(route).is_empty())
+    rings.iter().any(|ring| {
+        let part = Boundary::of_ring(ring);
+        !holds_a_place(&part) && samples.iter().flatten().any(|&(_, at)| part.holds(at))
+    })
 }
 
-/// The areas inside the outer boundaries of a zone. A hole in it is taken as part of it. None
-/// when one of them cannot be told: a zone kept off in part would be entered by the rest.
-fn areas_of(zone: &Value) -> Option<Vec<Polygon>> {
+/// The outer boundaries of a zone. A hole in it is taken as part of it. None when one of them
+/// cannot be told.
+fn rings_of_zone(zone: &Value) -> Option<Vec<Vec<LatLng>>> {
     let pieces: Vec<Vec<LatLng>> = match zone.get("members").and_then(Value::as_array) {
         Some(members) => members
             .iter()
@@ -123,7 +128,13 @@ fn areas_of(zone: &Value) -> Option<Vec<Polygon>> {
             .collect::<Option<_>>()?,
         None => vec![geometry_of(zone)?],
     };
-    rings_of(pieces)?.into_iter().map(area_of).collect()
+    rings_of(pieces)
+}
+
+/// The areas inside `rings`. None when one of them cannot be told: a zone kept off in part would
+/// be entered by the rest.
+fn areas_of(rings: Vec<Vec<LatLng>>) -> Option<Vec<Polygon>> {
+    rings.into_iter().map(area_of).collect()
 }
 
 /// Joins pieces of boundary end to end into closed rings. None when one is left open.
@@ -150,13 +161,15 @@ fn rings_of(mut pieces: Vec<Vec<LatLng>>) -> Option<Vec<Vec<LatLng>>> {
 fn area_of(ring: Vec<LatLng>) -> Option<Polygon> {
     let line = Polyline::new(ring).ok()?;
     let mut tolerance = FINEST_M;
-    while tolerance <= ROUGHEST_M {
+    loop {
         if let Ok(area) = Polygon::zone(line.simplified(Meters::new(tolerance))) {
             return Some(area);
         }
-        tolerance *= ROUGHER;
+        if tolerance >= ROUGHEST_M {
+            return None;
+        }
+        tolerance = (tolerance * ROUGHER).min(ROUGHEST_M);
     }
-    None
 }
 
 #[cfg(test)]
@@ -198,7 +211,7 @@ mod tests {
 
     fn read(zones: &[Value], routes: &[Polyline]) -> Vec<ZoneEntered> {
         let answer = json!({ "elements": zones }).to_string();
-        read_zones_entered(answer.as_bytes(), routes).unwrap()
+        read_zones_entered(answer.as_bytes(), routes, &[]).unwrap()
     }
 
     const THROUGH: [(f64, f64); 2] = [(0.0, 0.0), (3_000.0, 0.0)];
@@ -280,6 +293,40 @@ mod tests {
         assert!(avoidable(&[&around_the_start, &on_the_way]));
     }
 
+    #[test]
+    fn a_zone_a_stop_is_in_is_not_avoidable() {
+        let whole = zone(1, &[("outer", &WEST), ("outer", &EAST)]);
+        let answer = json!({ "elements": [whole] }).to_string();
+        let read = |stop| {
+            read_zones_entered(answer.as_bytes(), &[route(&THROUGH)], &[stop]).unwrap()[0].avoidable
+        };
+        assert!(!read(at(1_500.0, 0.0)));
+        assert!(read(at(500.0, 0.0)));
+    }
+
+    #[test]
+    fn a_route_that_only_cuts_a_corner_the_area_leaves_out_can_avoid_the_zone() {
+        // Its west side is a zigzag of 30 m with too many corners to keep, and its straight north
+        // side has a point of 20 m, which goes with them. The route cuts that point alone.
+        let zigzag = (0..=600).map(|step| {
+            let west = if step % 2 == 0 { -5_000.0 } else { -5_030.0 };
+            (west, -5_000.0 + f64::from(step) * 10_000.0 / 600.0)
+        });
+        let ring: Vec<(f64, f64)> = [(5_000.0, -5_000.0)]
+            .into_iter()
+            .chain(zigzag)
+            .chain([(-50.0, 5_000.0), (0.0, 5_020.0), (50.0, 5_000.0)])
+            .chain([(5_000.0, 5_000.0), (5_000.0, -5_000.0)])
+            .collect();
+        let cuts = [(-3_000.0, 5_008.0), (3_000.0, 5_008.0)];
+        let found = read(&[zone(1, &[("outer", &ring)])], &[route(&cuts)]);
+        assert!(
+            !found[0].areas[0].contains(at(0.0, 5_008.0)),
+            "the test needs an area that leaves it out"
+        );
+        assert!(found[0].avoidable);
+    }
+
     /// As the zone around a large city: thousands of corners, and two sides so near each other that
     /// most ways of taking corners out make them cross.
     #[test]
@@ -353,7 +400,7 @@ mod tests {
 
     #[test]
     fn what_is_not_a_whole_answer_is_refused() {
-        let read = |bytes: &[u8]| read_zones_entered(bytes, &[route(&THROUGH)]);
+        let read = |bytes: &[u8]| read_zones_entered(bytes, &[route(&THROUGH)], &[]);
         assert!(matches!(read(b"{"), Err(RouteError::Json(_))));
         assert!(matches!(read(b"{}"), Err(RouteError::UnknownFormat)));
         let cut = br#"{"elements":[],"remark":"runtime error: Query timed out"}"#;

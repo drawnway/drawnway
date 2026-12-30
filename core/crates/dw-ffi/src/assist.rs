@@ -189,7 +189,7 @@ pub struct EmissionZone {
     pub outlines: Vec<Vec<Point>>,
     /// The routes that enter it, by their place in the list asked about.
     pub routes: Vec<u32>,
-    /// They enter a part of it where none of them begins or ends, so another way could stay out.
+    /// They enter a part of it that holds no place of the trip, so another way could stay out.
     pub avoidable: bool,
 }
 
@@ -212,7 +212,7 @@ pub fn emission_zones_query(routes: Vec<Vec<u8>>) -> Result<Option<String>, Core
 }
 
 /// Reads the answer to [`emission_zones_query`] for the same route files, or for others between
-/// the same places.
+/// the same `places`, which are all those of the trip.
 ///
 /// # Errors
 /// [`CoreError::BadRouteFile`] when a file holds no line or the answer is not one of the map
@@ -222,8 +222,12 @@ pub fn emission_zones_query(routes: Vec<Vec<u8>>) -> Result<Option<String>, Core
     clippy::needless_pass_by_value,
     reason = "the foreign side hands over an owned list"
 )]
-pub fn emission_zones(routes: Vec<Vec<u8>>, answer: &[u8]) -> Result<Vec<EmissionZone>, CoreError> {
-    let zones = read_zones_entered(answer, &lines_of(&routes)?)?;
+pub fn emission_zones(
+    routes: Vec<Vec<u8>>,
+    answer: &[u8],
+    places: Vec<Point>,
+) -> Result<Vec<EmissionZone>, CoreError> {
+    let zones = read_zones_entered(answer, &lines_of(&routes)?, &crate::places(places)?)?;
     let point = |at: &LatLng| Point {
         lat: at.lat(),
         lng: at.lng(),

@@ -32,21 +32,24 @@ internal class LowEmissionOff(
     val wanted: Boolean
         get() = with(state.value) { preferences.avoidLowEmission && preferences.onlineLookups && phase != Phase.Driving }
 
-    /** The zones [choices] enter. Null when the map could not be asked. */
-    suspend fun entered(choices: List<RoadChoice>): List<EmissionZone>? {
+    /** The zones [choices] enter on a trip to [places]. Null when the map could not be asked. */
+    suspend fun entered(
+        choices: List<RoadChoice>,
+        places: List<Point> = emptyList(),
+    ): List<EmissionZone>? {
         known = null
         val routes = choices.map { it.gpx }
         return read {
             val query = withContext(compute) { emissionZonesQuery(routes) }
             known = query?.let { service.beside(it).bytes }
-            known?.let { withContext(compute) { emissionZones(routes, it.direct()) } }
+            known?.let { withContext(compute) { emissionZones(routes, it.direct(), places) } }
         }
     }
 
     /** Those of [choices] that enter none of the zones of the last answer. */
     suspend fun clearOf(choices: List<RoadChoice>): List<RoadChoice> {
         val answer = known?.takeIf { wanted } ?: return choices
-        val zones = read { withContext(compute) { emissionZones(choices.map { it.gpx }, answer.direct()) } }
+        val zones = read { withContext(compute) { emissionZones(choices.map { it.gpx }, answer.direct(), emptyList()) } }
         return if (zones == null) choices else choices.outside(zones)
     }
 

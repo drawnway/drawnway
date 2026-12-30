@@ -70,8 +70,9 @@ class LowEmissionOffTest {
     fun theZoneOfTheDestinationIsEnteredAndTheOneOnTheWayIsNot() =
         runTest {
             holding = listOf(OUTER)
-            val both = listOf(zone(INNER, 0u), zone(OUTER, 0u))
-            val answer = off(listOf(first), both, listOf(zone(OUTER, 0u)), around = routes(other))
+            val both = listOf(zone(INNER, 0u), zone(OUTER, 0u).copy(avoidable = false))
+            val held = zone(OUTER, 0u).copy(avoidable = false)
+            val answer = off(listOf(first), both, listOf(held), around = routes(other))
 
             assertEquals(listOf(other), answer.choices)
             assertEquals(listOf(INNER), answer.lowEmission)

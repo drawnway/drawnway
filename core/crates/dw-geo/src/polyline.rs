@@ -494,9 +494,12 @@ mod tests {
     #[test]
     fn a_long_straight_line_far_north_is_measured_around_the_position() {
         // A degree of longitude is much shorter at the end of this line than at its start.
-        let line = [p(65.0, 0.0), p(75.0, 25.0)];
-        let (_, away) = nearest_on(&line, p(73.5, 19.4)).unwrap();
-        assert!((away.get() - 47_600.0).abs() < 500.0, "{away:?}");
+        let mut line = [p(65.0, 0.0), p(75.0, 25.0)];
+        for way in ["there", "back"] {
+            let (_, away) = nearest_on(&line, p(73.5, 19.4)).unwrap();
+            assert!((away.get() - 47_600.0).abs() < 500.0, "{way}: {away:?}");
+            line.reverse();
+        }
     }
 
     #[test]

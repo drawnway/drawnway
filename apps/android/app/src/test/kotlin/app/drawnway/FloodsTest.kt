@@ -122,6 +122,16 @@ class FloodsTest {
         }
 
     @Test
+    fun aListThatCannotBeReadIsAskedForOnceForAllTheWays() =
+        scope.runTest {
+            preferences = preferences.copy(weatherAhead = false)
+            official = Warnings(emptyList(), false, listOf(0u))
+            finder.on(listOf(way, FloodWay(LINE, 1_100.0, LENGTH_M)))
+
+            assertEquals(listOf("open warnings"), asked)
+        }
+
+    @Test
     fun aWarningOfSomethingElseTellsOfNothing() =
         scope.runTest {
             official = Warnings(listOf(warning(floods = false)), true)

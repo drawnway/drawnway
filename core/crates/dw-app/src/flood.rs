@@ -1,7 +1,7 @@
 //! The warning before a place that floods. Such stretches come only for the parts of the route
 //! where it rains hard, and a city has many: each is shown, and one is said for a run of them.
 
-use dw_geo::{Kph, Meters, Polyline};
+use dw_geo::{Kph, Meters, Polyline, SegmentIndex};
 use dw_route::FloodStretch;
 
 use crate::alerts::{HazardAhead, HazardAlert, HazardKind};
@@ -19,38 +19,50 @@ const SAME_ROAD_M: f64 = 25.0;
 /// Both routes go about the same way along the same road.
 const SAME_ROAD_DEG: f64 = 30.0;
 
-/// The parts of a stretch of `old` that `new` goes along too, either way, in meters along `new`.
-fn shared((from, to): (f64, f64), old: &Polyline, new: &Polyline) -> Vec<(f64, f64)> {
-    let step = (to - from) / LAST_SAMPLE;
-    let on_new = |sample| {
-        let at = Meters::new(from + step * f64::from(sample));
-        let found = new.project(old.point_at(at));
+/// The parts of some stretches of `old` that `new` goes along too, in meters along `new`: either
+/// way, and each time it passes. In order, with those that touch made one.
+fn shared(parts: &[(f64, f64)], old: &Polyline, new: &Polyline) -> Vec<(f64, f64)> {
+    if parts.is_empty() {
+        return Vec::new();
+    }
+    let index = SegmentIndex::build(new);
+    let near = Meters::new(SAME_ROAD_M);
+    let on_new = |at: f64| -> Vec<f64> {
+        let at = Meters::new(at);
+        let goes = old.bearing_around(at, near);
+        let mut found = index.within(new, old.point_at(at), near);
         // A street that only crosses it is as near, and goes another way.
-        let around = Meters::new(SAME_ROAD_M);
-        let turned = old
-            .bearing_around(at, around)
-            .difference(new.bearing_around(found.along, around));
-        let same_road =
-            found.lateral.get() <= SAME_ROAD_M && turned.min(180.0 - turned) <= SAME_ROAD_DEG;
-        same_road.then_some(found.along.get())
+        found.retain(|hit| {
+            let turned = goes.difference(new.bearing_around(hit.along, near));
+            turned.min(180.0 - turned) <= SAME_ROAD_DEG
+        });
+        found.into_iter().map(|hit| hit.along.get()).collect()
     };
-    let points: Vec<Option<f64>> = (0..SAMPLES).map(on_new).collect();
-    let mut parts: Vec<(f64, f64)> = Vec::new();
-    for pair in points.windows(2) {
-        // With a way around between them two points of it are not one stretch.
-        let &[Some(a), Some(b)] = pair else { continue };
-        let (low, high) = (a.min(b), a.max(b));
-        if high - low > step * 1.5 + SAME_M {
-            continue;
-        }
-        match parts.last_mut() {
-            Some(last) if low <= last.1 + 1.0 && high >= last.0 - 1.0 => {
-                *last = (last.0.min(low), last.1.max(high));
+    let mut found: Vec<(f64, f64)> = Vec::new();
+    for &(from, to) in parts {
+        let step = (to - from) / LAST_SAMPLE;
+        let mut before: Vec<f64> = Vec::new();
+        for sample in 0..SAMPLES {
+            let here = on_new(from + step * f64::from(sample));
+            for &a in &before {
+                // With a way around between them two points of it are not one stretch.
+                let together = here
+                    .iter()
+                    .filter(|&&b| (b - a).abs() <= step * 1.5 + SAME_M);
+                found.extend(together.map(|&b| (a.min(b), a.max(b))));
             }
-            _ => parts.push((low, high)),
+            before = here;
         }
     }
-    parts
+    found.sort_by(|a, b| a.0.total_cmp(&b.0));
+    found.dedup_by(|next, last| {
+        let touches = next.0 <= last.1 + 1.0;
+        if touches {
+            last.1 = last.1.max(next.1);
+        }
+        touches
+    });
+    found
 }
 
 #[derive(Debug, Clone, Default)]
@@ -82,14 +94,10 @@ impl FloodWarning {
     /// same place is not told of again, and another as far along it is. Nothing is known of what
     /// floods on the new one yet.
     pub(crate) fn for_next_route(&self, old: &Polyline, new: &Polyline) -> Self {
-        let on_new = |parts: &[(f64, f64)]| {
-            let parts = parts.iter().flat_map(|&part| shared(part, old, new));
-            parts.collect()
-        };
         Self {
             ahead: Vec::new(),
-            told: on_new(&self.told),
-            said: on_new(&self.said),
+            told: shared(&self.told, old, new),
+            said: shared(&self.said, old, new),
         }
     }
 
@@ -331,5 +339,22 @@ mod tests {
         let mut next = warning.for_next_route(&old, &new);
         next.take(&[part(100.0, 110.0)]);
         assert_eq!(told(&mut next, 0, 200), []);
+    }
+
+    #[test]
+    fn a_place_passed_twice_by_the_next_route_is_not_told_again_either_time() {
+        let at = |east: f64| LatLng::new(0.0, east / DEGREE_M).unwrap();
+        let old = Polyline::new(vec![at(0.0), at(10_000.0)]).unwrap();
+        // There, a turn at 5 km, and the same road back.
+        let new = Polyline::new(vec![at(900.0), at(5_000.0), at(0.0)]).unwrap();
+        let mut warning = FloodWarning::default();
+        warning.take(&[part(1_000.0, 2_000.0)]);
+        assert_eq!(told(&mut warning, 0, 900).len(), 1);
+        let mut next = warning.for_next_route(&old, &new);
+        next.take(&[part(100.0, 1_100.0), part(7_100.0, 8_100.0)]);
+        assert_eq!(told(&mut next, 0, 9_000), []);
+        // Nor does what is carried grow with every new route.
+        let again = next.for_next_route(&new, &new).for_next_route(&new, &new);
+        assert_eq!(again.told.len(), 2, "{:?}", again.told);
     }
 }

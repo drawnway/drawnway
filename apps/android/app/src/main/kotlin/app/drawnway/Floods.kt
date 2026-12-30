@@ -83,7 +83,9 @@ internal class FloodFinder(
         val forecast = if (sendsPlaces) weather.forecast(first.line, first.seconds) else null
         val warned = (if (sendsPlaces) weather.warnings else weather.openWarnings)(first.line, first.seconds)
         if (forecast == null && warned == null) return null
-        val warnings = ways.map { way -> if (way === first) warned?.ahead.orEmpty() else warningsOn(way, first, warned?.ahead.orEmpty()) }
+        val onFirst = warned?.ahead.orEmpty()
+        val readable = warned != null && warned.unread.isEmpty()
+        val warnings = ways.map { way -> if (way === first) onFirst else warningsOn(way, first, onFirst, readable) }
         val wet =
             withContext(compute) {
                 ways.zip(warnings) { way, told -> wetStretches(forecast?.ahead.orEmpty(), way.lengthM / first.lengthM, told) }
@@ -104,9 +106,12 @@ internal class FloodFinder(
         way: FloodWay,
         first: FloodWay,
         onFirst: List<OfficialWarning>,
+        readable: Boolean,
     ): List<OfficialWarning> {
         val scale = way.lengthM / first.lengthM
-        return weather.openWarnings(way.line, way.seconds)?.ahead
+        // With no answer that can be read there is no use in asking again for each way.
+        val asked = if (readable) weather.openWarnings(way.line, way.seconds) else null
+        return asked?.ahead
             ?: onFirst.map { it.copy(fromM = it.fromM * scale, toM = it.toM * scale) }
     }
 

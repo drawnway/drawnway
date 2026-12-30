@@ -113,6 +113,15 @@ class CrossingsTest {
     }
 
     @Test
+    fun aPickedRouteThatFloodsMoreIsStillKnownToWhenItIsNotAmongTheBetterOnes() {
+        val (picked, other, better) = listOf(way(1.0), way(2.0), way(3.0))
+        val plan = RoadPlan(choices = listOf(other, picked), wetter = listOf(picked)).picking(1)
+
+        assertEquals(listOf(picked, other), plan.wetterWith(Driest(better, emptyList(), wetter = listOf(other))))
+        assertEquals(listOf(picked), plan.wetterWith(null))
+    }
+
+    @Test
     fun theFirstRouteStaysPickedOnceTheDriverTappedIt() {
         val routes = listOf(counted(1.0, 2), counted(2.0, 4))
         val plan = RoadPlan(choices = routes.map { it.choice }).picking(0)

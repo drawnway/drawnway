@@ -113,7 +113,7 @@ internal class CrossingCounts(
         val floods = (plan.floods + driest?.floods.orEmpty()).distinct()
         val drier = if (driest == null) plan.drier else driest.choice.takeIf { driest.drier }
         val ordered = sorted.withDriestFirst(plan, driest)
-        val wetter = driest?.wetter ?: plan.wetter
+        val wetter = plan.wetterWith(driest)
         val improved = plan.withRoutes(ordered).copy(floods = floods, drier = drier, wetter = wetter)
         state.update { now ->
             // The driver may have moved on to other routes, which is not undone.
@@ -293,6 +293,9 @@ internal fun List<Counted>.withDriestFirst(
     val (first, rest) = partition { it.choice === wanted }
     return first + rest
 }
+
+/** Those known to flood more, with what [driest] tells: the one the driver picked may not be among the routes it looked at. */
+internal fun RoadPlan.wetterWith(driest: Driest?): List<RoadChoice> = wetter + driest?.wetter.orEmpty()
 
 /** The plan with these routes in place of its own. The one the driver selected stays selected. */
 internal fun RoadPlan.withRoutes(routes: List<Counted>): RoadPlan {

@@ -46,6 +46,10 @@ panic = "deny"
 indexing_slicing = "deny"
 needless_collect = "warn"
 or_fun_call = "warn"
+# The library writes to nobody: what there is to say is returned.
+print_stdout = "deny"
+print_stderr = "deny"
+dbg_macro = "deny"
 
 [profile.release]
 # Size over speed, measured with `cargo bench -p dw-nav -p dw-route`: `opt-level = 3` was 7 to

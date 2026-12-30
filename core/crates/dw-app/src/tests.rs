@@ -2014,7 +2014,7 @@ fn a_prompt_names_the_clips_in_the_word_order_of_the_recorded_voice() {
         route: Arc::clone(&route),
         kind: RouteKind::Drawn,
     };
-    step(&mut model, start, Timestamp::new(0));
+    let _started = step(&mut model, start, Timestamp::new(0));
     // The turn at the end has no street name, so its sentence can be built from clips.
     let fix = Fix {
         position: route.line().point_at(Meters::new(2_200.0)),
@@ -2023,8 +2023,8 @@ fn a_prompt_names_the_clips_in_the_word_order_of_the_recorded_voice() {
         bearing: Some(route.line().bearing_at(Meters::new(2_200.0))),
         time_ms: 1_000,
     };
-    step(&mut model, Input::Location(fix), Timestamp::new(1_000));
-    step(
+    let _driven = step(&mut model, Input::Location(fix), Timestamp::new(1_000));
+    let _voice = step(
         &mut model,
         Input::SetClipLocale(Some(Locale::ZhCn)),
         Timestamp::new(2_000),

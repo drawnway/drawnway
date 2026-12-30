@@ -12,10 +12,7 @@ private const val RULES_MARK = "map "
 
 /** The same problem of the same route, found again. What is kept of an answer has its distances in whole meters. */
 internal fun RouteProblem.isSameAs(other: RouteProblem): Boolean =
-    kind == other.kind &&
-        refused == other.refused &&
-        abs(fromM - other.fromM) <= SAME_PROBLEM_M &&
-        abs(toM - other.toM) <= SAME_PROBLEM_M
+    KeptAsDrawn.Kept(other.kind, other.refused, other.fromM, other.toM).isAbout(this)
 
 /** What the list near the route and the route were when the driver answered. Either of them changing asks again. */
 internal fun answerMark(
@@ -43,15 +40,15 @@ data class KeptAsDrawn(
         val refused: UInt?,
         val fromM: Double,
         val toM: Double,
-    )
+    ) {
+        internal fun isAbout(problem: RouteProblem): Boolean =
+            kind == problem.kind &&
+                refused == problem.refused &&
+                abs(fromM - problem.fromM) <= SAME_PROBLEM_M &&
+                abs(toM - problem.toM) <= SAME_PROBLEM_M
+    }
 
-    private fun has(problem: RouteProblem): Boolean =
-        problems.any {
-            it.kind == problem.kind &&
-                it.refused == problem.refused &&
-                abs(it.fromM - problem.fromM) <= SAME_PROBLEM_M &&
-                abs(it.toM - problem.toM) <= SAME_PROBLEM_M
-        }
+    private fun has(problem: RouteProblem): Boolean = problems.any { it.isAbout(problem) }
 
     /** Of [found], what has no answer yet. */
     internal fun unanswered(
@@ -118,12 +115,25 @@ internal fun UiState.question(): List<RouteProblem> {
 internal fun RouteCheckState.isAskedAbout(route: LoadedRoute): Boolean =
     route.canBeChecked() || problems.any { it.kind == ProblemKind.CLOSED_NOW }
 
-private val FORBIDDEN =
-    setOf(ProblemKind.WRONG_WAY, ProblemKind.NOT_FOR_CARS, ProblemKind.BANNED_TURN, ProblemKind.CLOSED_NOW)
-
 /** Where the law lets no car through. Not the driver's to keep, unlike a street on their own list. */
 internal val RouteProblem.isForbidden: Boolean
-    get() = kind in FORBIDDEN
+    get() =
+        when (kind) {
+            ProblemKind.WRONG_WAY,
+            ProblemKind.NOT_FOR_CARS,
+            ProblemKind.BANNED_TURN,
+            ProblemKind.CLOSED_NOW,
+            -> true
+
+            ProblemKind.NO_ROAD,
+            ProblemKind.LOW_BRIDGE,
+            ProblemKind.NARROW_ROAD,
+            ProblemKind.WEAK_ROAD,
+            ProblemKind.REFUSED_STREET,
+            ProblemKind.REFUSED_SPOT,
+            ProblemKind.REFUSED_AREA,
+            -> false
+        }
 
 /** A limit of the map the vehicle does not meet. The map can be wrong, so the driver may keep the route. */
 private val RouteProblem.isOfSize: Boolean

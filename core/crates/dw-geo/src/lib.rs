@@ -16,7 +16,7 @@ mod sun;
 mod tiles;
 mod units;
 
-pub use encoded::{decode, encode};
+pub use encoded::{decode, decode_onto, encode};
 pub use error::GeoError;
 pub use index::{Nearby, SegmentIndex};
 pub use latlng::LatLng;

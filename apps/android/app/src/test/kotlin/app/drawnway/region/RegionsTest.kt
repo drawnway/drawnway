@@ -9,7 +9,6 @@ import app.drawnway.core.RegionFileKind
 import app.drawnway.ui.bringLabel
 import app.drawnway.ui.isAtHand
 import app.drawnway.ui.nothingKept
-import app.drawnway.ui.regionDay
 import app.drawnway.ui.shapesOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

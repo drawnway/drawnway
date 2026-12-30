@@ -7,9 +7,9 @@ use dw_geo::{LatLng, Meters, Polygon, Polyline};
 use serde_json::Value;
 
 use crate::RouteError;
+use crate::overpass;
 use crate::road_rules::{MAX_ZONES, MAX_ZONES_ASKED, samples_of, zone_stretches, zones_part};
 use crate::way_match::geometry_of;
-use crate::xml::check_size;
 
 /// How far a corner taken out of a boundary may lie from it, at first and at most.
 const FINEST_M: f64 = 5.0;
@@ -45,17 +45,7 @@ pub fn read_zones_entered(
     answer: &[u8],
     routes: &[Polyline],
 ) -> Result<Vec<ZoneEntered>, RouteError> {
-    check_size(answer)?;
-    let answer: Value =
-        serde_json::from_slice(answer).map_err(|error| RouteError::Json(Box::new(error)))?;
-    // The service says in a remark that it gave up part way.
-    if answer.get("remark").is_some() {
-        return Err(RouteError::UnknownFormat);
-    }
-    let elements = answer
-        .get("elements")
-        .and_then(Value::as_array)
-        .ok_or(RouteError::UnknownFormat)?;
+    let elements = &overpass::elements(answer)?;
     let samples: Vec<_> = routes.iter().map(samples_of).collect();
     let mut seen = HashSet::new();
     let entered = elements

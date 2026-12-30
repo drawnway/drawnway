@@ -453,6 +453,7 @@ fn nothing_happens_after_arrival() {
 #[ignore = "set DW_GPX_DIR to a folder of GPX files"]
 #[expect(
     clippy::disallowed_methods,
+    clippy::print_stdout,
     reason = "a local test, never part of the core: it reads real routes from disk and times them"
 )]
 fn replays_every_route_in_a_local_folder() {
@@ -1815,4 +1816,76 @@ fn the_instruction_to_act_ends_a_few_seconds_before_the_turn_at_any_speed() {
             );
         }
     }
+}
+
+#[test]
+fn a_second_turn_is_told_with_the_first_when_it_comes_within_seconds() {
+    let turns = [(300.0, ManeuverKind::Turn), (400.0, ManeuverKind::Turn)];
+    let route = route(line(&[(1_000.0, 0.0)]), &turns);
+    let engine = NavEngine::new(NavConfig::default());
+    let trip = Trip::new(route, RouteKind::Drawn);
+    // The 100 m between them are ten seconds in a town and four on a fast road.
+    assert_eq!(engine.follows(&trip, 0, 10.0), None);
+    assert_eq!(engine.follows(&trip, 0, 25.0), Some(1));
+}
+
+#[test]
+fn a_second_turn_right_after_the_first_is_told_with_it_even_in_a_queue() {
+    let turns = [(300.0, ManeuverKind::Turn), (350.0, ManeuverKind::Turn)];
+    let route = route(line(&[(1_000.0, 0.0)]), &turns);
+    let engine = NavEngine::new(NavConfig::default());
+    let trip = Trip::new(route, RouteKind::Drawn);
+    assert_eq!(engine.follows(&trip, 0, 1.0), Some(1));
+}
+
+#[test]
+fn the_caller_is_told_whether_a_fix_was_used() {
+    let route = route(line(&[(5_000.0, 0.0)]), &[]);
+    let engine = NavEngine::new(NavConfig::default());
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    let mut used = |fix: Fix| engine.update(&mut trip, &fix, &mut Vec::new());
+    assert!(used(fix_at(route.line(), 100.0, 1_000)));
+    // The same moment again, and a place no car reaches in a second.
+    assert!(!used(fix_at(route.line(), 110.0, 1_000)));
+    assert!(!used(fix_at(route.line(), 3_000.0, 2_000)));
+    assert!(used(fix_at(route.line(), 120.0, 3_000)));
+}
+
+#[test]
+fn a_short_route_ends_after_half_of_it_is_driven() {
+    let short = route(line(&[(60.0, 0.0)]), &[]);
+    let mut trip = Trip::new(Arc::clone(&short), RouteKind::Drawn);
+    let events = run(&mut trip, &fixes(short.line(), 0.0, 40.0, 0));
+    assert_eq!(events, vec![NavEvent::Arrived]);
+    // The trip is over, so what comes later says nothing of where the driver is on it.
+    let engine = NavEngine::new(NavConfig::default());
+    let later = fix_at(short.line(), 50.0, 60_000);
+    assert!(!engine.update(&mut trip, &later, &mut Vec::new()));
+}
+
+#[test]
+fn straight_to_a_far_place_a_detour_is_no_going_away() {
+    let far = route(line(&[(4_000.0, 0.0)]), &[]);
+    let mut trip = Trip::new(far, RouteKind::Direct);
+    let detour = line(&[(-600.0, 0.0)]);
+    let events = run_all(&mut trip, &fixes(&detour, 0.0, 600.0, 0));
+    assert!(!events.contains(&NavEvent::MovingAway), "{events:?}");
+}
+
+#[test]
+fn straight_to_a_place_the_trip_is_as_far_along_as_the_place_has_come_nearer() {
+    let straight = route(line(&[(1_000.0, 0.0)]), &[]);
+    let mut trip = Trip::new(Arc::clone(&straight), RouteKind::Direct);
+    run(&mut trip, &fixes(straight.line(), 0.0, 400.0, 0));
+    let along = trip.cursor().unwrap().along.get();
+    assert!((along - 400.0).abs() < 1.0, "{along}");
+}
+
+#[test]
+fn turning_round_after_driving_the_right_way_is_told() {
+    let route = route(line(&[(1_000.0, 0.0)]), &[]);
+    let mut trip = Trip::new(route, RouteKind::Drawn);
+    let there_and_back = line(&[(500.0, 0.0), (-500.0, 0.0)]);
+    let events = run(&mut trip, &fixes(&there_and_back, 0.0, 800.0, 0));
+    assert_eq!(events, vec![NavEvent::WrongWay]);
 }

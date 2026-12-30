@@ -23,7 +23,6 @@ import app.drawnway.PreferenceStore
 import app.drawnway.R
 import app.drawnway.core.RegionEntry
 import app.drawnway.core.RegionFileKind
-import app.drawnway.ui.regionDay
 import app.drawnway.withLocales
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex

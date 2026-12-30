@@ -8,8 +8,8 @@ use std::f64::consts::PI;
 
 use crate::{LatLng, Meters};
 
-/// The projection has no tiles beyond this latitude.
-const MAX_LATITUDE: f64 = 85.051_128_779_806_59;
+/// The Web Mercator projection ends at this latitude.
+pub(crate) const MAX_LATITUDE: f64 = 85.051_128_779_806_59;
 
 /// Zooms above this are refused: `2^z` tiles per side must fit the arithmetic used here.
 const MAX_ZOOM: u8 = 22;

@@ -37,7 +37,7 @@ For a change that touches the Android app or the interface it calls (`dw-ffi`), 
 `apps/android/`:
 
 ```
-./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:ktlintCheck :app:detekt :app:checkNoPhoneHome
 ```
 
 ## CI
@@ -54,8 +54,12 @@ pinned to a full commit SHA; Dependabot bumps them. Check workflow changes local
 
 ## Rules for changes
 
-- **The core does no I/O.** No network, files, clock or threads inside `core/crates`. Time and
-  data come in as arguments.
+- **The core does no I/O.** No network, files, clock, threads or global state inside `core/crates`.
+  Time and data come in as arguments. `core/clippy.toml` lists what breaks the build.
+- **Each part of the app has its place.** `BoundariesTest` names which part may use the map, the
+  voice, the routing engine and the screens. Move the code before adding a file to its lists.
+- **A limit has one owner.** The core owns it. A copy in the app is listed in `CopiedLimitsTest`.
+- **Names come from the [glossary](docs/glossary.md).** Use its word for a thing, or add one.
 - **No panics in library code.** `unwrap`, `expect`, `panic!` and unchecked indexing are denied
   by the lints. Return a typed error.
 - **Untrusted input.** Route files and anything from the network are parsed with limits and

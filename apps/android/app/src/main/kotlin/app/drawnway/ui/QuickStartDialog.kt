@@ -6,7 +6,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.res.stringResource
-import app.drawnway.DriveSession
 import app.drawnway.Phase
 import app.drawnway.QuickStart
 import app.drawnway.R
@@ -45,16 +44,16 @@ internal fun QuickStartDialog(
 /** What a tile of the system asked for, once the driver says yes. */
 @Composable
 internal fun QuickStarts(
-    session: DriveSession,
     phase: Phase,
     asked: QuickStart?,
+    closeRoute: () -> Unit,
     record: () -> Unit,
     drive: () -> Unit,
     onDone: () -> Unit,
 ) {
     QuickStartDialog(asked, phase, onDone) { wanted ->
         // Both start from the first screen.
-        if (phase != Phase.Idle) session.closeRoute()
+        if (phase != Phase.Idle) closeRoute()
         if (wanted == QuickStart.Record) record() else drive()
     }
 }

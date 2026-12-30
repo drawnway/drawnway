@@ -1,7 +1,7 @@
 //! What a route file holds besides its first line: other lines, and the notes of the driver.
 
-use dw_app::{Input, step};
-use dw_geo::{LatLng, Meters, Timestamp};
+use dw_app::Input;
+use dw_geo::{LatLng, Meters};
 use dw_route::{DrawnFile, NoteVoice};
 
 use crate::{Core, CoreError, Point, Sign, State};
@@ -176,12 +176,7 @@ const APPROACH_M: f64 = 40.0;
 impl State {
     /// Hands the notes of the loaded route to the trip that starts on it.
     pub(crate) fn follow_notes(&mut self, now_ms: u64) {
-        // Nothing is said or shown from this alone.
-        step(
-            &mut self.model,
-            Input::SetLineNotes(self.notes.clone()),
-            Timestamp::new(now_ms),
-        );
+        self.take(Input::SetLineNotes(self.notes.clone()), now_ms);
     }
 }
 

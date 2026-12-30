@@ -68,7 +68,7 @@ internal fun Buildings(
     var raised by remember { mutableStateOf(buildingsRaised(true, wanted, saving, drive.value?.speedKph)) }
     val screen = LocalLifecycleOwner.current
     LaunchedEffect(drive, wanted, saving, screen) {
-        screen.whileShown { drive.collect { fix -> raised = buildingsRaised(raised, wanted, saving, fix?.speedKph) } }
+        screen.whileShown { drive.collect { current -> raised = buildingsRaised(raised, wanted, saving, current?.speedKph) } }
     }
     val dark = LocalDarkTheme.current
     LaunchedEffect(style, raised) { style?.let { raise(it, raised, dark) } }

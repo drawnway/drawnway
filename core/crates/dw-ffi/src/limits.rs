@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-use dw_app::{Input, RoadLimitShown, step};
-use dw_geo::Timestamp;
+use dw_app::{Input, RoadLimitShown};
+use dw_nav::Trip;
 use dw_route::{RoadLimits, Route, read_road_limits, road_limits_requests};
 
 use crate::{Core, CoreError, State, Update, advance};
@@ -12,29 +12,21 @@ use crate::{Core, CoreError, State, Update, advance};
 impl State {
     /// Hands the limits of the loaded route to a trip that follows that route.
     pub(crate) fn follow_limits(&mut self, now_ms: u64) {
-        if self
-            .route
-            .as_ref()
-            .is_some_and(|route| self.is_driving(route))
-        {
+        if self.is_on_loaded_route() {
             self.hand_limits(now_ms);
         }
     }
 
-    pub(crate) fn is_driving(&self, route: &Arc<Route>) -> bool {
-        self.model
-            .trip()
-            .is_some_and(|trip| Arc::ptr_eq(trip.route(), route))
+    /// Whether the trip under way follows the route that is loaded.
+    pub(crate) fn is_on_loaded_route(&self) -> bool {
+        let trip = self.model.trip().map(Trip::route);
+        trip.zip(self.route.as_ref())
+            .is_some_and(|(driven, loaded)| Arc::ptr_eq(driven, loaded))
     }
 
     fn hand_limits(&mut self, now_ms: u64) {
         if let (Some(route), Some(limits)) = (self.route.clone(), self.limits.clone()) {
-            // Nothing is said or shown from this alone.
-            step(
-                &mut self.model,
-                Input::SetRoadLimits { route, limits },
-                Timestamp::new(now_ms),
-            );
+            self.take(Input::SetRoadLimits { route, limits }, now_ms);
         }
     }
 }
@@ -71,14 +63,11 @@ impl Core {
         if state.load != load {
             return Err(CoreError::OtherRoute);
         }
-        let driving = state
-            .route
-            .as_ref()
-            .is_some_and(|loaded| state.is_driving(loaded));
+        let driving = state.is_on_loaded_route();
         state.route = Some(told);
         state.limits = Some(Arc::new(limits));
         if driving {
-            state.hand_limits(now_ms);
+            state.between(now_ms, |state| state.hand_limits(now_ms));
         }
         drop(state);
         Ok(())

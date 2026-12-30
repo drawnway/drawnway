@@ -1,6 +1,7 @@
 //! How long the core may keep the phone busy. A screen is drawn every 16 ms, and a position comes
 //! every second, so one step gets a small share of that even with no optimization, as here.
 
+use std::hint::black_box;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -51,7 +52,9 @@ fn a_position_on_a_long_route_takes_less_than_a_millisecond() {
     let route = Arc::new(Route::new(line, turns).unwrap());
     let at = |along: f64| route.line().point_at(Meters::new(along));
     let mut model = model(Locale::En);
-    let mut send = |input, now_ms| step(&mut model, input, Timestamp::new(now_ms));
+    let mut send = |input, now_ms| {
+        let _output = black_box(step(&mut model, input, Timestamp::new(now_ms)));
+    };
     send(
         Input::StartTrip {
             route: Arc::clone(&route),

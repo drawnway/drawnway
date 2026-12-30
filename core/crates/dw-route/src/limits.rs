@@ -10,7 +10,7 @@ use crate::{SpeedLimit, SpeedLimitSource};
 const TABLE: &str = include_str!("../data/default-limits.csv");
 /// The table is a few rows a country. Rows past this are not read.
 const MAX_ROWS: usize = 1_000;
-const KPH_PER_MPH: f64 = 1.609_344;
+pub(crate) const KPH_PER_MPH: f64 = 1.609_344;
 
 /// Where a road runs, as far as default limits tell roads apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

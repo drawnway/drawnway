@@ -13,8 +13,9 @@ use serde_json::Value;
 use crate::RouteError;
 use crate::avoid_street::same_name;
 use crate::house_number::{is_house, leading_number};
+use crate::overpass;
 use crate::refused::{MAX_STRETCH_POINTS, RefusedStreet};
-use crate::xml::{check_size, clean_name};
+use crate::xml::clean_name;
 
 /// How far around the driver's point the street is asked for.
 const REACH_M: f64 = 15_000.0;
@@ -115,17 +116,7 @@ pub fn street_map(
     name: &str,
     near: LatLng,
 ) -> Result<Option<StreetMap>, RouteError> {
-    check_size(answer)?;
-    let answer: Value =
-        serde_json::from_slice(answer).map_err(|error| RouteError::Json(Box::new(error)))?;
-    // The service says in a remark that it gave up part way.
-    if answer.get("remark").is_some() {
-        return Err(RouteError::UnknownFormat);
-    }
-    let elements = answer
-        .get("elements")
-        .and_then(Value::as_array)
-        .ok_or(RouteError::UnknownFormat)?;
+    let elements = &overpass::elements(answer)?;
     let mut room = MAX_POINTS;
     let ways: Vec<Way> = elements
         .iter()

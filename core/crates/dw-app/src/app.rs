@@ -1585,7 +1585,7 @@ fn change_route(
     model.countries.clear();
     model.road_limits = None;
     model.rough = RoughWarning::default();
-    model.floods = FloodWarning::default();
+    model.floods = model.floods.for_next_route(along);
     model.kept = KeptAhead::default();
     model.notes = NotesAhead::default();
     model.weather = model.weather.for_next_route(along);

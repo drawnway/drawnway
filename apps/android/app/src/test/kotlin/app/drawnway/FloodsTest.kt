@@ -54,7 +54,7 @@ class FloodsTest {
                 fetch = { path ->
                     asked += path
                     // The tile at the place where the equator meets Greenwich.
-                    if (path == "tiles.txt") "osm/64/64\nother/64/64\nosm/1/1\n".toByteArray() else PLACE.toByteArray()
+                    (if (path == "tiles.txt") listOf("osm/64/64", "other/64/64", "osm/1/1").joinToString("\n") else PLACE).toByteArray()
                 },
                 mayAsk = { preferences.onlineLookups },
                 wallClock = System::currentTimeMillis,
@@ -126,6 +126,25 @@ class FloodsTest {
             official = Warnings(listOf(warning(floods = false)), true)
 
             assertEquals(emptyList<FloodStretch>(), checkNotNull(finder.on(listOf(way))).single().floods.ahead)
+        }
+
+    @Test
+    fun dryByHalfAnAnswerIsNotKnownToBeDry() =
+        scope.runTest {
+            rain = null
+            official = Warnings(emptyList(), true)
+            assertNull(finder.on(listOf(way)))
+            rain = Forecast(emptyList(), null)
+            official = Warnings(emptyList(), false)
+            assertNull(finder.on(listOf(way)))
+            // One half that tells of rain is enough.
+            official = Warnings(listOf(warning(floods = true)), false)
+            assertEquals(
+                1,
+                checkNotNull(finder.on(listOf(way)))
+                    .single()
+                    .floods.ahead.size,
+            )
         }
 
     @Test
@@ -208,7 +227,7 @@ class FloodsTest {
         assertNull(driving.copy(phase = Phase.Arrived).floodsNow)
     }
 
-    private fun wetAt(fromM: Double) = Floods(listOf(FloodStretch(fromM, fromM + 300.0)), emptyList(), emptyList())
+    private fun wetAt(fromM: Double) = Floods(listOf(FloodStretch(fromM, fromM + 300.0)), 300.0, emptyList(), emptyList())
 
     private fun heavy(
         fromM: Double,

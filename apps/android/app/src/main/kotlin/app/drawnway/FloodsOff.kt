@@ -25,16 +25,34 @@ internal class FloodsOff(
     val wanted: Boolean
         get() = with(state.value) { preferences.avoidFloods && preferences.onlineLookups && phase != Phase.Driving }
 
-    /** For each of [choices]. Null when it is not known, or does not matter. */
-    suspend fun on(choices: List<RoadChoice>): List<Floods>? {
+    /**
+     * For each of [choices], by the weather on the way of [base], which was asked for already when
+     * it was looked at before. Null when it is not known, or does not matter.
+     */
+    suspend fun on(
+        choices: List<RoadChoice>,
+        base: RoadChoice?,
+    ): List<Floods>? {
         if (!wanted) return null
-        val ways = choices.map { FloodWay(it.line, it.timeS.takeIf { s -> s > 0 }, it.lengthM) }
-        return withTimeoutOrNull(PATIENCE_MS) { find(ways) }?.map { it.floods }
+        val ways = (listOfNotNull(base) + choices).map { FloodWay(it.line, it.timeS.takeIf { s -> s > 0 }, it.lengthM) }
+        return withTimeoutOrNull(PATIENCE_MS) { find(ways) }?.map { it.floods }?.takeLast(choices.size)
     }
 
-    /** Which of [choices] to offer first: the first one, unless it floods and another is much drier. */
-    suspend fun driestOf(choices: List<RoadChoice>): Int = on(choices)?.let { driest(choices.zip(it)) } ?: 0
+    /** The one of [choices] to offer first: the first one, unless it floods and another is much drier. Null when it is not known. */
+    suspend fun driestOf(
+        choices: List<RoadChoice>,
+        base: RoadChoice?,
+    ): Driest? =
+        on(choices, base)?.let(choices::zip)?.let { ways ->
+            ways.getOrNull(driest(ways))?.let { Driest(it.first, ways.placesMet()) }
+        }
 }
+
+/** The route to offer first, and the places that flood on all those looked at. */
+internal class Driest(
+    val choice: RoadChoice,
+    val floods: List<FloodPlace>,
+)
 
 /**
  * [answer] with the way first that floods least, when the first one floods. While none that is no
@@ -43,17 +61,17 @@ internal class FloodsOff(
  */
 internal suspend fun driestFirst(
     answer: PlanAnswer.Routes,
-    floodsOn: suspend (List<RoadChoice>) -> List<Floods>?,
+    floodsOn: suspend (List<RoadChoice>, base: RoadChoice?) -> List<Floods>?,
     rounds: Int = FLOOD_ROUNDS,
     around: suspend (List<FloodPlace>) -> PlanAnswer?,
 ): PlanAnswer.Routes {
-    var ways = floodsOn(answer.choices)?.let(answer.choices::zip) ?: return answer
+    var ways = floodsOn(answer.choices, null)?.let(answer.choices::zip) ?: return answer
     // The next question goes around what the newest answer met, better or not.
     var last = ways.firstOrNull()?.second ?: return answer
     var left = rounds
     while (left > 0 && last.ahead.isNotEmpty() && ways[driest(ways)].second.ahead.isNotEmpty()) {
         val found = (around(ways.placesMet()) as? PlanAnswer.Routes)?.choices.orEmpty()
-        val floods = if (found.isEmpty()) null else floodsOn(found)
+        val floods = if (found.isEmpty()) null else floodsOn(found, answer.choices.first())
         if (floods == null) break
         ways = ways + found.zip(floods)
         last = floods.first()
@@ -64,7 +82,7 @@ internal suspend fun driestFirst(
 }
 
 private fun driest(ways: List<Pair<RoadChoice, Floods>>): Int =
-    driestWay(ways.map { (choice, floods) -> FloodedWay(choice.timeS, floods.ahead) }).toInt()
+    driestWay(ways.map { (choice, floods) -> FloodedWay(choice.timeS, floods.floodedM) }).toInt()
 
 private fun List<Pair<RoadChoice, Floods>>.placesMet(): List<FloodPlace> =
     flatMap { it.second.places }.filter { it.driven.isNotEmpty() }.distinct()

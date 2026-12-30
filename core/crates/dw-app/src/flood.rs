@@ -9,12 +9,15 @@ use crate::alerts::{HazardAhead, HazardAlert, HazardKind};
 /// One this close after the last one said is part of the same run.
 const RUN_M: f64 = 2_000.0;
 
+/// The same place is measured a little apart along another route or in another reading.
+const SAME_M: f64 = 50.0;
+
 #[derive(Debug, Clone, Default)]
 pub(crate) struct FloodWarning {
     /// In the order they are met.
     ahead: Vec<FloodStretch>,
-    /// Where the last one told of ends. One that starts before this was already told.
-    told_to: Option<f64>,
+    /// Those told of, by where they begin and end.
+    told: Vec<(f64, f64)>,
     /// Where the last one said ends.
     said_to: Option<f64>,
 }
@@ -34,6 +37,29 @@ impl FloodWarning {
             .sort_by(|a, b| a.from.get().total_cmp(&b.from.get()));
     }
 
+    /// What was told of, for a route that takes the place of this one at `along`: the same place
+    /// is not told of again. Nothing is known of what floods on the new one yet.
+    pub(crate) fn for_next_route(&self, along: Option<Meters>) -> Self {
+        let Some(behind) = along.map(Meters::get) else {
+            return Self::default();
+        };
+        let told = self.told.iter();
+        Self {
+            ahead: Vec::new(),
+            told: told
+                .map(|(from, to)| (from - behind, to - behind))
+                .collect(),
+            said_to: self.said_to.map(|to| to - behind),
+        }
+    }
+
+    fn was_told(&self, part: &FloodStretch) -> bool {
+        let (from, to) = (part.from.get(), part.to.get());
+        self.told
+            .iter()
+            .any(|told| from < told.1 + SAME_M && told.0 - SAME_M < to)
+    }
+
     fn next(&self, along: Meters) -> Option<FloodStretch> {
         let ahead = self.ahead.iter();
         ahead.copied().find(|part| part.from.get() >= along.get())
@@ -42,18 +68,22 @@ impl FloodWarning {
     /// The stretch to tell the driver of now, once for each, with how long it goes on.
     pub(crate) fn advance(&mut self, along: Meters, speed: Kph) -> Option<(HazardAlert, Meters)> {
         let kind = HazardKind::Flood;
-        let next = self.next(along)?;
+        // One the driver is in already is told of too, unless it was.
+        let next = self.ahead.iter().copied().find(|part| {
+            let entered = part.from.get() < along.get();
+            part.to.get() > along.get() && !(entered && self.was_told(part))
+        })?;
         let (from, to) = (next.from.get(), next.to.get());
-        let told = self.told_to.is_some_and(|told| from < told);
-        if told || from - along.get() > kind.warn_distance(speed) {
+        if self.was_told(&next) || from - along.get() > kind.warn_distance(speed) {
             return None;
         }
-        self.told_to = Some(to);
+        self.told.push((from, to));
         let spoken = self.said_to.is_none_or(|said| from - said > RUN_M);
         if spoken {
             self.said_to = Some(to);
         }
-        Some((HazardAlert { kind, spoken }, Meters::new(to - from)))
+        let left = to - from.max(along.get());
+        Some((HazardAlert { kind, spoken }, Meters::new(left)))
     }
 
     /// The sentence was not taken: the next one of its run is said in its place.
@@ -64,13 +94,11 @@ impl FloodWarning {
     /// The stretch the driver was told of and has not reached yet.
     pub(crate) fn hazard_ahead(&self, along: Meters) -> Option<HazardAhead> {
         let next = self.next(along)?;
-        self.told_to
-            .filter(|&told| next.from.get() < told)
-            .map(|_| HazardAhead {
-                kind: HazardKind::Flood,
-                distance: Meters::new(next.from.get() - along.get()),
-                length: Some(Meters::new(next.to.get() - next.from.get())),
-            })
+        self.was_told(&next).then(|| HazardAhead {
+            kind: HazardKind::Flood,
+            distance: Meters::new(next.from.get() - along.get()),
+            length: Some(Meters::new(next.to.get() - next.from.get())),
+        })
     }
 }
 
@@ -131,5 +159,37 @@ mod tests {
         assert_eq!(told(&mut warning, 0, 1_050).len(), 1);
         warning.unsaid();
         assert!(told(&mut warning, 1_050, 2_000)[0].1);
+    }
+
+    #[test]
+    fn a_new_route_through_the_same_place_does_not_tell_it_again() {
+        let mut warning = FloodWarning::default();
+        warning.take(&[part(1_000.0, 1_500.0)]);
+        assert_eq!(told(&mut warning, 0, 900).len(), 1);
+        // The new route begins 900 m into the old one, and measures a little apart.
+        let mut warning = warning.for_next_route(Some(Meters::new(900.0)));
+        warning.take(&[part(110.0, 610.0), part(6_000.0, 6_100.0)]);
+        assert_eq!(told(&mut warning, 0, 100), []);
+        assert_eq!(told(&mut warning, 700, 5_990).len(), 1);
+    }
+
+    #[test]
+    fn a_place_found_later_before_one_told_of_is_told_too() {
+        let mut warning = FloodWarning::default();
+        warning.take(&[part(1_000.0, 1_500.0)]);
+        assert_eq!(told(&mut warning, 0, 700).len(), 1);
+        warning.take(&[part(800.0, 900.0), part(1_000.0, 1_500.0)]);
+        assert_eq!(told(&mut warning, 700, 790).len(), 1);
+    }
+
+    #[test]
+    fn one_found_with_the_driver_in_it_is_told_with_what_is_left_of_it() {
+        let mut warning = FloodWarning::default();
+        warning.take(&[part(1_000.0, 3_000.0)]);
+        let (_, left) = warning
+            .advance(Meters::new(1_200.0), Kph::new(60.0))
+            .unwrap();
+        assert_eq!(left, Meters::new(1_800.0));
+        assert_eq!(told(&mut warning, 1_210, 3_100), []);
     }
 }

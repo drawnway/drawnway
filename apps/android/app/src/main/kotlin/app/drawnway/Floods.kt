@@ -82,7 +82,10 @@ internal class FloodFinder(
             withContext(compute) {
                 ways.zip(warnings) { way, told -> wetStretches(forecast?.ahead.orEmpty(), way.lengthM / first.lengthM, told) }
             }
-        val floods = floodsOn(ways, wet) ?: return null
+        // Dry by an answer that is missing or lacks a place is not known to be dry.
+        val partial = (sendsPlaces && forecast == null) || warned?.complete == false
+        val floods = if (partial && wet.all { it.isEmpty() }) null else floodsOn(ways, wet)
+        if (floods == null) return null
         return ways.mapIndexed { at, way ->
             WayFloods(way.line, floods[at], forecast != null, warnings[at].filter { it.floods }.map { it.source }.distinct())
         }
@@ -104,7 +107,7 @@ internal class FloodFinder(
         wet: List<List<FloodStretch>>,
     ): List<Floods>? {
         val tiles = withContext(compute) { ways.zip(wet).flatMap { (way, parts) -> floodTiles(way.line, parts) }.distinct() }
-        if (tiles.isEmpty()) return ways.map { Floods(emptyList(), emptyList(), emptyList()) }
+        if (tiles.isEmpty()) return ways.map { Floods(emptyList(), 0.0, emptyList(), emptyList()) }
         val found = files.of(tiles, ask = true)?.files ?: return null
         return withContext(compute) { ways.zip(wet) { way, parts -> floodsAlong(found, way.line, parts) } }
     }

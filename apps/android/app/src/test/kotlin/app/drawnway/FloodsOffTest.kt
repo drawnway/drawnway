@@ -5,6 +5,7 @@ import app.drawnway.core.FloodStretch
 import app.drawnway.core.Floods
 import app.drawnway.core.Point
 import app.drawnway.core.RoadChoice
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
@@ -13,8 +14,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
 
-private val DRY = Floods(emptyList(), emptyList(), emptyList())
+private val DRY = Floods(emptyList(), 0.0, emptyList(), emptyList())
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class FloodsOffTest {
     /** The places each question asked to keep off. */
     private val asked = mutableListOf<List<FloodPlace>>()
@@ -82,7 +84,7 @@ class FloodsOffTest {
         runTest {
             val answer = routes(first)
 
-            assertSame(answer, driestFirst(answer, { null }) { error("not to be asked") })
+            assertSame(answer, driestFirst(answer, { _, _ -> null }) { error("not to be asked") })
         }
 
     @Test
@@ -96,7 +98,7 @@ class FloodsOffTest {
                 on.copy(phase = Phase.Driving) to false,
             )) {
                 val off = FloodsOff(MutableStateFlow(state)) { ways -> ways.map { WayFloods(it.line, DRY) } }
-                assertEquals(if (looks) listOf(DRY) else null, off.on(listOf(first)))
+                assertEquals(if (looks) listOf(DRY) else null, off.on(listOf(first), base = second))
             }
         }
 
@@ -109,8 +111,25 @@ class FloodsOffTest {
                     error("too late")
                 }
 
-            assertNull(off.on(listOf(first)))
+            assertNull(off.on(listOf(first), base = null))
             assertEquals(4_000L, testScheduler.currentTime)
+        }
+
+    @Test
+    fun theWeatherOfAWayAroundIsThatOfTheFirstRouteWhichIsKnown() =
+        runTest {
+            floods[first] = wet(1.0)
+            val lines = mutableListOf<List<List<Point>>>()
+            val off =
+                FloodsOff(MutableStateFlow(UiState(preferences = Preferences(onlineLookups = true)))) { ways ->
+                    lines += ways.map { it.line }
+                    ways.map { way -> WayFloods(way.line, if (way.line === first.line) wet(1.0) else DRY) }
+                }
+            val answer = driestFirst(routes(first), off::on) { routes(second) }
+
+            assertEquals(listOf(second, first), answer.choices)
+            assertSame(first.line, lines.last().first())
+            assertSame(second, off.driestOf(listOf(first, second), base = first)?.choice)
         }
 
     private suspend fun dry(
@@ -118,7 +137,7 @@ class FloodsOffTest {
         vararg around: PlanAnswer,
     ): PlanAnswer.Routes {
         asked.clear()
-        return driestFirst(routes(*choices.toTypedArray()), { some -> some.map { floods[it] ?: DRY } }) { places ->
+        return driestFirst(routes(*choices.toTypedArray()), { some, _ -> some.map { floods[it] ?: DRY } }) { places ->
             asked += places
             around[asked.size - 1]
         }
@@ -128,7 +147,7 @@ class FloodsOffTest {
 
     private fun wet(lat: Double): Floods {
         val at = Point(lat, 0.0)
-        return Floods(listOf(FloodStretch(100.0, 400.0)), listOf(FloodPlace(listOf(at, at), false, 0u, listOf(at))), emptyList())
+        return Floods(listOf(FloodStretch(100.0, 400.0)), 300.0, listOf(FloodPlace(listOf(at, at), false, 0u, listOf(at))), emptyList())
     }
 
     private fun choice(seconds: Double = 600.0) =

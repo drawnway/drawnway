@@ -29,6 +29,8 @@ const DETOUR_TIMES: f64 = 1.5;
 const DETOUR_MORE_S: f64 = 300.0;
 /// And floods for less than this share of what the first one does.
 const WORTH_SHARE: f64 = 0.5;
+/// Two points to keep off this close are on the same piece of road.
+const TWICE_M: f64 = 10.0;
 /// Points of the way through a place are no farther apart than this.
 const DRIVEN_STEP_M: f64 = 80.0;
 /// Places read of one set of files. A tile of the densest cities has a few thousand.
@@ -76,6 +78,8 @@ pub struct FloodStretch {
 pub struct Floods {
     /// In the order they are met, apart from one another.
     pub ahead: Vec<FloodStretch>,
+    /// How far the way goes through them, without the dry parts between those told as one.
+    pub flooded: Meters,
     pub places: Vec<FloodPlace>,
     pub sources: Vec<FloodSource>,
 }
@@ -187,6 +191,7 @@ pub fn floods_along(
     let mut floods = Floods::default();
     let mut met: Vec<(Meters, Meters)> = Vec::new();
     let mut left = MAX_PLACES;
+    let mut beside = 0;
     // A road that crosses into another tile is in the files of both.
     let mut seen = HashSet::new();
     for bytes in files {
@@ -210,7 +215,7 @@ pub fn floods_along(
         let roads = roads.into_iter().flatten().map(|road| (road, true));
         let areas = areas.into_iter().flatten().map(|area| (area, false));
         for (shape, is_road) in roads.chain(areas) {
-            if left == 0 || floods.places.len() >= MAX_SHOWN {
+            if left == 0 {
                 break;
             }
             left -= 1;
@@ -228,8 +233,16 @@ pub fn floods_along(
             };
             let inside: Vec<_> = inside
                 .into_iter()
-                .filter(|&(from, to)| wet.iter().any(|wet| from < wet.to && wet.from < to))
+                .flat_map(|(from, to)| wet.iter().map(move |wet| within(wet, from, to)))
+                .flatten()
                 .collect();
+            // Those only shown give way, never one the way goes through.
+            if inside.is_empty() {
+                if beside >= MAX_SHOWN {
+                    continue;
+                }
+                beside += 1;
+            }
             floods.places.push(FloodPlace {
                 shape,
                 source,
@@ -238,8 +251,22 @@ pub fn floods_along(
             met.extend(inside);
         }
     }
+    let apart = joined(met.clone(), 0.0);
+    floods.flooded = Meters::new(
+        apart
+            .iter()
+            .map(|part| part.to.get() - part.from.get())
+            .sum(),
+    );
     floods.ahead = joined(met, JOINED_M);
     Ok(floods)
+}
+
+/// The part of a stretch that is wet.
+fn within(wet: &FloodStretch, from: Meters, to: Meters) -> Option<(Meters, Meters)> {
+    let from = if wet.from > from { wet.from } else { from };
+    let to = if wet.to < to { wet.to } else { to };
+    (from < to).then_some((from, to))
 }
 
 /// A place, and the stretches of the line through it. None for points that make none.
@@ -306,6 +333,7 @@ pub fn off_floods(body: &str, places: &[FloodPlace]) -> Option<String> {
         let sides: f64 = sides.map(|(a, b)| a.distance_to(*b).get()).sum();
         (length + sides, count + corners.len())
     });
+    let mut roads: Vec<Vec<LatLng>> = Vec::new();
     for place in places.iter().filter(|place| !place.driven.is_empty()) {
         let area = match &place.shape {
             FloodShape::Area(corners) => Polygon::zone(corners.clone()).ok(),
@@ -323,13 +351,15 @@ pub fn off_floods(body: &str, places: &[FloodPlace]) -> Option<String> {
                 continue;
             }
         }
-        let clear = place.driven.iter().filter(|point| {
+        let clear = place.driven.iter().copied().filter(|point| {
             way.iter()
-                .all(|end| end.distance_to(**point).get() > END_CLEAR_M)
+                .all(|end| end.distance_to(*point).get() > END_CLEAR_M)
         });
-        let room = MAX_EXCLUDED.saturating_sub(points.len());
-        points.extend(clear.take(room).map(|point| excluded((*point, None))));
+        roads.push(clear.collect());
     }
+    let room = MAX_EXCLUDED.saturating_sub(points.len());
+    let shared = shared_out(&roads, room);
+    points.extend(shared.into_iter().map(|point| excluded((point, None))));
     if (points.len(), rings.len()) == before {
         return None;
     }
@@ -342,28 +372,41 @@ pub fn off_floods(body: &str, places: &[FloodPlace]) -> Option<String> {
     Some(request.to_string())
 }
 
+/// At most `room` points, one of each place in turn: a long place leaves some to the short ones.
+fn shared_out(places: &[Vec<LatLng>], room: usize) -> Vec<LatLng> {
+    let longest = places.iter().map(Vec::len).max().unwrap_or(0);
+    let mut taken: Vec<LatLng> = Vec::new();
+    for turn in 0..longest {
+        for point in places.iter().filter_map(|place| place.get(turn)) {
+            if taken.len() >= room {
+                return taken;
+            }
+            // Two sources tell of the same street.
+            if taken
+                .iter()
+                .all(|at| at.distance_to(*point).get() > TWICE_M)
+            {
+                taken.push(*point);
+            }
+        }
+    }
+    taken
+}
+
 /// Which of some ways between the same places to offer first, each given by how long it takes, in
-/// seconds, and by its stretches that flood. The first one, unless it floods and another floods
+/// seconds, and by how far it goes through places that flood. The first one, unless it floods and another floods
 /// for less than half as far and is no unreasonable detour: then the driest of those.
 #[must_use]
-pub fn driest(ways: &[(f64, Vec<FloodStretch>)]) -> usize {
-    let flooded = |stretches: &[FloodStretch]| -> f64 {
-        let lengths = stretches.iter().map(|part| part.to.get() - part.from.get());
-        lengths.sum()
-    };
+pub fn driest(ways: &[(f64, Meters)]) -> usize {
     let Some((seconds, first)) = ways.first() else {
         return 0;
     };
-    let (longest, wettest) = (
-        seconds * DETOUR_TIMES + DETOUR_MORE_S,
-        flooded(first) * WORTH_SHARE,
-    );
-    let better = ways.iter().enumerate().skip(1).filter_map(|(index, way)| {
-        let wet = flooded(&way.1);
-        (way.0 <= longest && wet < wettest).then_some((index, wet))
-    });
+    let longest = seconds * DETOUR_TIMES + DETOUR_MORE_S;
+    let wettest = first.get() * WORTH_SHARE;
+    let better = ways.iter().enumerate().skip(1);
     better
-        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .filter(|(_, way)| way.0 <= longest && way.1.get() < wettest)
+        .min_by(|a, b| a.1.1.get().total_cmp(&b.1.1.get()))
         .map_or(0, |(index, _)| index)
 }
 
@@ -536,27 +579,77 @@ mod tests {
     }
 
     #[test]
+    fn only_the_wet_part_of_a_long_place_is_told_and_measured() {
+        let road = shape(&[(1_000.0, 0.0), (7_000.0, 0.0)]);
+        let puddle = shape(&[(7_200.0, 0.0), (7_260.0, 0.0)]);
+        let file = file(&[road, puddle], &[]);
+        let found = floods_along(&[&file], &line(), &[stretch(6_000.0, 9_000.0)]).unwrap();
+        assert_eq!(found.ahead.len(), 1);
+        assert!((found.ahead[0].from.get() - 6_000.0).abs() < 1.0);
+        assert!((found.ahead[0].to.get() - 7_260.0).abs() < 30.0);
+        // Without the 200 m between the two.
+        assert!((found.flooded.get() - 1_060.0).abs() < 60.0);
+        let west = found.places[0].driven.iter().map(|at| at.lng());
+        assert!(west.fold(f64::MAX, f64::min) * DEGREE_M > 5_990.0);
+    }
+
+    #[test]
+    fn a_place_on_the_way_is_found_after_more_beside_it_than_are_shown() {
+        let beside = |n: usize| {
+            let north = 500.0 + f64::from(u32::try_from(n).unwrap());
+            shape(&[(5_000.0, north), (5_100.0, north)])
+        };
+        let mut roads: Vec<_> = (0..MAX_SHOWN + 10).map(beside).collect();
+        roads.push(shape(&[(2_000.0, 0.0), (2_300.0, 0.0)]));
+        let found = floods_along(&[&file(&roads, &[])], &line(), &[stretch(0.0, 10_000.0)]);
+        let found = found.unwrap();
+        assert_eq!(found.ahead.len(), 1);
+        assert_eq!(found.places.len(), MAX_SHOWN + 1);
+    }
+
+    #[test]
+    fn a_long_place_leaves_points_to_keep_off_for_a_short_one() {
+        let place = |driven: Vec<LatLng>| FloodPlace {
+            shape: FloodShape::Road(driven.clone()),
+            source: 0,
+            driven,
+        };
+        let points = |from: f64, count: u32| -> Vec<LatLng> {
+            (0..count)
+                .map(|n| at(from + f64::from(n) * 80.0, 0.0))
+                .collect()
+        };
+        let (long, short) = (place(points(1_000.0, 50)), place(points(8_000.0, 2)));
+        let body = body(&[(0.0, 0.0), (10_000.0, 0.0)]);
+        // The same street from another source takes no room.
+        let asked = off_floods(&body, &[long.clone(), long, short]).unwrap();
+        let asked: Value = serde_json::from_str(&asked).unwrap();
+        let points = positions(&asked["exclude_locations"]);
+        assert_eq!(points.len(), MAX_EXCLUDED);
+        let far = points.iter().filter(|at| at.lng() * DEGREE_M > 7_900.0);
+        assert_eq!(far.count(), 2);
+    }
+
+    #[test]
     fn a_drier_way_goes_first_when_the_detour_is_reasonable() {
-        let wet = |meters: f64| vec![stretch(100.0, 100.0 + meters)];
         for (ways, first) in [
             (vec![], 0),
             // A dry first way stays, whatever the others are like.
-            (vec![(600.0, vec![]), (500.0, vec![])], 0),
-            (vec![(600.0, wet(400.0)), (1_200.0, vec![])], 1),
+            (vec![(600.0, 0.0), (500.0, 0.0)], 0),
+            (vec![(600.0, 400.0), (1_200.0, 0.0)], 1),
             // Half as long again and five minutes more is too far around.
-            (vec![(600.0, wet(400.0)), (1_201.0, vec![])], 0),
+            (vec![(600.0, 400.0), (1_201.0, 0.0)], 0),
             // Hardly better is not better, and of two the driest goes first.
-            (vec![(600.0, wet(400.0)), (600.0, wet(300.0))], 0),
+            (vec![(600.0, 400.0), (600.0, 300.0)], 0),
             (
-                vec![
-                    (600.0, wet(400.0)),
-                    (600.0, wet(100.0)),
-                    (700.0, vec![]),
-                    (650.0, vec![]),
-                ],
+                vec![(600.0, 400.0), (600.0, 100.0), (700.0, 0.0), (650.0, 0.0)],
                 2,
             ),
         ] {
+            let ways: Vec<_> = ways
+                .into_iter()
+                .map(|(seconds, wet)| (seconds, Meters::new(wet)))
+                .collect();
             assert_eq!(driest(&ways), first, "{ways:?}");
         }
     }

@@ -1,6 +1,7 @@
 package app.drawnway
 
 import app.drawnway.core.ChoiceReason
+import app.drawnway.core.FloodPlace
 import app.drawnway.core.Point
 import app.drawnway.core.RoadChoice
 import org.junit.Assert.assertEquals
@@ -39,6 +40,10 @@ class UsualChoiceTest {
         val off = UiState(plan = plan, preferences = used.copy(usualFirst = false))
         assertSame(off, off.usualFirst(habits))
         assertNull(UiState(plan = plan).usualFirst(habits).plan.usual)
+        // Where places flood now, the driest goes before the usual one.
+        val floods = listOf(FloodPlace(emptyList(), false, 0u, emptyList()))
+        val wet = UiState(plan = plan.copy(floods = floods), preferences = used)
+        assertSame(wet, wet.usualFirst(habits))
     }
 
     @Test

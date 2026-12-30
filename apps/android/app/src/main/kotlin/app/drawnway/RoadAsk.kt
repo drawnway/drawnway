@@ -148,7 +148,8 @@ internal class RoadAsk(
         if (answer is PlanAnswer.Failed) return PlanAnswer.Failed(answer.problem, answer.blocked, ends)
         val routes = offFloods(outOfEmissionZones(answer as PlanAnswer.Routes, way, away, own.size), way, away, own.size)
         val entered = withContext(compute) { routes.choices.map { offRefused.entered(it.gpx) } }
-        return routes.with(entered = entered, endsOn = ends)
+        // Nothing is looked for on the road, and what was met before the trip still floods.
+        return routes.with(entered = entered, endsOn = ends, floods = if (driving) plan.floods else routes.floods)
     }
 
     private suspend fun routesOf(
@@ -204,14 +205,20 @@ internal class RoadAsk(
         driestFirst(routes, floodsOff::on) { places ->
             // Asked for the best order of stops again, the answer could be of another trip.
             if (way.best && way.stops.isNotEmpty()) return@driestFirst null
-            val other = routesOf(way.with(zones = way.zones + routes.lowEmission, floods = places), away, own, routes.endsNearby())
+            val zones = if (state.value.preferences.avoidLowEmission) routes.lowEmission else emptyList()
+            val other = routesOf(way.with(zones = way.zones + zones, floods = places), away, own, routes.endsNearby())
             (other as? PlanAnswer.Routes)?.let { found ->
-                found.with(choices = lowEmission.clearOf(found.choices).filter { routes.isAlongAvoided() || it.stillAlong.isEmpty() })
+                val open = found.choices.filter { routes.isAlongAvoided() || it.stillAlong.isEmpty() }
+                // It may go beyond the part of the map asked about for the first routes.
+                found.with(choices = lowEmission.stillClearOf(open))
             }
         }
 
     /** Of ways found with [again] or offered already, the one to offer first where places on them flood. */
-    suspend fun driestOf(choices: List<RoadChoice>): Int = floodsOff.driestOf(choices)
+    suspend fun driestOf(
+        choices: List<RoadChoice>,
+        base: RoadChoice?,
+    ): Driest? = floodsOff.driestOf(choices, base)
 
     private fun emissionZonesOf(plan: RoadPlan): List<List<Point>> =
         if (state.value.preferences.avoidLowEmission) plan.lowEmission else emptyList()

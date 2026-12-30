@@ -1,13 +1,16 @@
 package app.drawnway
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class RememberedTest {
     private var now = 1_000L
     private val kept = Remembered { now }
@@ -36,6 +39,16 @@ class RememberedTest {
             now -= 60_000
             of("a")
             assertEquals(3, asked)
+        }
+
+    @Test
+    fun aSlowQuestionHoldsUpNoOther() =
+        runTest {
+            val slow = async { kept.of("slow") { delay(60_000).let { null } } }
+            runCurrent()
+            assertEquals("yes", of("a"))
+            assertEquals(100L, testScheduler.currentTime)
+            slow.cancel()
         }
 
     @Test

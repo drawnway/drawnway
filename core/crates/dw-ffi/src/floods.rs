@@ -62,6 +62,8 @@ pub struct FloodPlace {
 pub struct Floods {
     /// In the order they are met.
     pub ahead: Vec<FloodStretch>,
+    /// How far the way goes through them, in meters.
+    pub flooded_m: f64,
     pub places: Vec<FloodPlace>,
     pub sources: Vec<FloodSource>,
 }
@@ -155,6 +157,7 @@ pub fn floods_along(
     });
     Ok(Floods {
         ahead: found.ahead.into_iter().map(Into::into).collect(),
+        flooded_m: found.flooded.get(),
         places: places.collect(),
         sources: sources.collect(),
     })
@@ -193,7 +196,8 @@ pub fn off_floods(
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct FloodedWay {
     pub seconds: f64,
-    pub ahead: Vec<FloodStretch>,
+    /// How far it goes through places that flood, in meters.
+    pub flooded_m: f64,
 }
 
 /// Which of some ways to offer first: the first one, or one much drier that is no unreasonable
@@ -203,10 +207,7 @@ pub struct FloodedWay {
 pub fn driest_way(ways: Vec<FloodedWay>) -> u32 {
     let ways: Vec<_> = ways
         .into_iter()
-        .map(|way| {
-            let ahead = way.ahead.into_iter().map(Into::into).collect();
-            (way.seconds, ahead)
-        })
+        .map(|way| (way.seconds, Meters::new(way.flooded_m)))
         .collect();
     u32::try_from(dw_route::driest(&ways)).unwrap_or_default()
 }
@@ -250,13 +251,9 @@ mod tests {
 
     #[test]
     fn a_dry_way_goes_before_one_that_floods() {
-        let ahead = vec![FloodStretch {
-            from_m: 0.0,
-            to_m: 90.0,
-        }];
-        let ways = [ahead, Vec::new()].map(|ahead| FloodedWay {
+        let ways = [90.0, 0.0].map(|flooded_m| FloodedWay {
             seconds: 60.0,
-            ahead,
+            flooded_m,
         });
         assert_eq!(driest_way(ways.to_vec()), 1);
         assert_eq!(driest_way(Vec::new()), 0);

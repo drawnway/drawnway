@@ -18,21 +18,39 @@ internal class Remembered(
         val atMs: Long,
     )
 
-    private val gate = Mutex()
     private val answers = LinkedHashMap<String, Answer>()
 
-    /** The answer to [question], asked for with [ask] when it is not kept. One question at a time: the next may be the same. */
+    /** One for each question being asked: a slow service holds up nobody who asks another. */
+    private val asking = HashMap<String, Mutex>()
+
+    /** The answer to [question], asked for with [ask] when it is not kept. */
     suspend fun of(
         question: String,
         ask: suspend () -> ByteArray?,
     ): ByteArray? =
-        gate.withLock {
+        kept(question) ?: gateOf(question).withLock {
+            kept(question) ?: ask()?.also { keep(question, it) }
+        }
+
+    private fun kept(question: String): ByteArray? =
+        synchronized(answers) {
             val now = nowMs()
             // A clock set back makes an answer look like one of the future, which is not trusted.
             answers.values.removeAll { now - it.atMs !in 0 until KEEP_MS }
-            answers[question]?.bytes ?: ask()?.also {
-                if (answers.size >= MOST_KEPT) answers.remove(answers.keys.first())
-                answers[question] = Answer(it, nowMs())
-            }
+            answers[question]?.bytes
+        }
+
+    private fun keep(
+        question: String,
+        bytes: ByteArray,
+    ) = synchronized(answers) {
+        if (answers.size >= MOST_KEPT) answers.remove(answers.keys.first())
+        answers[question] = Answer(bytes, nowMs())
+    }
+
+    private fun gateOf(question: String): Mutex =
+        synchronized(answers) {
+            if (asking.size >= MOST_KEPT) asking.values.removeAll { !it.isLocked }
+            asking.getOrPut(question, ::Mutex)
         }
 }

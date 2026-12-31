@@ -1,0 +1,5 @@
+.build/
+.swiftpm/
+build/
+# Written by tools/build_core.sh.
+/Core/Sources/DrawnwayCore/DrawnwayCore.swift

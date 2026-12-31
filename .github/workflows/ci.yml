@@ -178,6 +178,40 @@ jobs:
           read -ra tasks <<< "$TASKS"
           ./gradlew --no-daemon -Pdw.abis=x86_64 "${tasks[@]}"
 
+  ios:
+    name: iOS core
+    # The only runner with the iOS simulator.
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            core/target
+          key: ios-${{ runner.os }}-${{ hashFiles('core/rust-toolchain.toml', 'core/Cargo.lock') }}
+          restore-keys: ios-${{ runner.os }}-
+      - name: Swift format
+        run: xcrun swift-format lint --strict --recursive apps/ios/Core/Package.swift apps/ios/Core/Tests
+      - name: Rust targets
+        working-directory: core
+        run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+      - name: Build the core
+        run: apps/ios/tools/build_core.sh aarch64-apple-ios aarch64-apple-ios-sim
+      - name: Drive a trip in the simulator
+        working-directory: apps/ios/Core
+        run: |
+          phone=$(xcrun simctl list devices available --json |
+            jq -er '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcodebuild test -quiet -scheme DrawnwayCore -destination "id=$phone"
+      - name: Build for a phone
+        working-directory: apps/ios/Core
+        run: xcodebuild build -quiet -scheme DrawnwayCore -destination generic/platform=iOS
+
   dependencies:
     name: Licenses and advisories
     runs-on: ubuntu-latest
@@ -238,7 +272,7 @@ jobs:
   gate:
     name: CI gate
     if: always()
-    needs: [lint, test, msrv, android, dependencies, dependency-review, workflows]
+    needs: [lint, test, msrv, android, ios, dependencies, dependency-review, workflows]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

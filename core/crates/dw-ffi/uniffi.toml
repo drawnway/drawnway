@@ -3,3 +3,6 @@ package_name = "app.drawnway.core"
 cdylib_name = "dw_ffi"
 # Use Android's own cleaner, so the bindings work below API 33.
 android = true
+
+[bindings.swift]
+module_name = "DrawnwayCore"

@@ -37,12 +37,14 @@ For a change that touches the Android app or the interface it calls (`dw-ffi`), 
 `apps/android/`:
 
 ```
-./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:ktlintCheck :app:detekt :app:checkNoPhoneHome
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:ktlintCheck :app:detekt :app:checkNoPhoneHome
 ```
 
-A change to a trip can also be driven from start to stop on an emulator with Android 13 or
-later. Install the app and go through its first steps once before. It needs
-[Maestro](https://docs.maestro.dev), and CI does not run it:
+CI also runs `:app:lintDebug`, Android lint. It is the slowest check, so running it here is up to you.
+
+A change to a trip can also be driven on an emulator with Android 13 or later: a simulated trip, and
+one on a drawn route that leaves the line, comes back and arrives. Install the app and go through
+its first steps once before. It needs [Maestro](https://docs.maestro.dev), and CI does not run it:
 
 ```
 tools/run_trip.sh
@@ -51,9 +53,9 @@ tools/run_trip.sh
 ## CI
 
 One workflow, `CI`, runs on every pull request and on pushes to `main`. Its jobs run in parallel:
-format and lint, test, MSRV check (the `rust-version` in `core/Cargo.toml`), Android build
-(app, unit tests and Android lint, for one ABI), licenses and
-advisories, dependency review (pull requests only) and workflow lint (actionlint and zizmor).
+format and lint, test, MSRV check (the `rust-version` in `core/Cargo.toml`), Android build (app and
+unit tests, for one ABI), Android lint (with ktlint and detekt), licenses and advisories, dependency
+review (pull requests only) and workflow lint (actionlint and zizmor).
 The `CI gate` job passes only when all of them pass, so it is the one check to require.
 
 CodeQL and OpenSSF Scorecard run weekly and on `main`, never on pull requests. Every action is

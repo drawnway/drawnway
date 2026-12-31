@@ -1,0 +1,81 @@
+# One trip on a drawn route with moving positions: it leaves the line, comes back and arrives.
+# Run it with apps/android/tools/run_trip.sh, which opens the route and sets the app to English.
+appId: ${APP_ID}
+name: A drawn route, left and found again
+---
+- setLocation:
+    latitude: 48.859007
+    longitude: 2.293435
+- extendedWaitUntil:
+    visible: "Drive check"
+    timeout: 20000
+- takeScreenshot: drawn-ready
+- tapOn: "Start"
+- extendedWaitUntil:
+    visible: "Stop"
+    timeout: 20000
+- travel:
+    points:
+      - 48.859007,2.293435
+      - 48.860123,2.295024
+      - 48.861312,2.296914
+    speed: 14
+- assertNotVisible: ".*(Off the route|back to the route).*"
+- takeScreenshot: drawn-on-the-line
+# A hundred meters to the side of the line. The words change once a way back is found.
+- travel:
+    points:
+      - 48.861312,2.296914
+      - 48.862400,2.296500
+    speed: 14
+- extendedWaitUntil:
+    visible: ".*(Off the route|back to the route).*"
+    timeout: 15000
+- takeScreenshot: drawn-off-the-line
+- travel:
+    points:
+      - 48.862400,2.296500
+      - 48.861791,2.298267
+      - 48.862122,2.299785
+    speed: 14
+- extendedWaitUntil:
+    notVisible: ".*(Off the route|back to the route).*"
+    timeout: 15000
+- travel:
+    points:
+      - 48.862122,2.299785
+      - 48.862257,2.301213
+      - 48.862394,2.302746
+      - 48.862452,2.305433
+    speed: 14
+# The last step of a travel falls short of its last point.
+- setLocation:
+    latitude: 48.862452
+    longitude: 2.305433
+- extendedWaitUntil:
+    visible: "You have arrived|Your destination is on the (left|right)"
+    timeout: 20000
+- takeScreenshot: drawn-arrived
+# Cut in two, the parts are seen at once on top of the list. They go again, so each run starts alike.
+- tapOn: "Close"
+- tapOn: "Your routes"
+- tapOn: "Options for Drive check"
+- tapOn: "Cut in two"
+- tapOn: "Cut here"
+- extendedWaitUntil:
+    visible: "Drive check, part 1"
+    timeout: 10000
+- assertVisible: "Drive check, part 2"
+- takeScreenshot: drawn-cut
+- tapOn: "Options for Drive check, part 1"
+- tapOn: "Delete"
+- tapOn: "Delete"
+- extendedWaitUntil:
+    notVisible: "Drive check, part 1"
+    timeout: 10000
+- tapOn: "Options for Drive check, part 2"
+- tapOn: "Delete"
+- tapOn: "Delete"
+- extendedWaitUntil:
+    notVisible: "Drive check, part 2"
+    timeout: 10000

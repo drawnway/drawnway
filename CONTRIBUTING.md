@@ -62,7 +62,8 @@ swift test --package-path Core
 
 One workflow, `CI`, runs on every pull request and on pushes to `main`. Its jobs run in parallel:
 format and lint, test, MSRV check (the `rust-version` in `core/Cargo.toml`), Android build (app and
-unit tests, for one ABI), Android lint (with ktlint and detekt), licenses and advisories, dependency
+unit tests, for one ABI), Android lint (with ktlint and detekt), iOS core (a trip in the iPhone
+simulator), licenses and advisories, dependency
 review (pull requests only) and workflow lint (actionlint and zizmor).
 The `CI gate` job passes only when all of them pass, so it is the one check to require.
 

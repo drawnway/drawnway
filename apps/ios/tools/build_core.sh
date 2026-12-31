@@ -26,7 +26,7 @@ cd "$core"
 # The interface is read from a library for this machine, whatever the targets are.
 cargo build --locked -p dw-ffi
 rm -rf "$made"
-mkdir -p "$made/headers" "$framework"
+mkdir -p "$made/headers" "$framework" "$package/Sources/DrawnwayCore"
 cargo run --locked -p uniffi-bindgen -- generate target/debug/libdw_ffi.dylib \
   --language swift --no-format --out-dir "$made/swift"
 mv "$made/swift/DrawnwayCore.swift" "$package/Sources/DrawnwayCore/"

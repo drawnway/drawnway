@@ -45,6 +45,8 @@ import app.drawnway.FolderActions
 import app.drawnway.ListRow
 import app.drawnway.R
 import app.drawnway.SavedRoute
+import app.drawnway.firstNew
+import app.drawnway.places
 
 private val TARGET = 48.dp
 private val ROW_HEIGHT = 64.dp
@@ -169,21 +171,20 @@ internal fun FolderDialog(
 }
 
 /**
- * Brings the folder a route was just put in into view. The list keeps its place when a row comes
- * above the first one, so the route would seem to be gone.
+ * Brings a route just kept, or the folder one was just put in, into view. The list keeps its place
+ * when a row comes above the first one, so the route would seem to be gone.
  */
 @Composable
-internal fun ShowFilledFolder(
+internal fun ShowNewRoute(
     list: LazyListState,
     routes: List<SavedRoute>,
     rows: List<ListRow>,
 ) {
-    val sizes = remember(routes) { routes.mapNotNull { it.folder?.name }.groupingBy { it }.eachCount() }
-    var before by remember { mutableStateOf(sizes) }
-    LaunchedEffect(sizes) {
-        val filled = sizes.keys.firstOrNull { sizes.getValue(it) > (before[it] ?: 0) }
-        before = sizes
-        val at = rows.indexOfFirst { it is ListRow.Folder && it.name == filled }
-        if (at >= 0) list.animateScrollToItem(at)
+    val places = remember(routes) { routes.places() }
+    var before by remember { mutableStateOf(places) }
+    LaunchedEffect(places) {
+        val at = rows.firstNew(before)
+        before = places
+        if (at != null) list.animateScrollToItem(at)
     }
 }

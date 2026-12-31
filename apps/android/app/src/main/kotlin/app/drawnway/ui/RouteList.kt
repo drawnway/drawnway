@@ -117,7 +117,7 @@ internal fun SavedRoutes(
         }
         if (searchable && searching) RouteSearch(query, found = shown.isNotEmpty()) { query = it }
         val list = rememberLazyListState()
-        ShowFilledFolder(list, routes, rows)
+        ShowNewRoute(list, routes, rows)
         LazyColumn(state = list) {
             items(rows, key = ListRow::key) { row ->
                 Box(Modifier.animateItem()) {

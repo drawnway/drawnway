@@ -42,3 +42,21 @@ internal fun listRows(
         routes.filter { it.folder == null }.mapTo(this, ListRow::Route)
     }
 }
+
+/** The folder each route is in, which is null for one in none. */
+internal fun List<SavedRoute>.places(): Map<String, String?> = associate { it.id to it.folder?.name }
+
+/**
+ * The first row that holds a route kept since [before], or put in another folder since. Null when
+ * there is none, and for the first routes read, which are not new.
+ */
+internal fun List<ListRow>.firstNew(before: Map<String, String?>): Int? {
+    if (before.isEmpty()) return null
+    val isNew = { route: SavedRoute -> route.id !in before || (route.folder != null && route.folder.name != before[route.id]) }
+    return indexOfFirst { row ->
+        when (row) {
+            is ListRow.Folder -> row.routes.any(isNew)
+            is ListRow.Route -> isNew(row.route)
+        }
+    }.takeIf { it >= 0 }
+}

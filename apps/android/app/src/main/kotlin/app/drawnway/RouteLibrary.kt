@@ -421,9 +421,8 @@ private fun File.idFor(
             .digest(bytes)
             .take(ID_BYTES)
             .joinToString("") { "%02x".format(it) }
-    val holds = { id: String ->
-        route(id)?.takeIf { it.isFile && it.length() == bytes.size.toLong() }?.readBytes().contentEquals(bytes)
-    }
+    // One that cannot be read holds something else, as far as can be told, and keeps no other out.
+    val holds = { id: String -> route(id)?.length() == bytes.size.toLong() && readBeside(id, "").contentEquals(bytes) }
     val fits = { id: String -> !isChanged(id) || holds(id) }
     return routes.firstOrNull { holds(it.id) }?.id
         ?: idOf(bytes).takeIf(fits)

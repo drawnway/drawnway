@@ -408,6 +408,14 @@ class RouteLibraryTest {
     }
 
     @Test
+    fun aRouteThatCannotBeReadDoesNotKeepAnotherOut() {
+        val id = library.add("one".toByteArray(), route("One"), nowMillis = 10).first().id
+        assertTrue(folder.resolve(id).setReadable(false))
+
+        assertEquals(listOf("Two", "One"), library.add("two".toByteArray(), route("Two"), nowMillis = 20).map { it.name })
+    }
+
+    @Test
     fun aChangedRouteBroughtBackByABackupIsNotKeptTwice() {
         val id = library.add("way".toByteArray(), route("Loop"), nowMillis = 10).first().id
         library.replace(id, "other way".toByteArray(), route("Loop"))

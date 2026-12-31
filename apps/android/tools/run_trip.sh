@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Drives two trips on the running emulator, with Maestro: the simulated one, and one on a drawn
 # route with moving positions, which leaves the line, comes back and arrives.
-# Usage: run_trip.sh [application id]. Nothing the app keeps is erased, and the drawn route stays
-# in its list as "Drive check".
+# Usage: run_trip.sh [application id]. The drawn route stays in the list of the app as "Drive
+# check". Its two parts are cut and deleted, also when they were there before. Nothing else goes.
 # Needs Android 13, for the language of one app, and an app whose first steps were already done.
 set -euo pipefail
 

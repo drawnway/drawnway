@@ -2,7 +2,7 @@
 //! route goes through while it rains hard there. A file is of one source, as each has a licence of
 //! its own: `{"name","site","date","lines":[[[lat,lon],..],..],"areas":[..]}`.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use dw_geo::{LatLng, Meters, Polygon, Polyline, SegmentIndex};
 use serde_json::{Value, json};
@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use crate::RouteError;
 use crate::avoid_street::END_CLEAR_M;
 use crate::keep_off::{MAX_PERIMETER_M, MAX_RING_POINTS, can_go_around, excluded, positions, ring};
+use crate::provider::{MAX_TILES, RoadTile};
 use crate::request::MAX_EXCLUDED;
 use crate::warnings::OfficialWarning;
 use crate::way_match::along_way;
@@ -29,6 +30,8 @@ const SIDE_M: f64 = 2_000.0;
 /// At a pole a cell has no width, and no number of them would do.
 const MOST_CELLS_EAST: f64 = 20.0;
 const METERS_PER_DEGREE: f64 = 111_000.0;
+/// Cells from the meridian of Greenwich to the one opposite, where east meets west.
+const CELLS_HALF_AROUND: i32 = 9_000;
 /// The way is looked at for its cells at least this often.
 const CELL_STEP_M: f64 = 1_000.0;
 /// A way around takes at most so many times as long as the quickest one, and this much more.
@@ -131,7 +134,12 @@ fn cell(at: LatLng) -> Cell {
         reason = "a latitude or longitude over the cell size is far inside an i32"
     )]
     let index = |degrees: f64| (degrees / CELL_DEG).floor() as i32;
-    (index(at.lat()), index(at.lng()))
+    (index(at.lat()), around(index(at.lng())))
+}
+
+/// A column of cells, counted on from the other side when it is past where east meets west.
+fn around(east: i32) -> i32 {
+    (east + CELLS_HALF_AROUND).rem_euclid(2 * CELLS_HALF_AROUND) - CELLS_HALF_AROUND
 }
 
 /// How many cells to the east and to the west cover [`SIDE_M`] at the latitude of `at`.
@@ -162,11 +170,29 @@ fn cells_of(line: &Polyline, wet: &[FloodStretch]) -> HashSet<Cell> {
             let (lat, lng) = cell(*point);
             let east = cells_east(*point);
             for north in -1..=1 {
-                near.extend((-east..=east).map(|east| (lat + north, lng + east)));
+                near.extend((-east..=east).map(|east| (lat + north, around(lng + east))));
             }
         }
     }
     near
+}
+
+/// The tiles of the files with what floods beside the `wet` parts of a line, in a steady order:
+/// those of all the cells [`floods_along`] looks in.
+#[must_use]
+pub fn flood_tiles(line: &Polyline, wet: &[FloodStretch]) -> Vec<RoadTile> {
+    let edges = |index: i32| [index, index + 1].map(|edge| f64::from(edge) * CELL_DEG);
+    let tiles: BTreeSet<RoadTile> = cells_of(line, wet)
+        .into_iter()
+        .flat_map(|(lat, lng)| {
+            edges(lat).into_iter().flat_map(move |lat| {
+                edges(lng)
+                    .into_iter()
+                    .map(move |lng| RoadTile::of(lat, lng))
+            })
+        })
+        .collect();
+    tiles.into_iter().take(MAX_TILES).collect()
 }
 
 /// Whether the box around a place touches one of the cells.
@@ -545,6 +571,30 @@ mod tests {
                 assert_eq!(floods.places.len(), 1, "{lat} {side}");
             }
         }
+    }
+
+    #[test]
+    fn a_place_is_found_across_the_line_where_east_meets_west() {
+        let on = |lng| LatLng::new(0.0, lng).unwrap();
+        let line = Polyline::new(vec![on(179.99), on(179.999)]).unwrap();
+        let file = file(&[json!([[0.0, -179.999], [0.0, -179.995]])], &[]);
+        let wet = [stretch(0.0, 900.0)];
+        let floods = floods_along(&[&file], &line, &wet).unwrap();
+        assert_eq!(floods.places.len(), 1);
+        let columns: Vec<_> = flood_tiles(&line, &wet).iter().map(|tile| tile.x).collect();
+        assert_eq!(columns, [0, 0, 127, 127]);
+    }
+
+    #[test]
+    fn a_file_the_way_only_passes_beside_is_asked_for_where_it_is_wet() {
+        // From 30 km south of the equator, where two rows of tiles meet, to 1 km south of it.
+        let line = Polyline::new(vec![at(100_000.0, -30_000.0), at(100_000.0, -1_000.0)]).unwrap();
+        let rows = |wet| {
+            let tiles = flood_tiles(&line, &[wet]);
+            tiles.iter().map(|tile| tile.y).collect::<Vec<_>>()
+        };
+        assert_eq!(rows(stretch(0.0, 20_000.0)), [64]);
+        assert_eq!(rows(stretch(0.0, 29_000.0)), [63, 64]);
     }
 
     #[test]

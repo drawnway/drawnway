@@ -3,10 +3,8 @@
 use std::sync::Arc;
 
 use dw_app::{FloodsAround, Input};
-use dw_geo::{Bearing, LatLng, Meters, Polyline};
-use dw_route::{
-    WeatherAhead as RouteWeatherAhead, road_tiles, road_tiles_around, same_weather_place,
-};
+use dw_geo::{Bearing, LatLng, Meters};
+use dw_route::{WeatherAhead as RouteWeatherAhead, same_weather_place};
 
 use crate::electric::whole;
 use crate::warnings::OfficialWarning;
@@ -131,29 +129,9 @@ pub fn line_around(at: Point) -> Result<Vec<Point>, CoreError> {
 #[uniffi::export]
 pub fn flood_tiles(line: Vec<Point>, wet: Vec<FloodStretch>) -> Result<Vec<RoadTile>, CoreError> {
     let line = whole(line)?;
-    let parts = wet
-        .into_iter()
-        .filter_map(|part| part_of(&line, part))
-        .flat_map(|part| {
-            // Where the way begins the driver may still turn to any side.
-            let around = part.points().first().map(|at| road_tiles_around(*at));
-            road_tiles(&part)
-                .into_iter()
-                .chain(around.into_iter().flatten())
-        });
-    let mut tiles: Vec<RoadTile> = Vec::new();
-    for tile in parts.map(RoadTile::from) {
-        // A few dozen at most.
-        if !tiles.contains(&tile) {
-            tiles.push(tile);
-        }
-    }
-    Ok(tiles)
-}
-
-fn part_of(line: &Polyline, part: FloodStretch) -> Option<Polyline> {
-    let part = dw_route::FloodStretch::from(part);
-    line.slice(part.from, part.to).ok()
+    let wet: Vec<_> = wet.into_iter().map(Into::into).collect();
+    let tiles = dw_route::flood_tiles(&line, &wet);
+    Ok(tiles.into_iter().map(RoadTile::from).collect())
 }
 
 /// The places of `files` that flood near the `wet` parts of a line, and where it goes through them.
@@ -296,6 +274,8 @@ pub fn driest_way(ways: Vec<FloodedWay>) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    use dw_geo::Polyline;
+
     use super::*;
 
     const FILE: &str = r#"{"name":"City","site":"https://city.example","date":"2026-11-27",

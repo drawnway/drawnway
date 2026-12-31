@@ -95,8 +95,8 @@ internal class RouteLibrary(
     ): List<SavedRoute> =
         synchronized(CHANGES) {
             if (!folder.isDirectory && !folder.mkdirs()) throw IOException("no route folder")
-            val id = folder.freeId(bytes)
             val before = readIndex()
+            val id = folder.idFor(bytes, before)
             val known = before.firstOrNull { it.id == id }
             val gone =
                 instead().let { read -> before.filter { now -> read.any(now::isAsItWas) && !folder.isChanged(now.id) } }.map { it.id }
@@ -406,18 +406,25 @@ private fun File.sweep(routes: List<SavedRoute>) {
 }
 
 /**
- * The id for a file brought in: that of its content, unless the route kept under it was
- * changed since. The file is then another route, and the changed one stays as it is.
+ * The id for a file brought in. That of the one of [routes] with the same file, which its id does
+ * not tell: a file written again keeps the id of its first content. Else that of its content,
+ * unless the route kept under it was changed since. The file is then another route, and the
+ * changed one stays as it is.
  */
-private fun File.freeId(bytes: ByteArray): String {
+private fun File.idFor(
+    bytes: ByteArray,
+    routes: List<SavedRoute>,
+): String {
     fun idOf(bytes: ByteArray): String =
         MessageDigest
             .getInstance("SHA-256")
             .digest(bytes)
             .take(ID_BYTES)
             .joinToString("") { "%02x".format(it) }
-    val fits = { id: String ->
-        !isChanged(id) || route(id)?.takeIf(File::isFile)?.readBytes().contentEquals(bytes)
-    }
-    return idOf(bytes).takeIf(fits) ?: generateSequence(1) { it + 1 }.map { idOf(bytes + it.toByte()) }.first(fits)
+    // One that cannot be read holds something else, as far as can be told, and keeps no other out.
+    val holds = { id: String -> route(id)?.length() == bytes.size.toLong() && readBeside(id, "").contentEquals(bytes) }
+    val fits = { id: String -> !isChanged(id) || holds(id) }
+    return routes.firstOrNull { holds(it.id) }?.id
+        ?: idOf(bytes).takeIf(fits)
+        ?: generateSequence(1) { it + 1 }.map { idOf(bytes + it.toByte()) }.first(fits)
 }

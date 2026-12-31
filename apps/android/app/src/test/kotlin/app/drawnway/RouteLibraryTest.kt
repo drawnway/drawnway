@@ -408,6 +408,27 @@ class RouteLibraryTest {
     }
 
     @Test
+    fun aRouteThatCannotBeReadDoesNotKeepAnotherOut() {
+        val id = library.add("one".toByteArray(), route("One"), nowMillis = 10).first().id
+        assertTrue(folder.resolve(id).setReadable(false))
+
+        assertEquals(listOf("Two", "One"), library.add("two".toByteArray(), route("Two"), nowMillis = 20).map { it.name })
+    }
+
+    @Test
+    fun aChangedRouteBroughtBackByABackupIsNotKeptTwice() {
+        val id = library.add("way".toByteArray(), route("Loop"), nowMillis = 10).first().id
+        library.replace(id, "other way".toByteArray(), route("Loop"))
+        library.add("third".toByteArray(), route("Museum"), nowMillis = 15)
+
+        val restored = library.add("other way".toByteArray(), route("Loop"), nowMillis = 20)
+
+        assertEquals(listOf(id), restored.filter { it.name.orEmpty().startsWith("Loop") }.map { it.id })
+        assertEquals("Loop", restored.first().name)
+        assertEquals(2, restored.size)
+    }
+
+    @Test
     fun aRouteTheDriverChangedStaysWhenItsFirstFileIsImportedAgain() {
         val id = library.add("way".toByteArray(), route("Loop"), nowMillis = 10).first().id
         library.keepFixed(id, reversed = false, "around".toByteArray(), listMark = "7")

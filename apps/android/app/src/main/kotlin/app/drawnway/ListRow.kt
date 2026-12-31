@@ -42,3 +42,29 @@ internal fun listRows(
         routes.filter { it.folder == null }.mapTo(this, ListRow::Route)
     }
 }
+
+/** What tells a route just kept, or just put in a folder, from one that was there. */
+internal data class KeptAt(
+    val folder: String?,
+    val millis: Long,
+)
+
+internal fun List<SavedRoute>.keptAt(): Map<String, KeptAt> = associate { it.id to KeptAt(it.folder?.name, it.addedAtMillis) }
+
+/**
+ * The first row of a route kept since [before], or put in another folder since. That of its folder
+ * while closed. Null when there is none, and for the first routes read, which are not new.
+ */
+internal fun List<ListRow>.firstNew(before: Map<String, KeptAt>): Int? {
+    if (before.isEmpty()) return null
+    val isNew = { route: SavedRoute ->
+        val was = before[route.id]
+        was == null || route.addedAtMillis > was.millis || (route.folder != null && route.folder.name != was.folder)
+    }
+    return indexOfFirst { row ->
+        when (row) {
+            is ListRow.Folder -> !row.open && row.routes.any(isNew)
+            is ListRow.Route -> isNew(row.route)
+        }
+    }.takeIf { it >= 0 }
+}

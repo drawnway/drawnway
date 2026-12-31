@@ -114,7 +114,11 @@ pub fn line_around(at: Point) -> Result<Vec<Point>, CoreError> {
     } else {
         (0.0, 180.0)
     };
-    let end = |way| at.destination(Bearing::new(way), Meters::new(AROUND_LINE_M));
+    // On its meridian to the last digit, or the rounded one could change as well.
+    let end = |way| {
+        let end = at.destination(Bearing::new(way), Meters::new(AROUND_LINE_M));
+        LatLng::new(end.lat(), at.lng()).unwrap_or(end)
+    };
     // Two places in the question would tell that the driver is right between them.
     let end = Some(end(toward))
         .filter(|end| same_weather_place(at, *end))
@@ -342,7 +346,8 @@ mod tests {
         for lat in [
             40.0504, -40.0504, 0.0005, -0.0005, 0.0, -0.0, 0.0504, 89.9504, 90.0,
         ] {
-            let line = line_around(Point { lat, lng: 7.0 }).unwrap();
+            let line = line_around(Point { lat, lng: 0.05 }).unwrap();
+            assert_eq!(line[1].lng, 0.05, "{lat}");
             let line = Polyline::new(places(line).unwrap());
             let asked = dw_route::weather_request(&line.unwrap());
             let lats = asked.split('&').next().unwrap();

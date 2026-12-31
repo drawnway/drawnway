@@ -197,15 +197,20 @@ pub fn flood_tiles(line: &Polyline, wet: &[FloodStretch]) -> Vec<RoadTile> {
 
 /// Whether the box around a place touches one of the cells.
 fn touches(near: &HashSet<Cell>, points: &[LatLng]) -> bool {
-    let none = ((i32::MAX, i32::MAX), (i32::MIN, i32::MIN));
-    let (low, high) = points.iter().fold(none, |(low, high), point| {
-        let at = cell(*point);
+    let Some(first) = points.first().map(|first| cell(*first)) else {
+        return false;
+    };
+    // Counted from its first point, a place where east meets west is as small as it is.
+    let from_first = |at: Cell| (at.0 - first.0, around(at.1 - first.1));
+    let (low, high) = points.iter().fold(((0, 0), (0, 0)), |(low, high), point| {
+        let at = from_first(cell(*point));
         (
             (low.0.min(at.0), low.1.min(at.1)),
             (high.0.max(at.0), high.1.max(at.1)),
         )
     });
     near.iter()
+        .map(|at| from_first(*at))
         .any(|at| (low.0..=high.0).contains(&at.0) && (low.1..=high.1).contains(&at.1))
 }
 
@@ -583,6 +588,13 @@ mod tests {
         assert_eq!(floods.places.len(), 1);
         let columns: Vec<_> = flood_tiles(&line, &wet).iter().map(|tile| tile.x).collect();
         assert_eq!(columns, [0, 0, 127, 127]);
+        // Far from there, what ends on that line is not around the globe.
+        let far = Polyline::new(vec![on(177.2), on(177.21)]).unwrap();
+        for lngs in [[179.99, 180.0], [179.99, -179.99]] {
+            let file = self::file(&[json!(lngs.map(|lng| [0.0, lng]))], &[]);
+            let floods = floods_along(&[&file], &far, &wet).unwrap();
+            assert_eq!(floods.places, [], "{lngs:?}");
+        }
     }
 
     #[test]

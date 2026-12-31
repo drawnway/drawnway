@@ -122,10 +122,19 @@ jobs:
           MSRV: ${{ steps.msrv.outputs.version }}
         run: cargo "+$MSRV" check --workspace --lib --bins --locked
 
+  # In two halves, side by side. Android lint alone takes longer than all the tests.
   android:
-    name: Android build
+    name: Android ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: build
+            tasks: :app:assembleDebug :app:testDebugUnitTest :app:checkNoPhoneHome
+          - part: lint
+            tasks: :app:lintDebug :app:ktlintCheck :app:detekt
     env:
       CARGO_NDK_VERSION: "4.1.2"
       # From https://services.gradle.org/distributions/gradle-9.9.4-wrapper.jar.sha256
@@ -145,8 +154,10 @@ jobs:
             core/target
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: android-${{ runner.os }}-${{ hashFiles('core/rust-toolchain.toml', 'core/Cargo.lock', 'apps/android/gradle/libs.versions.toml', 'apps/android/gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: android-${{ runner.os }}-
+          key: android-${{ matrix.part }}-${{ runner.os }}-${{ hashFiles('core/rust-toolchain.toml', 'core/Cargo.lock', 'apps/android/gradle/libs.versions.toml', 'apps/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            android-${{ matrix.part }}-${{ runner.os }}-
+            android-${{ runner.os }}-
       - name: Install the Android target and cargo-ndk
         working-directory: core
         run: |
@@ -157,12 +168,15 @@ jobs:
             *) cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked --force ;;
           esac
       # One ABI is enough to prove the app builds; a release builds them all.
-      - name: Build, test and lint
+      - name: Gradle
         working-directory: apps/android
+        env:
+          TASKS: ${{ matrix.tasks }}
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          ./gradlew --no-daemon -Pdw.abis=x86_64 :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:ktlintCheck :app:detekt :app:checkNoPhoneHome
+          read -ra tasks <<< "$TASKS"
+          ./gradlew --no-daemon -Pdw.abis=x86_64 "${tasks[@]}"
 
   dependencies:
     name: Licenses and advisories

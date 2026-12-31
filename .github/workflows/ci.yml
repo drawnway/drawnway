@@ -214,7 +214,10 @@ jobs:
             jq -e '{result, passedTests, failedTests} | ., .passedTests > 0'
       - name: Build for a phone
         working-directory: apps/ios/Core
-        run: xcodebuild build -quiet -scheme DrawnwayCore -destination generic/platform=iOS
+        # With the tests, as the package alone is never linked to the library.
+        run: >-
+          xcodebuild build-for-testing -quiet -scheme DrawnwayCore
+          -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO
 
   dependencies:
     name: Licenses and advisories

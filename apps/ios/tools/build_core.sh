@@ -15,11 +15,26 @@ if [[ $# -eq 0 ]]; then
   echo "Name at least one target, such as aarch64-apple-darwin" >&2
   exit 2
 fi
+# Looked at before anything is taken away.
+for target in "$@"; do
+  case "$target" in
+    aarch64-apple-darwin | aarch64-apple-ios | aarch64-apple-ios-sim) ;;
+    *)
+      echo "Not a target of this app: $target" >&2
+      exit 2
+      ;;
+  esac
+done
+if [[ -n "$(printf '%s\n' "$@" | sort | uniq -d)" ]]; then
+  echo "Name each target once" >&2
+  exit 2
+fi
 
 package="$(cd "$(dirname "$0")/../Core" && pwd)"
 core="$(cd "$package/../../../core" && pwd)"
 made="$package/build"
 framework="$made/DrawnwayCoreFFI.xcframework"
+export CARGO_TARGET_DIR="$core/target"
 export IPHONEOS_DEPLOYMENT_TARGET=17.0 MACOSX_DEPLOYMENT_TARGET=14.0
 
 cd "$core"
@@ -42,10 +57,6 @@ for target in "$@"; do
     aarch64-apple-ios-sim)
       platform=ios id=ios-arm64-simulator
       variant="<key>SupportedPlatformVariant</key><string>simulator</string>"
-      ;;
-    *)
-      echo "Not a target of this app: $target" >&2
-      exit 2
       ;;
   esac
   # A static library is asked for here only, so that Android does not pay for one.

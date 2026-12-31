@@ -14,11 +14,15 @@ struct TripTests {
 
     /// Drives from the start to the end at 10 meters a second, `aside` degrees of longitude off the
     /// line between 300 and 600 meters. Returns what the core said on the way.
-    private func drive(_ core: Core, aside: Double = 0) throws -> (events: [CoreEvent], spoken: [String]) {
+    private func drive(_ core: Core, aside: Double = 0) throws -> (
+        events: [CoreEvent], spoken: [String], arrivedAt: UInt64?
+    ) {
         var events: [CoreEvent] = []
         var spoken: [String] = []
+        var arrivedAt: UInt64?
         func take(_ update: Update, at now: UInt64) {
             events += update.events
+            if update.events.contains(.arrived) { arrivedAt = now }
             for case .speak(let id, let text, _, _) in update.effects {
                 spoken.append(text)
                 take(core.speechFinished(id: id, succeeded: true, nowMs: now), at: now)
@@ -38,7 +42,7 @@ struct TripTests {
             )
             take(core.location(fix: fix, nowMs: now), at: now)
         }
-        return (events, spoken)
+        return (events, spoken, arrivedAt)
     }
 
     @Test func aDrawnRouteIsDrivenToItsEnd() throws {
@@ -50,6 +54,8 @@ struct TripTests {
         let trip = try drive(core)
 
         #expect(trip.events.filter { $0 == .arrived }.count == 1)
+        // Within reach of the end, which is 90 seconds away, and not before.
+        #expect((85_000...90_000).contains(try #require(trip.arrivedAt)))
         #expect(!trip.events.contains(.leftRoute))
         #expect(!trip.spoken.isEmpty)
     }

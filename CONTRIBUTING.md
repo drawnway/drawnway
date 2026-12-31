@@ -50,10 +50,9 @@ its first steps once before. It needs [Maestro](https://docs.maestro.dev), and C
 tools/run_trip.sh
 ```
 
-For the Swift side of the core, on a Mac, from `apps/ios/`. Xcode is not needed for this:
+For the Swift side of the core, on a Mac with Apple silicon, from `apps/ios/`. Xcode is not needed for this:
 
 ```sh
-rustup target add aarch64-apple-darwin
 tools/build_core.sh aarch64-apple-darwin
 swift test --package-path Core
 ```

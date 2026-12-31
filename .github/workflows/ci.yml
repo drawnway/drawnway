@@ -207,7 +207,11 @@ jobs:
         run: |
           phone=$(xcrun simctl list devices available --json |
             jq -er '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
-          xcodebuild test -quiet -scheme DrawnwayCore -destination "id=$phone"
+          xcodebuild test -quiet -scheme DrawnwayCore -destination "id=$phone,arch=arm64" \
+            -resultBundlePath "$RUNNER_TEMP/trip.xcresult"
+          # A run with no test in it passes too, so the tests are counted.
+          xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/trip.xcresult" |
+            jq -e '{result, passedTests, failedTests} | ., .passedTests > 0'
       - name: Build for a phone
         working-directory: apps/ios/Core
         run: xcodebuild build -quiet -scheme DrawnwayCore -destination generic/platform=iOS

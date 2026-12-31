@@ -1,9 +1,11 @@
 package app.drawnway.ui
 
 import com.google.gson.JsonParser
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -71,6 +73,50 @@ class DrivingStyleLoaderTest {
             testScheduler.runCurrent()
             job.cancelAndJoin()
             assertEquals(listOf("preferred"), requests)
+        }
+
+    @Test
+    fun aMapThatWasNotReadyInTimeIsTriedAgainAndReplacesTheOneWithOnlyTheRoute() =
+        runTest {
+            var tries = 0
+            val shown = mutableListOf<String?>()
+            keepDrivingStyle("preferred", { uri ->
+                if (uri == "preferred" && tries++ == 0) awaitCancellation()
+                uri
+            }) { shown += it }
+            assertEquals(listOf(null, ROUTE_ONLY_STYLE, null, "preferred"), shown)
+        }
+
+    @Test
+    fun aLaterTryWaitsForTheFingerThatDrawsOnTheMap() =
+        runTest {
+            var tries = 0
+            val lifted = CompletableDeferred<Unit>()
+            val shown = mutableListOf<String?>()
+            val load: suspend (String) -> String? = { uri -> uri.takeIf { it != "preferred" || tries++ > 0 } }
+            val job = launch { keepDrivingStyle("preferred", load, lifted::await) { shown += it } }
+            advanceTimeBy(600_000)
+            assertEquals(listOf(null, ROUTE_ONLY_STYLE), shown)
+            lifted.complete(Unit)
+            job.join()
+            assertEquals(listOf(null, ROUTE_ONLY_STYLE, null, "preferred"), shown)
+        }
+
+    @Test
+    fun aMapReadyAtOnceIsNotAskedForAgain() =
+        runTest {
+            val requests = mutableListOf<String>()
+            keepDrivingStyle("preferred", { uri -> uri.also(requests::add) }) { }
+            assertEquals(listOf("preferred"), requests)
+        }
+
+    @Test
+    fun aMapThatNeverLoadsLeavesTheRouteOnTheScreen() =
+        runTest {
+            val shown = mutableListOf<String?>()
+            keepDrivingStyle("preferred", { uri -> uri.takeIf { it != "preferred" } }) { shown += it }
+            assertEquals(ROUTE_ONLY_STYLE, shown.last())
+            assertEquals(6, shown.count { it != null })
         }
 
     @Test

@@ -294,6 +294,8 @@
     <string name="why_streets_here">Aqui você marca as ruas que quer evitar.</string>
     <string name="why_ads_others">Mostram anúncios e pedem cadastro.</string>
     <string name="why_ads_here">Aqui não há anúncios nem cadastro.</string>
+    <string name="tour_ahead_title">Saiba o que vem pela frente</string>
+    <string name="tour_ahead_text">Com as consultas online ligadas e chuva forte, o app avisa dos pontos que alagam e, ao calcular rotas, põe primeiro a que alaga menos. Viu um buraco, uma lombada ou um radar? Na viagem, toque em \"%1$s\" e o app avisa você na próxima vez.</string>
     <string name="tour_free_title">Grátis, e funciona sem internet</string>
     <string name="tour_free_text">Sem anúncios e sem vender os seus dados. Baixe o mapa da sua região e dirija sem conexão.</string>
     <string name="tour_own_title">Crie a sua própria rota</string>
@@ -314,7 +316,7 @@
     <string name="place_find">Buscar um lugar</string>
     <string name="place_hint">Endereço, lugar ou coordenadas</string>
     <string name="place_open_elsewhere">Abrir em outro app</string>
-    <string name="place_go">Ir até lá</string>
+    <string name="place_go">Ir em linha reta</string>
     <string name="straight_line">em linha reta</string>
     <string name="no_road_known">Não há caminho conhecido até este lugar. A viagem mostra a direção e a distância.</string>
     <string name="place_ahead">À frente</string>
@@ -658,6 +660,7 @@
     <string name="error_link_unreadable">Este link de rota está quebrado ou incompleto.</string>
     <string name="error_link_newer">Este link de rota precisa de uma versão mais nova do Drawnway.</string>
     <string name="road_unlit_counts">Contar cruzamentos sem semáforo</string>
+    <string name="road_all_lit">Nenhum cruzamento ou conversão sem semáforo</string>
     <plurals name="road_unlit">
         <item quantity="one">%d cruzamento ou conversão sem semáforo</item>
         <item quantity="many">%d de cruzamentos e conversões sem semáforo</item>

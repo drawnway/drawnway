@@ -2,7 +2,7 @@
 //! route goes through while it rains hard there. A file is of one source, as each has a licence of
 //! its own: `{"name","site","date","lines":[[[lat,lon],..],..],"areas":[..]}`.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use dw_geo::{LatLng, Meters, Polygon, Polyline, SegmentIndex};
 use serde_json::{Value, json};
@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use crate::RouteError;
 use crate::avoid_street::END_CLEAR_M;
 use crate::keep_off::{MAX_PERIMETER_M, MAX_RING_POINTS, can_go_around, excluded, positions, ring};
+use crate::provider::{MAX_TILES, RoadTile};
 use crate::request::MAX_EXCLUDED;
 use crate::warnings::OfficialWarning;
 use crate::way_match::along_way;
@@ -20,8 +21,17 @@ use crate::xml::{check_size, clean_name};
 const LEAST_INSIDE_M: f64 = 30.0;
 /// Two stretches this close are one to the driver.
 const JOINED_M: f64 = 300.0;
-/// Places are drawn up to one or two of these cells to each side of the wet part of the way.
+/// Places are looked for in cells of this size: 2.2 km to the north, and less to the east the
+/// farther from the equator.
 const CELL_DEG: f64 = 0.02;
+/// Places at least this far to each side of the wet part of the way are among those found. On a
+/// drive with no route it is how far the driver goes before the next look, and is warned ahead.
+const SIDE_M: f64 = 2_000.0;
+/// At a pole a cell has no width, and no number of them would do.
+const MOST_CELLS_EAST: f64 = 20.0;
+const METERS_PER_DEGREE: f64 = 111_000.0;
+/// Cells from the meridian of Greenwich to the one opposite, where east meets west.
+const CELLS_HALF_AROUND: i32 = 9_000;
 /// The way is looked at for its cells at least this often.
 const CELL_STEP_M: f64 = 1_000.0;
 /// A way around takes at most so many times as long as the quickest one, and this much more.
@@ -124,10 +134,29 @@ fn cell(at: LatLng) -> Cell {
         reason = "a latitude or longitude over the cell size is far inside an i32"
     )]
     let index = |degrees: f64| (degrees / CELL_DEG).floor() as i32;
-    (index(at.lat()), index(at.lng()))
+    (index(at.lat()), around(index(at.lng())))
 }
 
-/// The cells of the wet parts of the way, and those next to them.
+/// A column of cells, counted on from the other side when it is past where east meets west.
+fn around(east: i32) -> i32 {
+    (east + CELLS_HALF_AROUND).rem_euclid(2 * CELLS_HALF_AROUND) - CELLS_HALF_AROUND
+}
+
+/// How many cells to the east and to the west cover [`SIDE_M`] at the latitude of `at`.
+fn cells_east(at: LatLng) -> i32 {
+    let farthest = (at.lat().abs() + 2.0 * CELL_DEG).min(90.0);
+    let wide = SIDE_M / (CELL_DEG * METERS_PER_DEGREE);
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a whole number from 1 to the most cells"
+    )]
+    let cells = (wide / farthest.to_radians().cos())
+        .ceil()
+        .clamp(1.0, MOST_CELLS_EAST) as i32;
+    cells
+}
+
+/// The cells of the wet parts of the way, and those beside them.
 fn cells_of(line: &Polyline, wet: &[FloodStretch]) -> HashSet<Cell> {
     let mut near = HashSet::new();
     for part in wet {
@@ -139,25 +168,49 @@ fn cells_of(line: &Polyline, wet: &[FloodStretch]) -> HashSet<Cell> {
         };
         for point in part.points() {
             let (lat, lng) = cell(*point);
+            let east = cells_east(*point);
             for north in -1..=1 {
-                near.extend((-1..=1).map(|east| (lat + north, lng + east)));
+                near.extend((-east..=east).map(|east| (lat + north, around(lng + east))));
             }
         }
     }
     near
 }
 
+/// The tiles of the files with what floods beside the `wet` parts of a line, in a steady order:
+/// those of all the cells [`floods_along`] looks in.
+#[must_use]
+pub fn flood_tiles(line: &Polyline, wet: &[FloodStretch]) -> Vec<RoadTile> {
+    let edges = |index: i32| [index, index + 1].map(|edge| f64::from(edge) * CELL_DEG);
+    let tiles: BTreeSet<RoadTile> = cells_of(line, wet)
+        .into_iter()
+        .flat_map(|(lat, lng)| {
+            edges(lat).into_iter().flat_map(move |lat| {
+                edges(lng)
+                    .into_iter()
+                    .map(move |lng| RoadTile::of(lat, lng))
+            })
+        })
+        .collect();
+    tiles.into_iter().take(MAX_TILES).collect()
+}
+
 /// Whether the box around a place touches one of the cells.
 fn touches(near: &HashSet<Cell>, points: &[LatLng]) -> bool {
-    let none = ((i32::MAX, i32::MAX), (i32::MIN, i32::MIN));
-    let (low, high) = points.iter().fold(none, |(low, high), point| {
-        let at = cell(*point);
+    let Some(first) = points.first().map(|first| cell(*first)) else {
+        return false;
+    };
+    // Counted from its first point, a place where east meets west is as small as it is.
+    let from_first = |at: Cell| (at.0 - first.0, around(at.1 - first.1));
+    let (low, high) = points.iter().fold(((0, 0), (0, 0)), |(low, high), point| {
+        let at = from_first(cell(*point));
         (
             (low.0.min(at.0), low.1.min(at.1)),
             (high.0.max(at.0), high.1.max(at.1)),
         )
     });
     near.iter()
+        .map(|at| from_first(*at))
         .any(|at| (low.0..=high.0).contains(&at.0) && (low.1..=high.1).contains(&at.1))
 }
 
@@ -504,6 +557,56 @@ mod tests {
         assert_eq!(floods.ahead, []);
         assert_eq!(floods.places.len(), 1);
         assert_eq!(floods.places[0].driven, []);
+    }
+
+    #[test]
+    fn a_place_two_kilometers_beside_the_way_is_found_at_any_latitude() {
+        for lat in [0.0, 45.0, 70.0, -70.0] {
+            // From the edge of a cell, where the cells reach the least.
+            let from = LatLng::new(lat, 0.0199).unwrap();
+            let go = |at: LatLng, degrees, meters| {
+                at.destination(dw_geo::Bearing::new(degrees), Meters::new(meters))
+            };
+            let line = Polyline::new(vec![from, go(from, 180.0, 100.0)]).unwrap();
+            for side in [90.0, 270.0] {
+                let near = go(from, side, 1_950.0);
+                let road = [near, go(near, 0.0, 50.0)].map(|at| json!([at.lat(), at.lng()]));
+                let file = file(&[json!(road)], &[]);
+                let floods = floods_along(&[&file], &line, &[stretch(0.0, 100.0)]).unwrap();
+                assert_eq!(floods.places.len(), 1, "{lat} {side}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_place_is_found_across_the_line_where_east_meets_west() {
+        let on = |lng| LatLng::new(0.0, lng).unwrap();
+        let line = Polyline::new(vec![on(179.99), on(179.999)]).unwrap();
+        let file = file(&[json!([[0.0, -179.999], [0.0, -179.995]])], &[]);
+        let wet = [stretch(0.0, 900.0)];
+        let floods = floods_along(&[&file], &line, &wet).unwrap();
+        assert_eq!(floods.places.len(), 1);
+        let columns: Vec<_> = flood_tiles(&line, &wet).iter().map(|tile| tile.x).collect();
+        assert_eq!(columns, [0, 0, 127, 127]);
+        // Far from there, what ends on that line is not around the globe.
+        let far = Polyline::new(vec![on(177.2), on(177.21)]).unwrap();
+        for lngs in [[179.99, 180.0], [179.99, -179.99]] {
+            let file = self::file(&[json!(lngs.map(|lng| [0.0, lng]))], &[]);
+            let floods = floods_along(&[&file], &far, &wet).unwrap();
+            assert_eq!(floods.places, [], "{lngs:?}");
+        }
+    }
+
+    #[test]
+    fn a_file_the_way_only_passes_beside_is_asked_for_where_it_is_wet() {
+        // From 30 km south of the equator, where two rows of tiles meet, to 1 km south of it.
+        let line = Polyline::new(vec![at(100_000.0, -30_000.0), at(100_000.0, -1_000.0)]).unwrap();
+        let rows = |wet| {
+            let tiles = flood_tiles(&line, &[wet]);
+            tiles.iter().map(|tile| tile.y).collect::<Vec<_>>()
+        };
+        assert_eq!(rows(stretch(0.0, 20_000.0)), [64]);
+        assert_eq!(rows(stretch(0.0, 29_000.0)), [63, 64]);
     }
 
     #[test]

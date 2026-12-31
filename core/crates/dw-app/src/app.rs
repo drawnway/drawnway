@@ -23,6 +23,7 @@ use crate::clock::Clock;
 use crate::closed::{Closed, Notice};
 use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
 use crate::flood::FloodWarning;
+use crate::flood_around::FloodsAround;
 use crate::free::{FreeDrive, Thing};
 use crate::kept::{KeptAhead, KeptStretch};
 use crate::notes::NotesAhead;
@@ -173,6 +174,13 @@ pub enum Input {
     SetClosedAround {
         roads: Arc<Vec<ClosedRoad>>,
         at: LatLng,
+    },
+    /// What floods around the vehicle on a drive with no route, none while it does not rain hard
+    /// there. `at` is the place it was looked for, as [`Model::floods_due`] gave it, or none to
+    /// have it looked for again at once.
+    SetFloodsAround {
+        floods: Arc<FloodsAround>,
+        at: Option<LatLng>,
     },
     /// Whether the driver is told of speed cameras.
     SetCameraAlerts(bool),
@@ -846,6 +854,14 @@ impl Model {
         free.closed_due()
     }
 
+    /// Where [`Input::SetFloodsAround`] is wanted for, on a drive with no route. None when the
+    /// driver is not to be told of such places.
+    #[must_use]
+    pub fn floods_due(&self) -> Option<LatLng> {
+        let free = self.free.as_ref().filter(|_| self.settings.flood_alerts)?;
+        free.floods_due()
+    }
+
     /// What to ask the router on the device about the road the vehicle is on, on a drive with no
     /// route. None while the last answer serves, and when no limit is shown or warned of.
     pub fn ask_road_here(&mut self) -> Option<String> {
@@ -1162,6 +1178,11 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::SetClosedAround { roads, at } => {
             if let Some(free) = model.free.as_mut() {
                 free.set_closed(roads, at);
+            }
+        }
+        Input::SetFloodsAround { floods, at } => {
+            if let Some(free) = model.free.as_mut() {
+                free.set_floods(floods, at);
             }
         }
         Input::SetCameraAlerts(on) => model.settings.camera_alerts = on,

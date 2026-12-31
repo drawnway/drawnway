@@ -7,12 +7,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -147,7 +150,15 @@ private fun PartNewsRows(
     news: PartNews,
     onCancel: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
+    // The button may be the last thing on the screen: without this the tap seems to do nothing.
+    val asker = remember { BringIntoViewRequester() }
+    var first by remember { mutableStateOf(true) }
+    LaunchedEffect(news.share != null, news.words) {
+        if (!first && news != PartNews()) asker.bringIntoView()
+        first = false
+    }
+    val rows = Modifier.fillMaxWidth().bringIntoViewRequester(asker).padding(horizontal = 24.dp)
+    Column(rows.semantics { liveRegion = LiveRegionMode.Polite }) {
         if (news.share != null) {
             Text(stringResource(R.string.map_downloading), style = MaterialTheme.typography.bodyMedium)
             LinearProgressIndicator(progress = { news.share }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))

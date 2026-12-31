@@ -64,6 +64,8 @@ internal fun GuideArt(
 
         GuidePage.Place -> Still(modifier) { placeSearch(colors) }
 
+        GuidePage.Ahead -> Played(active, modifier) { toldAhead(colors, it) }
+
         GuidePage.Free -> Played(active, modifier) { mapOnPhone(colors, it) }
 
         // It has a comparison in place of a picture.

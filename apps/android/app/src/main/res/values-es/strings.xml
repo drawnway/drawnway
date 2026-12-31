@@ -294,6 +294,8 @@
     <string name="why_streets_here">Aquí marcas las calles que quieres evitar.</string>
     <string name="why_ads_others">Muestran anuncios y piden registrarte.</string>
     <string name="why_ads_here">Aquí no hay anuncios ni registro.</string>
+    <string name="tour_ahead_title">Conoce lo que hay más adelante</string>
+    <string name="tour_ahead_text">Con las consultas en línea activadas y lluvia fuerte, la app avisa de los lugares que se inundan y, al calcular rutas, pone primero la que menos se inunda. ¿Viste un bache, un reductor de velocidad o un radar? En el viaje, toca \"%1$s\" y la app te avisa la próxima vez.</string>
     <string name="tour_free_title">Gratis, y funciona sin conexión</string>
     <string name="tour_free_text">Sin anuncios y sin vender tus datos. Descarga el mapa de tu región y conduce sin conexión.</string>
     <string name="tour_own_title">Crea tu propia ruta</string>
@@ -314,7 +316,7 @@
     <string name="place_find">Buscar un lugar</string>
     <string name="place_hint">Dirección, lugar o coordenadas</string>
     <string name="place_open_elsewhere">Abrir en otra app</string>
-    <string name="place_go">Ir allí</string>
+    <string name="place_go">Ir en línea recta</string>
     <string name="straight_line">en línea recta</string>
     <string name="no_road_known">No se conoce un camino hasta este lugar. El viaje muestra su dirección y distancia.</string>
     <string name="place_ahead">Al frente</string>
@@ -658,6 +660,7 @@
     <string name="error_link_unreadable">Este enlace de ruta está roto o incompleto.</string>
     <string name="error_link_newer">Este enlace de ruta necesita una versión más reciente de Drawnway.</string>
     <string name="road_unlit_counts">Contar cruces sin semáforo</string>
+    <string name="road_all_lit">Ningún cruce o giro sin semáforo</string>
     <plurals name="road_unlit">
         <item quantity="one">%d cruce o giro sin semáforo</item>
         <item quantity="many">%d de cruces y giros sin semáforo</item>

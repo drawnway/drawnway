@@ -113,8 +113,8 @@ pub use enforcement::ZoneGate;
 pub use entrance::place_entrances;
 pub use error::RouteError;
 pub use flood::{
-    FloodPlace, FloodShape, FloodSource, FloodStretch, Floods, driest, floods_along, off_floods,
-    wet_stretches,
+    FloodPlace, FloodShape, FloodSource, FloodStretch, Floods, driest, flood_tiles, floods_along,
+    off_floods, wet_stretches,
 };
 pub use forbidden::{Forbidden, Stretch, WayAround, to_be_recalculated};
 pub use format::file_extension;
@@ -207,7 +207,9 @@ pub use warnings::{
     OfficialWarning, WarningAnswer, WarningLevel, WarningQuestion, WarningSource, Warnings,
     warning_questions, warnings_along,
 };
-pub use weather::{Forecast, WeatherAhead, WeatherKind, read_weather, weather_request};
+pub use weather::{
+    Forecast, WeatherAhead, WeatherKind, read_weather, same_weather_place, weather_request,
+};
 pub use weaves::short_weaves;
 pub use wide::{mean_lanes, straight_share};
 pub use zones_entered::{ZoneEntered, read_zones_entered, zones_entered_query};

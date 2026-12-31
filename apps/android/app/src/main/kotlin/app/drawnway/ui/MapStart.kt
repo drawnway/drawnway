@@ -152,7 +152,12 @@ internal fun MapStart(
     DisposableEffect(map, target.atRest) {
         val keep =
             MapLibreMap.OnCameraIdleListener {
-                map?.view()?.takeIf { it.zoom > 0.0 }?.let { store.edit().putString(KEY_LAST, encodeView(it)).apply() }
+                // A new map rests at the whole world before it is put anywhere: that is no view to come back to.
+                map
+                    ?.takeIf { placed }
+                    ?.view()
+                    ?.takeIf { it.zoom > 0.0 }
+                    ?.let { store.edit().putString(KEY_LAST, encodeView(it)).apply() }
             }
         val resting = map?.takeIf { target.atRest }
         resting?.addOnCameraIdleListener(keep)

@@ -37,16 +37,18 @@ internal fun RoadChoice.partsOn(near: List<AvoidedStreet>): List<RouteProblem> {
 }
 
 /**
- * The ways worth offering beside [offered], the quickest first: those that go only through what the
- * driver put on the list [mine]. A closed road or a plate zone is not theirs to let through here.
+ * The ways worth offering beside [offered]: those that go only through what the driver put on the
+ * list [mine]. A closed road or a plate zone is not theirs to let through here. The quickest goes
+ * first for who asks for that. For any other [wanted] kind of route the service has them in order.
  */
 internal fun List<BlockedWay>.toOffer(
     offered: List<RoadChoice>,
     mine: Set<UInt>,
+    wanted: RouteChoice,
 ): List<BlockedWay> =
     filter { it.entries.isNotEmpty() && mine.containsAll(it.entries) }
         .filter { way -> offered.none { it.timeS == way.choice.timeS && it.lengthM == way.choice.lengthM } }
-        .sortedBy { it.choice.timeS }
+        .let { ways -> if (wanted == RouteChoice.Fastest) ways.sortedBy { it.choice.timeS } else ways }
 
 /** The plan with the blocked way at [index] let through and selected, and any other that [lifted] now lets through too. */
 internal fun RoadPlan.unblocked(

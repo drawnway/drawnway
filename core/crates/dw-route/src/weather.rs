@@ -88,6 +88,17 @@ pub(crate) fn reached(
     }
 }
 
+/// A latitude or a longitude as the forecast service is told it: to about 11 km.
+fn rounded(degrees: f64) -> String {
+    format!("{degrees:.1}")
+}
+
+/// Whether the forecast service is told the same place for both.
+#[must_use]
+pub fn same_weather_place(one: LatLng, other: LatLng) -> bool {
+    rounded(one.lat()) == rounded(other.lat()) && rounded(one.lng()) == rounded(other.lng())
+}
+
 /// The form to post to the forecast service. [`read_weather`] reads the answer.
 #[must_use]
 pub fn weather_request(line: &Polyline) -> String {
@@ -96,11 +107,8 @@ pub fn weather_request(line: &Polyline) -> String {
         .map(|along| line.point_at(Meters::new(along)))
         .collect();
     let list = |degrees: fn(LatLng) -> f64| {
-        let rounded: Vec<String> = places
-            .iter()
-            .map(|at| format!("{:.1}", degrees(*at)))
-            .collect();
-        rounded.join(",")
+        let told: Vec<String> = places.iter().map(|at| rounded(degrees(*at))).collect();
+        told.join(",")
     };
     format!(
         "latitude={}&longitude={}&hourly=weather_code,wind_gusts_10m,visibility&timeformat=unixtime&forecast_hours={HOURS_AHEAD}",

@@ -286,6 +286,8 @@
     <string name="why_streets_here">在这里，您可以标记要避开的街道。</string>
     <string name="why_ads_others">它们显示广告并要求注册。</string>
     <string name="why_ads_here">在这里，没有广告，也无需注册。</string>
+    <string name="tour_ahead_title">提前知道前方情况</string>
+    <string name="tour_ahead_text">开启在线查询后，强降雨时应用会提醒您易积水的路段，并在计算路线时优先显示积水最少的一条。看到坑洼、减速带或摄像头？行程中点按“%1$s”，下次应用会提醒您。</string>
     <string name="tour_free_title">免费，离线也能用</string>
     <string name="tour_free_text">没有广告，也不会出售您的数据。下载您所在地区的地图，即可离线驾驶。</string>
     <string name="tour_own_title">创建您自己的路线</string>
@@ -306,7 +308,7 @@
     <string name="place_find">查找地点</string>
     <string name="place_hint">地址、地点或坐标</string>
     <string name="place_open_elsewhere">在其他应用中打开</string>
-    <string name="place_go">前往这里</string>
+    <string name="place_go">直线前往</string>
     <string name="straight_line">直线距离</string>
     <string name="no_road_known">没有通往这个地点的已知道路。行程会显示方向和距离。</string>
     <string name="place_ahead">前方</string>
@@ -634,6 +636,7 @@
     <string name="error_link_unreadable">此路线链接已损坏或不完整。</string>
     <string name="error_link_newer">打开此路线链接需要更新版本的 Drawnway。</string>
     <string name="road_unlit_counts">统计无信号灯的路口</string>
+    <string name="road_all_lit">没有无信号灯的路口或转弯</string>
     <plurals name="road_unlit">
         <item quantity="other">%d 处无信号灯的路口或转弯</item>
     </plurals>

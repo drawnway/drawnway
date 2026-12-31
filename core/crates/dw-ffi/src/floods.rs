@@ -1,13 +1,18 @@
 //! Places that flood in heavy rain, for the platform that brings their files.
 
-use dw_geo::{LatLng, Meters, Polyline};
-use dw_route::{WeatherAhead as RouteWeatherAhead, road_tiles};
+use std::sync::Arc;
+
+use dw_app::{FloodsAround, Input};
+use dw_geo::{Bearing, LatLng, Meters};
+use dw_route::{WeatherAhead as RouteWeatherAhead, same_weather_place};
 
 use crate::electric::whole;
 use crate::warnings::OfficialWarning;
 use crate::weather::WeatherAhead;
-use crate::{CoreError, Point, RoadTile, places};
+use crate::{Core, CoreError, Point, RoadTile, places};
 
+/// Long enough to be a line, and short enough to be one place.
+const AROUND_LINE_M: f64 = 100.0;
 /// More stretches than the wettest way has.
 pub(crate) const MOST_AHEAD: usize = 1_000;
 
@@ -95,6 +100,32 @@ pub fn wet_stretches(
     wet.into_iter().map(FloodStretch::from).collect()
 }
 
+/// A line around a place, to ask what floods there for who drives with no route: the weather is that
+/// of the place, and [`floods_along`] looks some kilometers to each side.
+///
+/// # Errors
+/// [`CoreError::BadPlace`] when the place is not on Earth.
+#[uniffi::export]
+pub fn line_around(at: Point) -> Result<Vec<Point>, CoreError> {
+    let at = LatLng::new(at.lat, at.lng).map_err(|_| CoreError::BadPlace)?;
+    // Toward the equator: a pole has nothing past it.
+    let (toward, away) = if at.lat() > 0.0 {
+        (180.0, 0.0)
+    } else {
+        (0.0, 180.0)
+    };
+    // On its meridian to the last digit, or the rounded one could change as well.
+    let end = |way| {
+        let end = at.destination(Bearing::new(way), Meters::new(AROUND_LINE_M));
+        LatLng::new(end.lat(), at.lng()).unwrap_or(end)
+    };
+    // Two places in the question would tell that the driver is right between them.
+    let end = Some(end(toward))
+        .filter(|end| same_weather_place(at, *end))
+        .unwrap_or_else(|| end(away));
+    Ok(vec![at.into(), end.into()])
+}
+
 /// The files with what floods on the `wet` parts of a line.
 ///
 /// # Errors
@@ -102,23 +133,9 @@ pub fn wet_stretches(
 #[uniffi::export]
 pub fn flood_tiles(line: Vec<Point>, wet: Vec<FloodStretch>) -> Result<Vec<RoadTile>, CoreError> {
     let line = whole(line)?;
-    let parts = wet
-        .into_iter()
-        .filter_map(|part| part_of(&line, part))
-        .flat_map(|part| road_tiles(&part));
-    let mut tiles: Vec<RoadTile> = Vec::new();
-    for tile in parts.map(RoadTile::from) {
-        // A few dozen at most.
-        if !tiles.contains(&tile) {
-            tiles.push(tile);
-        }
-    }
-    Ok(tiles)
-}
-
-fn part_of(line: &Polyline, part: FloodStretch) -> Option<Polyline> {
-    let part = dw_route::FloodStretch::from(part);
-    line.slice(part.from, part.to).ok()
+    let wet: Vec<_> = wet.into_iter().map(Into::into).collect();
+    let tiles = dw_route::flood_tiles(&line, &wet);
+    Ok(tiles.into_iter().map(RoadTile::from).collect())
 }
 
 /// The places of `files` that flood near the `wet` parts of a line, and where it goes through them.
@@ -180,19 +197,63 @@ pub fn off_floods(
         .into_iter()
         .filter(|place| !place.driven.is_empty())
         .map(|place| {
-            let shape = places(place.points)?;
+            let driven = places(place.driven.clone())?;
             Ok(dw_route::FloodPlace {
-                shape: if place.is_area {
-                    dw_route::FloodShape::Area(shape)
-                } else {
-                    dw_route::FloodShape::Road(shape)
-                },
+                shape: shape_of(place)?,
                 source: 0,
-                driven: places(place.driven)?,
+                driven,
             })
         })
         .collect::<Result<_, CoreError>>()?;
     Ok(dw_route::off_floods(request, &found))
+}
+
+fn shape_of(place: FloodPlace) -> Result<dw_route::FloodShape, CoreError> {
+    let points = places(place.points)?;
+    Ok(if place.is_area {
+        dw_route::FloodShape::Area(points)
+    } else {
+        dw_route::FloodShape::Road(points)
+    })
+}
+
+#[uniffi::export]
+impl Core {
+    /// Where to look for what floods around now, on a drive with no route. None while what was
+    /// found still serves.
+    #[must_use]
+    pub fn floods_due(&self) -> Option<Point> {
+        Some(self.lock().model.floods_due()?.into())
+    }
+
+    /// The places that flood around `at` while it rains hard there, on a drive with no route.
+    /// None of them when it does not. With no `at` they are forgotten, and wanted again at once.
+    ///
+    /// # Errors
+    /// [`CoreError::BadPlace`] for a point that is not on Earth.
+    pub fn set_floods_around(
+        &self,
+        found: Vec<FloodPlace>,
+        at: Option<Point>,
+        now_ms: u64,
+    ) -> Result<(), CoreError> {
+        let Some(at) = at else {
+            let floods = Arc::default();
+            self.lock().between(now_ms, |state| {
+                state.take(Input::SetFloodsAround { floods, at: None }, now_ms);
+            });
+            return Ok(());
+        };
+        let at = LatLng::new(at.lat, at.lng).map_err(|_| CoreError::BadPlace)?;
+        let shapes = found.into_iter().map(shape_of);
+        // Read with the core free, as the closed roads are.
+        let floods = Arc::new(FloodsAround::new(shapes.collect::<Result<_, _>>()?, at));
+        self.lock().between(now_ms, |state| {
+            let at = Some(at);
+            state.take(Input::SetFloodsAround { floods, at }, now_ms);
+        });
+        Ok(())
+    }
 }
 
 /// One of some ways between the same places.
@@ -217,6 +278,8 @@ pub fn driest_way(ways: Vec<FloodedWay>) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    use dw_geo::Polyline;
+
     use super::*;
 
     const FILE: &str = r#"{"name":"City","site":"https://city.example","date":"2026-11-27",
@@ -260,6 +323,55 @@ mod tests {
         });
         assert_eq!(driest_way(ways.to_vec()), 1);
         assert_eq!(driest_way(Vec::new()), 0);
+    }
+
+    #[test]
+    fn what_floods_is_found_around_a_place_with_no_route() {
+        for lat in [90.0, -90.0, 0.0] {
+            let line = line_around(Point { lat, lng: 0.019 }).unwrap();
+            assert_eq!(line.len(), 2, "{lat}");
+            let wet = vec![FloodStretch {
+                from_m: 0.0,
+                to_m: AROUND_LINE_M,
+            }];
+            assert_ne!(flood_tiles(line.clone(), wet.clone()).unwrap(), []);
+            let floods = floods_along(vec![FILE.into()], line, wet).unwrap();
+            assert_eq!(floods.places.len(), usize::from(lat == 0.0), "{lat}");
+        }
+    }
+
+    #[test]
+    fn the_forecast_is_asked_about_one_place_around_a_driver() {
+        // Beside the latitudes where the rounded one changes, and where the sign does.
+        for lat in [
+            40.0504, -40.0504, 0.0005, -0.0005, 0.0, -0.0, 0.0504, 89.9504, 90.0,
+        ] {
+            let line = line_around(Point { lat, lng: 0.05 }).unwrap();
+            assert_eq!(line[1].lng, 0.05, "{lat}");
+            let line = Polyline::new(places(line).unwrap());
+            let asked = dw_route::weather_request(&line.unwrap());
+            let lats = asked.split('&').next().unwrap();
+            let mut lats: Vec<_> = lats.trim_start_matches("latitude=").split(',').collect();
+            lats.dedup();
+            assert_eq!(lats.len(), 1, "{lat}: {asked}");
+        }
+    }
+
+    #[test]
+    fn beside_the_edge_of_a_file_the_next_one_is_asked_for_too() {
+        // One kilometer west of the meridian where two tiles meet.
+        let line = line_around(Point {
+            lat: 0.5,
+            lng: -0.009,
+        })
+        .unwrap();
+        let wet = vec![FloodStretch {
+            from_m: 0.0,
+            to_m: AROUND_LINE_M,
+        }];
+        let tiles = flood_tiles(line, wet).unwrap();
+        assert!(tiles.iter().any(|tile| tile.x == 63), "{tiles:?}");
+        assert!(tiles.iter().any(|tile| tile.x == 64), "{tiles:?}");
     }
 
     #[test]

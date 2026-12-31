@@ -55,7 +55,11 @@ internal fun AlertsPage(
         Note(stringResource(R.string.camera_law_note))
         SwitchRow(stringResource(R.string.weather_tell), preferences.weatherAhead) { on -> change { it.copy(weatherAhead = on) } }
         Note(stringResource(R.string.weather_tell_note))
-        if (preferences.floodAlerts) Note(stringResource(R.string.flood_note))
+        if (preferences.floodAlerts) {
+            Note(stringResource(R.string.flood_note))
+            // On a drive with no route no other screen says who told of the places.
+            FloodRow(LocalFloods.current?.takeIf { it.around })
+        }
         OwnAlertSection(preferences, change)
     }
     MoreChoices(SettingsPage.Speed) {

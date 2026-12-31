@@ -35,6 +35,8 @@ private const val PLACE =
     """{"name":"Somebody","site":"https://example.org/","licence":"x","date":"2026-12-01",
     "lines":[[[0.0,0.031],[0.0,0.034]]],"areas":[]}"""
 
+private val NOTHING_AROUND = FloodCore({ null }, { _, _ -> })
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class FloodsTest {
     @get:Rule
@@ -192,7 +194,7 @@ class FloodsTest {
             val watch =
                 FloodWatch(state, drive, { ways ->
                     listOf(WayFloods(ways.single().line, wetAt(1_000.0))).takeIf { answers }
-                }, { told += it })
+                }, { told += it }, NOTHING_AROUND)
             backgroundScope.launch { watch.follow() }
             runCurrent()
             drive.value = left(LENGTH_M - 5_000.0)
@@ -235,7 +237,7 @@ class FloodsTest {
                     listOf(
                         WayFloods(ways.single().line, dry, wet = if (there) wetThere || (wetSoon && ways.single().seconds == 1.0) else wet),
                     )
-                }, {})
+                }, {}, NOTHING_AROUND)
             backgroundScope.launch { watch.follow() }
             runCurrent()
             drive.value = left(LENGTH_M - 5_000.0)
@@ -268,7 +270,7 @@ class FloodsTest {
                 FloodWatch(state, MutableStateFlow(null), { ways ->
                     lines += ways.single().line
                     listOf(WayFloods(ways.single().line, wetAt(1_000.0)))
-                }, { error("no trip") })
+                }, { error("no trip") }, NOTHING_AROUND)
             backgroundScope.launch { watch.follow() }
             runCurrent()
             assertNotNull(state.value.floodsNow)
@@ -281,7 +283,7 @@ class FloodsTest {
         }
 
     @Test
-    fun aDemoAndADriveWithNoRouteAreNotLookedInto() {
+    fun aDemoIsNotLookedIntoAndADriveWithNoRouteShowsNothingOfTheRouteBefore() {
         val route = LoadedRoute(null, LENGTH_M, 0, LINE)
         val driving = UiState(phase = Phase.Driving, route = route, preferences = preferences, floods = WayFloods(LINE, wetAt(0.0)))
 
@@ -290,6 +292,119 @@ class FloodsTest {
         assertNull(driving.copy(freeDrive = true).floodsNow)
         assertNull(driving.copy(phase = Phase.Arrived).floodsNow)
     }
+
+    @Test
+    fun withNoRouteWhatFloodsAroundIsShownAndHandedToTheCoreUntilTheRainOrTheDriveIsOver() =
+        scope.runTest {
+            val state = MutableStateFlow(UiState(phase = Phase.Driving, freeDrive = true, preferences = preferences))
+            val drive = MutableStateFlow<DriveState?>(left(0.0))
+            val place = FloodPlace(LINE, false, 0u, LINE)
+            var places = listOf(place)
+            var due: Point? = LINE.first()
+            val lines = mutableListOf<List<Point>>()
+            val taken = mutableListOf<Pair<List<FloodPlace>, Point?>>()
+            val watch =
+                FloodWatch(
+                    state,
+                    drive,
+                    { ways ->
+                        lines += ways.single().line
+                        val found = Floods(emptyList(), 0.0, emptyList(), places, emptyList())
+                        listOf(WayFloods(ways.single().line, found))
+                    },
+                    { error("no route") },
+                    FloodCore({ due }, { found, at ->
+                        taken += found to at
+                        due = null
+                    }),
+                )
+            backgroundScope.launch { watch.follow() }
+            runCurrent()
+            assertEquals(listOf(listOf(place) to LINE.first()), taken)
+            assertEquals(
+                listOf(place),
+                state.value.floodsNow
+                    ?.floods
+                    ?.places,
+            )
+            assertEquals(LINE.first(), lines.single().first())
+
+            // One look serves while the core wants no other.
+            advanceTimeBy(WEATHER_AGAIN_MS + 1)
+            assertEquals(1, taken.size)
+            due = LINE.last()
+            drive.value = left(1.0)
+            runCurrent()
+            assertEquals(LINE.last(), taken.last().second)
+
+            // Where the vehicle stands, the rain is asked about again, and takes the places with it.
+            places = emptyList()
+            advanceTimeBy(WEATHER_EVERY_MS + 1)
+            assertEquals(3, taken.size)
+            assertNull(state.value.floodsNow)
+
+            state.value = state.value.copy(phase = Phase.Idle, freeDrive = false)
+            runCurrent()
+            assertEquals(4, taken.size)
+            assertEquals(emptyList<FloodPlace>(), taken.last().first)
+        }
+
+    @Test
+    fun withNoRouteASwitchTurnedOffAndOnHasThePlacesLookedForAgainAtOnce() =
+        scope.runTest {
+            val state = MutableStateFlow(UiState(phase = Phase.Driving, freeDrive = true, preferences = preferences))
+            val place = FloodPlace(LINE, false, 0u, LINE)
+            // As the core: wanted until handed over, and again once forgotten.
+            var held: Point? = null
+            val handed = mutableListOf<Point?>()
+            val core = FloodCore({ LINE.first().takeIf { held == null } }, { _, at -> handed += at.also { held = it } })
+            val found = Floods(emptyList(), 0.0, emptyList(), listOf(place), emptyList())
+            var looks = 0
+            val find: suspend (List<FloodWay>) -> List<WayFloods> = { ways ->
+                looks++
+                listOf(WayFloods(ways.single().line, found))
+            }
+            backgroundScope.launch { FloodWatch(state, MutableStateFlow(left(0.0)), find, {}, core).follow() }
+            runCurrent()
+            assertNotNull(state.value.floodsNow)
+
+            state.value = state.value.copy(preferences = preferences.copy(onlineLookups = false))
+            runCurrent()
+            assertNull(state.value.floodsNow)
+            assertNull(held)
+            state.value = state.value.copy(preferences = preferences)
+            runCurrent()
+            assertNotNull(state.value.floodsNow)
+
+            state.value = state.value.copy(preferences = preferences.copy(weatherAhead = !preferences.weatherAhead))
+            runCurrent()
+            assertNotNull(state.value.floodsNow)
+            assertEquals(3, looks)
+            assertEquals(listOf(LINE.first(), null, LINE.first(), null, LINE.first()), handed)
+        }
+
+    @Test
+    fun withNoRouteAndNoAnswerItIsAskedAgainSoon() =
+        scope.runTest {
+            val state = MutableStateFlow(UiState(phase = Phase.Driving, freeDrive = true, preferences = preferences))
+            var asks = 0
+            val watch =
+                FloodWatch(
+                    state,
+                    MutableStateFlow(left(0.0)),
+                    {
+                        asks++
+                        null
+                    },
+                    {},
+                    FloodCore({ LINE.first() }, { _, _ -> error("nothing found") }),
+                )
+            backgroundScope.launch { watch.follow() }
+            runCurrent()
+            assertEquals(1, asks)
+            advanceTimeBy(WEATHER_AGAIN_MS + 1)
+            assertEquals(2, asks)
+        }
 
     private fun wetAt(fromM: Double) = Floods(listOf(FloodStretch(fromM, fromM + 300.0)), 300.0, emptyList(), emptyList(), emptyList())
 

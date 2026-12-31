@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -43,7 +44,7 @@ import app.drawnway.R
  * Raise it, with `legal_effective_date`, when what they say changes in a way that matters:
  * everyone is then asked again.
  */
-internal const val TERMS_VERSION = 3
+internal const val TERMS_VERSION = 4
 
 /** What stands between a new driver and the map. */
 internal enum class WelcomeStep { Terms, Lookups, Tour }
@@ -103,11 +104,18 @@ internal class WelcomeState(
 @Composable
 internal fun rememberWelcome(): WelcomeState {
     val context = LocalContext.current.applicationContext
-    return remember(context) {
+    val open = {
         val store = PreferenceStore(context)
         store.settleTour(usedBefore(context.filesDir))
         WelcomeState(store, System::currentTimeMillis)
     }
+    // A tour asked for from the menu goes on when the screen is rebuilt, as for another language.
+    val saver =
+        Saver<WelcomeState, Boolean>(
+            save = { it.step == WelcomeStep.Tour },
+            restore = { touring -> open().apply { if (touring) learn() } },
+        )
+    return rememberSaveable(context, saver = saver) { open() }
 }
 
 /**

@@ -76,11 +76,13 @@ internal fun TwoLinesMap(
             map = ready
         }
     }
+    var framed by remember(map) { mutableStateOf(false) }
     val style =
         rememberDrivingStyle(map, mapView, styleUrl) { loaded ->
             addTwoLines(loaded)
-            // The view has its size only once it is laid out.
-            mapView.post { map?.showWhole(all) }
+            // The style may be read again later, and the driver may have moved the map by then.
+            if (!framed) mapView.post { map?.showWhole(all) } // The view has its size only once it is laid out.
+            framed = true
         }
     LaunchedEffect(style, first, second) {
         val loaded = style ?: return@LaunchedEffect

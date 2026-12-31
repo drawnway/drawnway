@@ -434,7 +434,7 @@ internal class RoadTrips(
         val more =
             found.choices.size > 1 || state.value.preferences.crossesAtLights || counts.looksFurther(found) || costs.hasListedNear(found)
         if (idle && more) {
-            state.update { it.copy(plan = found.copy(choosing = true, adding = false), place = null) }
+            state.update { it.copy(plan = found.copy(choosing = true, adding = false), place = null, note = null) }
             counting = true
             costing = true
             counts.count(found) { shown ->

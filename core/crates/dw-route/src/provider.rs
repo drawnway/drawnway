@@ -45,7 +45,7 @@ const MAX_LIMIT_KPH: f64 = 200.0;
 /// The zoom of the map tiles the roadside files are cut into.
 const TILE_ZOOM: u32 = 7;
 /// A route across more tiles than this is read for its first ones.
-const MAX_TILES: usize = 64;
+pub(crate) const MAX_TILES: usize = 64;
 /// How far apart the line is looked at, to find the tiles and the points near it.
 const TILE_STEP_M: f64 = 100.0;
 /// The side of the squares the line is marked in, in degrees: about 200 m.
@@ -263,7 +263,7 @@ pub struct RoadTile {
 }
 
 impl RoadTile {
-    fn of(lat: f64, lng: f64) -> Self {
+    pub(crate) fn of(lat: f64, lng: f64) -> Self {
         let n = f64::from(1_u32 << TILE_ZOOM);
         let lat = lat.clamp(-85.0511, 85.0511).to_radians();
         let x = (lng + 180.0) / 360.0 * n;

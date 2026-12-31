@@ -21,7 +21,7 @@ class PlacesTest {
 
     @Test
     fun whatWasSaidOfAPlaceGoesWithItAndTheRestStays() {
-        val shown = UiState(place = lookout, problem = Problem.TooFar)
+        val shown = UiState(place = lookout, problem = Problem.TooFar, note = Note.MapSaved)
         assertEquals(UiState(), shown.withoutPlace())
         assertEquals(Problem.LocationOff, shown.copy(problem = Problem.LocationOff).withoutPlace().problem)
     }

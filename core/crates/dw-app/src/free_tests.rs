@@ -8,8 +8,8 @@ use dw_route::{Camera, RoadPoints, SpeedLimitSource, WatchedWay};
 use dw_voice::{Locale, Units, Verbosity};
 
 use crate::{
-    CameraKind, Event, HazardKind, Input, Model, OwnAlert, OwnAlertKind, RoadLimitShown, Settings,
-    step,
+    CameraKind, Event, FloodsAround, HazardKind, Input, Model, OwnAlert, OwnAlertKind,
+    RoadLimitShown, Settings, step,
 };
 
 const SPEED_MPS: f64 = 10.0;
@@ -695,4 +695,238 @@ fn a_road_that_opens_is_no_longer_shown_as_closed() {
     });
     drive.east(440.0, 470.0);
     assert_eq!(told_closed(&drive), 2);
+}
+
+/// A road that floods, from `from` on along the way driven, `north` meters beside it.
+fn flooded_road(from: f64, to: f64, north: f64) -> dw_route::FloodShape {
+    dw_route::FloodShape::Road(vec![at(from, north), at(to, north)])
+}
+
+/// A drive where it rains hard, with these places that flood around.
+fn drive_in_the_rain(places: Vec<dw_route::FloodShape>) -> Drive {
+    let mut drive = Drive::new(Arc::new(RoadPoints::default()));
+    drive.send(floods(places));
+    drive
+}
+
+fn floods(places: Vec<dw_route::FloodShape>) -> Input {
+    Input::SetFloodsAround {
+        floods: Arc::new(FloodsAround::new(places, start())),
+        at: Some(start()),
+    }
+}
+
+fn shown(drive: &Drive) -> Option<crate::HazardAhead> {
+    drive.model.drive_view()?.hazard
+}
+
+#[test]
+fn a_road_ahead_that_floods_is_told_once_before_it_with_no_route() {
+    // Drawn from its far end: water does not mind the way it is drawn.
+    let mut drive = drive_in_the_rain(vec![flooded_road(1_500.0, 600.0, 0.0)]);
+    drive.east(0.0, 250.0);
+    assert_eq!(drive.told(Event::HazardAhead), 0, "too far off yet");
+    drive.east(260.0, 400.0);
+    assert_eq!(drive.told(Event::HazardAhead), 1);
+    let ahead = shown(&drive).unwrap();
+    assert_eq!(ahead.kind, HazardKind::Flood);
+    assert!((ahead.distance.get() - 200.0).abs() < 5.0, "{ahead:?}");
+    drive.east(410.0, 1_600.0);
+    assert_eq!(
+        drive.told(Event::HazardAhead),
+        1,
+        "the rest of it is no news"
+    );
+    assert_eq!(shown(&drive), None);
+}
+
+#[test]
+fn an_area_that_floods_is_told_before_the_way_enters_it() {
+    let corners = [
+        (500.0, -100.0),
+        (900.0, -100.0),
+        (900.0, 100.0),
+        (500.0, 100.0),
+    ];
+    let area = dw_route::FloodShape::Area(corners.map(|(east, north)| at(east, north)).to_vec());
+    let mut drive = drive_in_the_rain(vec![area]);
+    drive.east(0.0, 480.0);
+    assert_eq!(drive.told(Event::HazardAhead), 1);
+    drive.east(490.0, 1_000.0);
+    assert_eq!(drive.told(Event::HazardAhead), 1);
+}
+
+#[test]
+fn a_road_that_floods_beside_or_across_the_way_is_not_told_of() {
+    let across = dw_route::FloodShape::Road(vec![at(500.0, -300.0), at(500.0, 300.0)]);
+    let mut drive = drive_in_the_rain(vec![across, flooded_road(300.0, 900.0, 60.0)]);
+    drive.east(0.0, 1_000.0);
+    assert_eq!(drive.told(Event::HazardAhead), 0);
+}
+
+#[test]
+fn floods_close_to_one_another_are_shown_each_and_said_once() {
+    let places = || {
+        vec![
+            flooded_road(600.0, 700.0, 0.0),
+            flooded_road(1_300.0, 1_400.0, 0.0),
+            flooded_road(4_000.0, 4_100.0, 0.0),
+        ]
+    };
+    let mut drive = Drive::new(Arc::new(RoadPoints::default()));
+    drive.send(floods(places()));
+    let mut said = 0;
+    for step in 0..410 {
+        drive.second += 1;
+        let position = at(f64::from(step) * SPEED_MPS, 0.0);
+        let fix = Input::Location(Fix {
+            position,
+            accuracy: Meters::new(5.0),
+            speed: Some(Kph::from_meters_per_second(SPEED_MPS)),
+            bearing: Some(Bearing::new(EAST)),
+            time_ms: drive.second * 1_000,
+        });
+        let output = step_of(&mut drive, fix);
+        said += output;
+        if step == 200 {
+            // Looked for again farther on, the same places are no news.
+            drive.send(floods(places()));
+        }
+    }
+    assert_eq!(drive.told(Event::HazardAhead), 3);
+    assert_eq!(said, 2);
+}
+
+/// How many sentences come of `input`. Each is spoken to its end.
+fn step_of(drive: &mut Drive, input: Input) -> usize {
+    let now = Timestamp::new(drive.second * 1_000);
+    let output = step(&mut drive.model, input, now);
+    drive.events.extend(output.events);
+    let mut said = 0;
+    for effect in output.effects {
+        if let crate::Effect::Speak { id, .. } = effect {
+            said += 1;
+            drive.send(Input::EffectResult {
+                id,
+                result: crate::EffectResult::SpeechDone,
+            });
+        }
+    }
+    said
+}
+
+#[test]
+fn when_the_rain_is_over_the_flood_leaves_the_screen_and_no_other_is_told() {
+    let places = vec![
+        flooded_road(600.0, 900.0, 0.0),
+        flooded_road(4_000.0, 4_100.0, 0.0),
+    ];
+    let mut drive = drive_in_the_rain(places);
+    drive.east(0.0, 400.0);
+    assert!(shown(&drive).is_some());
+    drive.send(floods(Vec::new()));
+    drive.east(410.0, 4_200.0);
+    assert_eq!(shown(&drive), None);
+    assert_eq!(drive.told(Event::HazardAhead), 1);
+}
+
+#[test]
+fn floods_are_looked_for_again_farther_on_and_only_while_told_of() {
+    let mut drive = drive_in_the_rain(Vec::new());
+    drive.east(0.0, 900.0);
+    assert_eq!(drive.model.floods_due(), None);
+    drive.east(910.0, 1_100.0);
+    assert!(drive.model.floods_due().is_some());
+    drive.send(floods(Vec::new()));
+    drive.send(Input::SetFloodsAround {
+        floods: Arc::default(),
+        at: None,
+    });
+    assert!(
+        drive.model.floods_due().is_some(),
+        "forgotten, they are looked for again where the vehicle is"
+    );
+    drive.send(Input::SetHazardAlerts(HazardKind::Flood, false));
+    assert_eq!(drive.model.floods_due(), None);
+}
+
+#[test]
+fn a_flood_is_not_told_of_with_its_switch_off() {
+    let mut drive = drive_in_the_rain(vec![flooded_road(600.0, 900.0, 0.0)]);
+    drive.send(Input::SetHazardAlerts(HazardKind::Flood, false));
+    drive.east(0.0, 400.0);
+    assert_eq!(drive.told(Event::HazardAhead), 0);
+    drive.send(Input::SetHazardAlerts(HazardKind::Flood, true));
+    drive.east(410.0, 450.0);
+    assert_eq!(drive.told(Event::HazardAhead), 1);
+}
+
+/// An area that floods across the way, from `from` to `to` meters along it.
+fn flooded_area(from: f64, to: f64) -> dw_route::FloodShape {
+    let corners = [(from, -100.0), (to, -100.0), (to, 100.0), (from, 100.0)];
+    dw_route::FloodShape::Area(corners.map(|(east, north)| at(east, north)).to_vec())
+}
+
+#[test]
+fn a_flood_on_the_road_right_beside_is_not_told_of() {
+    let mut drive = drive_in_the_rain(vec![flooded_road(300.0, 900.0, 20.0)]);
+    drive.east(0.0, 1_000.0);
+    assert_eq!(drive.told(Event::HazardAhead), 0);
+}
+
+#[test]
+fn an_area_only_a_few_meters_deep_is_told_before_it() {
+    let mut drive = drive_in_the_rain(vec![flooded_area(603.0, 611.0)]);
+    drive.east(0.0, 590.0);
+    assert_eq!(drive.told(Event::HazardAhead), 1);
+}
+
+#[test]
+fn a_flood_far_from_the_last_one_said_is_said_after_a_pause() {
+    let mut drive = drive_in_the_rain(vec![
+        flooded_road(600.0, 700.0, 0.0),
+        flooded_road(5_000.0, 5_100.0, 0.0),
+    ]);
+    let mut said = 0;
+    for east in (0..80).chain(460..500) {
+        // What is driven while paused is not counted.
+        if east == 460 {
+            drive.send(Input::PauseTrip);
+            drive.second += 300;
+            drive.send(Input::ResumeTrip);
+        }
+        drive.second += 1;
+        let fix = Input::Location(Fix {
+            position: at(f64::from(east) * SPEED_MPS, 0.0),
+            accuracy: Meters::new(5.0),
+            speed: Some(Kph::from_meters_per_second(SPEED_MPS)),
+            bearing: Some(Bearing::new(EAST)),
+            time_ms: drive.second * 1_000,
+        });
+        said += step_of(&mut drive, fix);
+    }
+    assert_eq!(said, 2);
+}
+
+#[test]
+fn a_flood_that_is_no_longer_among_those_around_leaves_the_screen() {
+    let mut drive = drive_in_the_rain(vec![flooded_road(600.0, 900.0, 0.0)]);
+    drive.east(0.0, 400.0);
+    assert!(shown(&drive).is_some());
+    drive.send(floods(vec![flooded_road(9_000.0, 9_100.0, 0.0)]));
+    drive.east(410.0, 420.0);
+    assert_eq!(shown(&drive), None);
+}
+
+#[test]
+fn the_nearest_floods_are_kept_when_there_are_too_many() {
+    // Each of them alone is nearly all that is kept, and the one ahead comes last.
+    let far = |north: f64| flooded_road(0.0, 900_000.0, north);
+    let mut drive = drive_in_the_rain(vec![
+        far(20_000.0),
+        far(21_000.0),
+        flooded_road(600.0, 700.0, 0.0),
+    ]);
+    drive.east(0.0, 500.0);
+    assert_eq!(drive.told(Event::HazardAhead), 1);
 }

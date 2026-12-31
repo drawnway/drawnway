@@ -356,9 +356,14 @@ class FloodsTest {
             val place = FloodPlace(LINE, false, 0u, LINE)
             // As the core: wanted until handed over, and again once forgotten.
             var held: Point? = null
-            val core = FloodCore({ LINE.first().takeIf { held == null } }, { _, at -> held = at })
+            val handed = mutableListOf<Point?>()
+            val core = FloodCore({ LINE.first().takeIf { held == null } }, { _, at -> handed += at.also { held = it } })
             val found = Floods(emptyList(), 0.0, emptyList(), listOf(place), emptyList())
-            val find: suspend (List<FloodWay>) -> List<WayFloods> = { ways -> listOf(WayFloods(ways.single().line, found)) }
+            var looks = 0
+            val find: suspend (List<FloodWay>) -> List<WayFloods> = { ways ->
+                looks++
+                listOf(WayFloods(ways.single().line, found))
+            }
             backgroundScope.launch { FloodWatch(state, MutableStateFlow(left(0.0)), find, {}, core).follow() }
             runCurrent()
             assertNotNull(state.value.floodsNow)
@@ -374,7 +379,8 @@ class FloodsTest {
             state.value = state.value.copy(preferences = preferences.copy(weatherAhead = !preferences.weatherAhead))
             runCurrent()
             assertNotNull(state.value.floodsNow)
-            assertNotNull(held)
+            assertEquals(3, looks)
+            assertEquals(listOf(LINE.first(), null, LINE.first(), null, LINE.first()), handed)
         }
 
     @Test

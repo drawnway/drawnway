@@ -4,7 +4,9 @@ use std::sync::Arc;
 
 use dw_app::{FloodsAround, Input};
 use dw_geo::{Bearing, LatLng, Meters, Polyline};
-use dw_route::{WeatherAhead as RouteWeatherAhead, road_tiles};
+use dw_route::{
+    WeatherAhead as RouteWeatherAhead, road_tiles, road_tiles_around, same_weather_place,
+};
 
 use crate::electric::whole;
 use crate::warnings::OfficialWarning;
@@ -109,8 +111,16 @@ pub fn wet_stretches(
 pub fn line_around(at: Point) -> Result<Vec<Point>, CoreError> {
     let at = LatLng::new(at.lat, at.lng).map_err(|_| CoreError::BadPlace)?;
     // Toward the equator: a pole has nothing past it.
-    let way = Bearing::new(if at.lat() > 0.0 { 180.0 } else { 0.0 });
-    let end = at.destination(way, Meters::new(AROUND_LINE_M));
+    let (toward, away) = if at.lat() > 0.0 {
+        (180.0, 0.0)
+    } else {
+        (0.0, 180.0)
+    };
+    let end = |way| at.destination(Bearing::new(way), Meters::new(AROUND_LINE_M));
+    // Two places in the question would tell that the driver is right between them.
+    let end = Some(end(toward))
+        .filter(|end| same_weather_place(at, *end))
+        .unwrap_or_else(|| end(away));
     Ok(vec![at.into(), end.into()])
 }
 
@@ -124,7 +134,13 @@ pub fn flood_tiles(line: Vec<Point>, wet: Vec<FloodStretch>) -> Result<Vec<RoadT
     let parts = wet
         .into_iter()
         .filter_map(|part| part_of(&line, part))
-        .flat_map(|part| road_tiles(&part));
+        .flat_map(|part| {
+            // Where the way begins the driver may still turn to any side.
+            let around = part.points().first().map(|at| road_tiles_around(*at));
+            road_tiles(&part)
+                .into_iter()
+                .chain(around.into_iter().flatten())
+        });
     let mut tiles: Vec<RoadTile> = Vec::new();
     for tile in parts.map(RoadTile::from) {
         // A few dozen at most.
@@ -338,6 +354,39 @@ mod tests {
             let floods = floods_along(vec![FILE.into()], line, wet).unwrap();
             assert_eq!(floods.places.len(), usize::from(lat == 0.0), "{lat}");
         }
+    }
+
+    #[test]
+    fn the_forecast_is_asked_about_one_place_around_a_driver() {
+        // Beside the latitudes where the rounded one changes, and where the sign does.
+        for lat in [
+            40.0504, -40.0504, 0.0005, -0.0005, 0.0, -0.0, 0.0504, 89.9504, 90.0,
+        ] {
+            let line = line_around(Point { lat, lng: 7.0 }).unwrap();
+            let line = Polyline::new(places(line).unwrap());
+            let asked = dw_route::weather_request(&line.unwrap());
+            let lats = asked.split('&').next().unwrap();
+            let mut lats: Vec<_> = lats.trim_start_matches("latitude=").split(',').collect();
+            lats.dedup();
+            assert_eq!(lats.len(), 1, "{lat}: {asked}");
+        }
+    }
+
+    #[test]
+    fn beside_the_edge_of_a_file_the_next_one_is_asked_for_too() {
+        // One kilometer west of the meridian where two tiles meet.
+        let line = line_around(Point {
+            lat: 0.5,
+            lng: -0.009,
+        })
+        .unwrap();
+        let wet = vec![FloodStretch {
+            from_m: 0.0,
+            to_m: AROUND_LINE_M,
+        }];
+        let tiles = flood_tiles(line, wet).unwrap();
+        assert!(tiles.iter().any(|tile| tile.x == 63), "{tiles:?}");
+        assert!(tiles.iter().any(|tile| tile.x == 64), "{tiles:?}");
     }
 
     #[test]

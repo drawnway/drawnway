@@ -6,9 +6,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import org.maplibre.android.maps.MapLibreMap
@@ -48,15 +50,18 @@ internal suspend fun <T : Any> loadDrivingStyle(
 
 /**
  * Keeps the best style there is on the map: the [preferred] one, or the one with only the route until a later try
- * brings it. [show] is given null before each try, as what is on the map cannot be drawn on after that.
+ * brings it. [show] is given null before each try, as what is on the map cannot be drawn on after that. A later try
+ * waits for [free]: a finger that draws on the map would lose what it has hold of.
  */
 internal suspend fun <T : Any> keepDrivingStyle(
     preferred: String,
     load: suspend (String) -> T?,
+    free: suspend () -> Unit = {},
     show: suspend (T?) -> Unit,
 ) {
     for (wait in listOf(0L) + STYLE_AGAIN_MS) {
         delay(wait)
+        if (wait > 0) free()
         show(null)
         var last = ""
         val loaded =
@@ -72,19 +77,20 @@ internal suspend fun <T : Any> keepDrivingStyle(
 /**
  * The style at [url] on [map], once it is there and [prepare] has added what it needs. The map throws when a style is
  * touched after another was asked for, so each belongs to the map and the address it was asked with: with either
- * changed it is gone in that same pass, before anything can draw on it.
+ * changed it is gone in that same pass, before anything can draw on it. It is not read again while the map is [held].
  */
 @Composable
 internal fun rememberDrivingStyle(
     map: MapLibreMap?,
     view: MapView,
     url: String,
+    held: () -> Boolean = { false },
     prepare: (Style) -> Unit = {},
 ): Style? {
     var style by remember(map, url) { mutableStateOf<Style?>(null) }
     LaunchedEffect(map, url) {
         val ready = map ?: return@LaunchedEffect
-        keepDrivingStyle(url, { uri -> ready.awaitStyle(view, uri) }) { loaded ->
+        keepDrivingStyle(url, { uri -> ready.awaitStyle(view, uri) }, { snapshotFlow(held).first { !it } }) { loaded ->
             val drawnOn = style != null
             loaded?.let(prepare)
             style = loaded

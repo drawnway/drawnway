@@ -13,6 +13,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import app.drawnway.Drawing
@@ -82,17 +84,26 @@ internal fun DrawMap(
             onMap(ready)
         }
     }
+    var touched by remember { mutableStateOf(false) }
     val line = LocalRouteColor.current
     val casing = LocalRouteCasing.current
-    val style = rememberDrivingStyle(map, mapView, styleUrl) { addDrawLayers(it, line, casing) }
+    val style = rememberDrivingStyle(map, mapView, styleUrl, { touched }) { addDrawLayers(it, line, casing) }
     StartView(map, style != null, drawing, startArea)
     DrawnOn(style, drawing)
     DrawTouches(mapView, map, style, drawing, gestures, byHand)
-    Box(modifier) {
+    Box(modifier.onTouched { touched = it }) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
         if (style?.sources?.isNotEmpty() == true) MapCredit(map, Modifier.align(Alignment.BottomEnd))
     }
 }
+
+/** Tells whether a finger is down, and leaves the touch to what is under it. */
+private fun Modifier.onTouched(tell: (Boolean) -> Unit): Modifier =
+    pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) tell(awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed })
+        }
+    }
 
 /** Once: the line drawn so far, else what the map showed before, else where the driver is. */
 @Composable

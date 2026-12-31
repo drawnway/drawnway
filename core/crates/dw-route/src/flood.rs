@@ -20,8 +20,15 @@ use crate::xml::{check_size, clean_name};
 const LEAST_INSIDE_M: f64 = 30.0;
 /// Two stretches this close are one to the driver.
 const JOINED_M: f64 = 300.0;
-/// Places are drawn up to one or two of these cells to each side of the wet part of the way.
+/// Places are looked for in cells of this size: 2.2 km to the north, and less to the east the
+/// farther from the equator.
 const CELL_DEG: f64 = 0.02;
+/// Places at least this far to each side of the wet part of the way are among those found. On a
+/// drive with no route it is how far the driver goes before the next look, and is warned ahead.
+const SIDE_M: f64 = 2_000.0;
+/// At a pole a cell has no width, and no number of them would do.
+const MOST_CELLS_EAST: f64 = 20.0;
+const METERS_PER_DEGREE: f64 = 111_000.0;
 /// The way is looked at for its cells at least this often.
 const CELL_STEP_M: f64 = 1_000.0;
 /// A way around takes at most so many times as long as the quickest one, and this much more.
@@ -127,7 +134,21 @@ fn cell(at: LatLng) -> Cell {
     (index(at.lat()), index(at.lng()))
 }
 
-/// The cells of the wet parts of the way, and those next to them.
+/// How many cells to the east and to the west cover [`SIDE_M`] at the latitude of `at`.
+fn cells_east(at: LatLng) -> i32 {
+    let farthest = (at.lat().abs() + 2.0 * CELL_DEG).min(90.0);
+    let wide = SIDE_M / (CELL_DEG * METERS_PER_DEGREE);
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a whole number from 1 to the most cells"
+    )]
+    let cells = (wide / farthest.to_radians().cos())
+        .ceil()
+        .clamp(1.0, MOST_CELLS_EAST) as i32;
+    cells
+}
+
+/// The cells of the wet parts of the way, and those beside them.
 fn cells_of(line: &Polyline, wet: &[FloodStretch]) -> HashSet<Cell> {
     let mut near = HashSet::new();
     for part in wet {
@@ -139,8 +160,9 @@ fn cells_of(line: &Polyline, wet: &[FloodStretch]) -> HashSet<Cell> {
         };
         for point in part.points() {
             let (lat, lng) = cell(*point);
+            let east = cells_east(*point);
             for north in -1..=1 {
-                near.extend((-1..=1).map(|east| (lat + north, lng + east)));
+                near.extend((-east..=east).map(|east| (lat + north, lng + east)));
             }
         }
     }
@@ -504,6 +526,25 @@ mod tests {
         assert_eq!(floods.ahead, []);
         assert_eq!(floods.places.len(), 1);
         assert_eq!(floods.places[0].driven, []);
+    }
+
+    #[test]
+    fn a_place_two_kilometers_beside_the_way_is_found_at_any_latitude() {
+        for lat in [0.0, 45.0, 70.0, -70.0] {
+            // From the edge of a cell, where the cells reach the least.
+            let from = LatLng::new(lat, 0.0199).unwrap();
+            let go = |at: LatLng, degrees, meters| {
+                at.destination(dw_geo::Bearing::new(degrees), Meters::new(meters))
+            };
+            let line = Polyline::new(vec![from, go(from, 180.0, 100.0)]).unwrap();
+            for side in [90.0, 270.0] {
+                let near = go(from, side, 1_950.0);
+                let road = [near, go(near, 0.0, 50.0)].map(|at| json!([at.lat(), at.lng()]));
+                let file = file(&[json!(road)], &[]);
+                let floods = floods_along(&[&file], &line, &[stretch(0.0, 100.0)]).unwrap();
+                assert_eq!(floods.places.len(), 1, "{lat} {side}");
+            }
+        }
     }
 
     #[test]

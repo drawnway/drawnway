@@ -12,6 +12,7 @@ use crate::alerts::{
     BUMP_RUN_M, CameraAhead, CameraKind, CameraRule, HazardAhead, HazardKind, PASSED_M,
     SAME_BUMP_M, SAME_PLACE_M, WARN_RANGE_M, WARN_SECONDS, ZONE_WARN_M,
 };
+use crate::flood_around::{FLOOD_RUN_M, FloodsAround, SAME_FLOOD_M};
 use crate::road_here::RoadHere;
 use crate::view::{DriveView, RoadLimit, TripSummary};
 
@@ -19,7 +20,7 @@ use crate::view::{DriveView, RoadLimit, TripSummary};
 /// no line to follow, a camera farther out is as likely to watch the next street.
 const CAMERA_SIDE_M: f64 = 20.0;
 /// A point this close ahead is being passed, not coming.
-const BEHIND_M: f64 = 5.0;
+pub(crate) const BEHIND_M: f64 = 5.0;
 /// A point behind the vehicle and this far from it is forgotten, so that coming back to it
 /// tells of it again. Closer, a wandering heading must not tell of it twice.
 const FORGET_BEHIND_M: f64 = 300.0;
@@ -64,6 +65,13 @@ pub enum Thing {
 }
 
 const CLOSED: Thing = Thing::Hazard(HazardKind::ClosedRoad);
+const FLOOD: Thing = Thing::Hazard(HazardKind::Flood);
+
+/// How far to the side of the way ahead a road may be, that far off, to be the one driven.
+fn road_side(along: f64) -> f64 {
+    let (least, most) = CLOSED_SIDE_M;
+    (along * CLOSED_SIDE_SHARE).clamp(least, most)
+}
 
 /// A street is many roads of the map with one name. One with no name is only itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,6 +106,7 @@ impl Thing {
     const fn same_place(self) -> f64 {
         match self {
             Self::Camera(_) => SAME_PLACE_M,
+            Self::Hazard(HazardKind::Flood) => SAME_FLOOD_M,
             Self::Hazard(_) => SAME_BUMP_M,
         }
     }
@@ -136,20 +145,20 @@ struct Told {
 pub struct Alert {
     pub thing: Thing,
     pub at: LatLng,
-    /// False for a bump of a run already spoken of.
+    /// False for a bump or a place that floods of a run already spoken of.
     pub spoken: bool,
 }
 
 /// Where a point is, seen from the vehicle.
 #[derive(Debug, Clone, Copy)]
-struct Offset {
-    distance: f64,
-    along: f64,
-    side: f64,
+pub(crate) struct Offset {
+    pub(crate) distance: f64,
+    pub(crate) along: f64,
+    pub(crate) side: f64,
 }
 
 impl Offset {
-    fn of(from: LatLng, heading: Bearing, to: LatLng) -> Self {
+    pub(crate) fn of(from: LatLng, heading: Bearing, to: LatLng) -> Self {
         let distance = from.distance_to(to).get();
         let turn = (from.bearing_to(to).degrees() - heading.degrees()).to_radians();
         Self {
@@ -162,7 +171,7 @@ impl Offset {
 
 /// Whether `at` can be within `reach_m` of `from`: a box around it, a little wider than the
 /// distance, that no point inside the reach falls out of.
-fn in_box(from: LatLng, at: LatLng, reach_m: f64) -> bool {
+pub(crate) fn in_box(from: LatLng, at: LatLng, reach_m: f64) -> bool {
     let reach_deg = reach_m * BOX_SLACK / METERS_PER_DEGREE;
     let north = (at.lat() - from.lat()).abs();
     if north > reach_deg {
@@ -200,6 +209,11 @@ pub struct FreeDrive {
     closed_at: Option<LatLng>,
     /// The closed roads told of, and where the vehicle was when each was last ahead.
     told_closed: Vec<(RoadKey, LatLng)>,
+    /// What floods around, while it rains hard there, and where it was read for.
+    floods: Arc<FloodsAround>,
+    floods_at: Option<LatLng>,
+    /// How far the drive had gone, and where it was, when one of them was last said.
+    flood_said: Option<(f64, LatLng)>,
     camera: Option<Point>,
     hazard: Option<Point>,
     /// The road it is on, for its limit.
@@ -222,6 +236,19 @@ impl FreeDrive {
     pub fn set_closed(&mut self, roads: Arc<Vec<ClosedRoad>>, at: LatLng) {
         self.closed = roads;
         self.closed_at = Some(at);
+    }
+
+    /// The places around that flood while it rains hard there, none when it does not.
+    pub fn set_floods(&mut self, floods: Arc<FloodsAround>, at: Option<LatLng>) {
+        // Of one no longer among them there is nothing to show.
+        self.hazard = (self.hazard).filter(|shown| shown.thing != FLOOD || floods.has(shown.at));
+        self.floods = floods;
+        self.floods_at = at;
+    }
+
+    /// Where the places that flood have to be looked for, as [`Self::points_due`].
+    pub fn floods_due(&self) -> Option<LatLng> {
+        self.away_from(self.floods_at)
     }
 
     /// Where the closed roads of the area have to be read for, as [`Self::points_due`].
@@ -332,9 +359,15 @@ impl FreeDrive {
         self.hazard = self.hazard.filter(|shown| {
             let is_closed = |road: &ClosedRoad| hour.is_some_and(|hour| road.is_closed(hour));
             let is_shown = |road: &ClosedRoad| shown.road == Some((road.id, road.back));
-            shown.thing != CLOSED
-                || (wanted(CLOSED)
-                    && (self.closed.iter()).any(|road| is_shown(road) && is_closed(road)))
+            match shown.thing {
+                CLOSED => {
+                    wanted(CLOSED)
+                        && (self.closed.iter()).any(|road| is_shown(road) && is_closed(road))
+                }
+                // Once the rain is over there is nothing to show.
+                FLOOD => wanted(FLOOD) && !self.floods.is_empty(),
+                _ => true,
+            }
         });
         let (Some(fix), Some(heading)) = (self.last, self.heading) else {
             self.seen.clear();
@@ -365,12 +398,15 @@ impl FreeDrive {
         if let Some(hour) = hour.filter(|_| wanted(CLOSED)) {
             ahead.extend(self.closed_ahead(fix.position, heading, speed, hour));
         }
+        if wanted(FLOOD) {
+            ahead.extend(self.flood_ahead(fix.position, heading, speed));
+        }
 
         let next = |camera: bool| {
             ahead
                 .iter()
                 .filter(|(point, _)| matches!(point.thing, Thing::Camera(_)) == camera)
-                .filter(|(point, _)| self.seen.contains(&(point.thing, point.at)))
+                .filter(|(point, _)| self.was_seen(point))
                 .filter(|(point, _)| !self.was_told(point))
                 .min_by(|one, other| {
                     // A road that cannot be driven matters more than a bump before it.
@@ -417,8 +453,7 @@ impl FreeDrive {
                 .filter(|point| point.onwards.difference(heading) <= ONWARDS_DEG)
                 .filter_map(|point| {
                     let offset = Offset::of(from, heading, point.at);
-                    let (least, most) = CLOSED_SIDE_M;
-                    let side = (offset.along * CLOSED_SIDE_SHARE).clamp(least, most);
+                    let side = road_side(offset.along);
                     let near = offset.along > BEHIND_M && offset.distance <= reach;
                     let point = Point {
                         thing: CLOSED,
@@ -445,6 +480,43 @@ impl FreeDrive {
         found
     }
 
+    /// The first of each run of places ahead that flood. One goes on past what is seen of it now, so
+    /// what was told of it moves on with the vehicle: the rest of it is no news.
+    fn flood_ahead(&mut self, from: LatLng, heading: Bearing, speed: Kph) -> Vec<(Point, f64)> {
+        let reach = FLOOD.warn_distance(speed, CameraRule::Silent);
+        let plain = |at: LatLng| Point {
+            thing: FLOOD,
+            at,
+            limit_kph: None,
+            road: None,
+        };
+        let mut found = Vec::new();
+        for run in self.floods.ahead(from, heading, reach) {
+            let told = self.told.iter_mut().find(|told| {
+                told.thing == FLOOD
+                    && (run.iter()).any(|(at, _)| told.at.distance_to(*at).get() <= SAME_FLOOD_M)
+            });
+            let Some(&(first, distance)) = run.first() else {
+                continue;
+            };
+            match told {
+                Some(told) => told.at = first,
+                None => found.push((plain(first), distance)),
+            }
+        }
+        found
+    }
+
+    /// Whether the point was ahead at the position before too. Where the way ahead enters an area
+    /// is measured anew each time.
+    fn was_seen(&self, point: &Point) -> bool {
+        self.seen.iter().any(|&(thing, at)| {
+            thing == point.thing
+                && (at == point.at
+                    || (thing == FLOOD && at.distance_to(point.at).get() <= SAME_FLOOD_M))
+        })
+    }
+
     fn watches_the_other_way(&self, point: &Point, heading: Bearing) -> bool {
         matches!(point.thing, Thing::Camera(_))
             && self
@@ -458,18 +530,35 @@ impl FreeDrive {
         for told in &mut self.told {
             if told.at == at {
                 told.spoken = false;
+                if told.thing == FLOOD {
+                    self.flood_said = None;
+                }
             }
         }
     }
 
     fn tell(&mut self, point: Point) -> Alert {
-        let bump = Thing::Hazard(HazardKind::SpeedBump);
-        let spoken = point.thing != bump
-            || !self.told.iter().any(|told| {
-                told.thing == bump
+        // One is said for a run of them.
+        let spoken = match point.thing {
+            Thing::Hazard(HazardKind::SpeedBump) => !self.told.iter().any(|told| {
+                told.thing == point.thing
                     && told.spoken
                     && told.at.distance_to(point.at).get() <= BUMP_RUN_M
-            });
+            }),
+            FLOOD => {
+                let here = self.position().unwrap_or(point.at);
+                // What is driven while paused or with no signal is not counted, only seen on the map.
+                let apart = !self.flood_said.is_some_and(|(driven, at)| {
+                    self.driven_m - driven <= FLOOD_RUN_M
+                        && at.distance_to(here).get() <= FLOOD_RUN_M
+                });
+                if apart {
+                    self.flood_said = Some((self.driven_m, here));
+                }
+                apart
+            }
+            _ => true,
+        };
         if self.told.len() >= MAX_TOLD {
             self.told.remove(0);
         }

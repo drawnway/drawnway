@@ -3,6 +3,10 @@ package app.drawnway.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -139,11 +143,17 @@ internal fun PlaceOnMap(
     RouteProblemsLayer(style, target.problems, small = target.looking)
     MapStart(map, style, target)
     val focus = target.focus
+    // The style may be read again, by day or night, and the driver may have moved the map since.
+    var shown by remember(map) { mutableStateOf<Pair<Point, Double?>?>(null) }
     LaunchedEffect(map, style, focus, target.focusBearing) {
-        if (map == null || style == null || focus == null) return@LaunchedEffect
+        val wanted = focus?.let { it to target.focusBearing }
+        if (wanted == null) shown = null
+        if (wanted == null || wanted == shown) return@LaunchedEffect
+        if (map == null || style == null) return@LaunchedEffect
+        shown = wanted
         val zoom = maxOf(map.cameraPosition.zoom, PLACE_ZOOM)
-        val look = target.focusBearing
-        val at = CameraPosition.Builder().target(LatLng(focus.lat, focus.lng)).zoom(if (look == null) zoom else JUNCTION_ZOOM)
+        val (place, look) = wanted
+        val at = CameraPosition.Builder().target(LatLng(place.lat, place.lng)).zoom(if (look == null) zoom else JUNCTION_ZOOM)
         if (look != null) at.bearing(look)
         map.animateCamera(CameraUpdateFactory.newCameraPosition(at.build()), PLACE_MOVE_MS)
     }

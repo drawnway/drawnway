@@ -48,7 +48,7 @@ internal class AvoidCosts(
         job =
             scope.launch {
                 val found = through(plan)
-                state.update { if (it.plan.asksAs(plan)) it.copy(plan = it.plan.withThrough(found, it.refused)) else it }
+                state.update { if (it.plan.asksAs(plan)) it.copy(plan = it.plan.withThrough(found, it)) else it }
                 done()
             }
     }
@@ -56,12 +56,12 @@ internal class AvoidCosts(
     /** The list leaves no way at all: those through it are shown, for the driver to let one through. */
     suspend fun offerOnlyThrough(plan: RoadPlan) {
         val before = state.value
-        val shown = plan.copy(choices = emptyList(), choosing = true, adding = false).withThrough(through(plan), state.value.refused)
+        val shown = plan.copy(choices = emptyList(), choosing = true, adding = false).withThrough(through(plan), state.value)
         if (shown.blocked.isEmpty()) return
         state.update { now ->
             // The driver went on to something else meanwhile.
             val waits = now.phase == before.phase && now.plan === before.plan && now.place == before.place && !now.findingRoad
-            if (waits) now.copy(plan = shown, place = null) else now
+            if (waits) now.copy(plan = shown, place = null, note = null) else now
         }
     }
 
@@ -85,8 +85,11 @@ internal class AvoidCosts(
 
 private fun RoadPlan.withThrough(
     found: List<BlockedWay>,
-    list: List<RefusedEntry>,
-): RoadPlan = copy(free = found.firstOrNull()?.choice, blocked = found.toOffer(choices, list.map { it.id }.toSet()), looked = null)
+    now: UiState,
+): RoadPlan {
+    val offer = found.toOffer(choices, now.refused.map { it.id }.toSet(), now.preferences.routeChoice)
+    return copy(free = found.firstOrNull()?.choice, blocked = offer, looked = null)
+}
 
 /** Whether this plan asks for the same way. Its routes may have been put in another order meanwhile. */
 private fun RoadPlan.asksAs(other: RoadPlan): Boolean =

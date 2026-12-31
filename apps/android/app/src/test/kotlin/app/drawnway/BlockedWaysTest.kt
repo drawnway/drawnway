@@ -29,12 +29,15 @@ class BlockedWaysTest {
     private val both = BlockedWay(choice(500.0), listOf(entered(1u), entered(2u)))
 
     @Test
-    fun onlyWaysThroughTheListOfTheDriverAreOfferedTheQuickestFirst() {
+    fun onlyWaysThroughTheListOfTheDriverAreOffered() {
         val closed = BlockedWay(choice(400.0), listOf(entered(1u), entered(99u)))
         val free = BlockedWay(choice(700.0), emptyList())
         val same = BlockedWay(choice(900.0), listOf(entered(1u)))
 
-        assertEquals(listOf(both, quick), listOf(quick, closed, free, both, same).toOffer(listOf(clear), setOf(1u, 2u)))
+        val found = listOf(quick, closed, free, both, same)
+        assertEquals(listOf(both, quick), found.toOffer(listOf(clear), setOf(1u, 2u), RouteChoice.Fastest))
+        // The service put the most comfortable first, which need not be the quickest.
+        assertEquals(listOf(quick, both), found.toOffer(listOf(clear), setOf(1u, 2u), RouteChoice.Comfortable))
     }
 
     @Test

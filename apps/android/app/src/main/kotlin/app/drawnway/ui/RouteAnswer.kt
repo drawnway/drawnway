@@ -124,12 +124,17 @@ private fun chargeLine(
     }
 }
 
+/** How many crossings and turns have no light. None is news of its own: no language has a good plural of zero. */
+@Composable
+internal fun unlitText(count: Int): String =
+    if (count == 0) stringResource(R.string.road_all_lit) else pluralStringResource(R.plurals.road_unlit, count, count)
+
 /** Known for a route just chosen among those calculated. Of any other nothing is said. */
 @Composable
 private fun unlitLine(state: UiState): String? {
     val plan = state.planNow() ?: return null
     val unlit = plan.unlit.getOrNull(plan.selected) ?: return null
-    return pluralStringResource(R.plurals.road_unlit, unlit, unlit)
+    return unlitText(unlit)
 }
 
 /** The rest of what is known of the route, one tap away so that the start is seen with no scroll. */

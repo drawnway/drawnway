@@ -74,6 +74,35 @@ class DrivingStyleLoaderTest {
         }
 
     @Test
+    fun aMapThatWasNotReadyInTimeIsTriedAgainAndReplacesTheOneWithOnlyTheRoute() =
+        runTest {
+            var tries = 0
+            val shown = mutableListOf<String?>()
+            keepDrivingStyle("preferred", { uri ->
+                if (uri == "preferred" && tries++ == 0) awaitCancellation()
+                uri
+            }) { shown += it }
+            assertEquals(listOf(null, ROUTE_ONLY_STYLE, null, "preferred"), shown)
+        }
+
+    @Test
+    fun aMapReadyAtOnceIsNotAskedForAgain() =
+        runTest {
+            val requests = mutableListOf<String>()
+            keepDrivingStyle("preferred", { uri -> uri.also(requests::add) }) { }
+            assertEquals(listOf("preferred"), requests)
+        }
+
+    @Test
+    fun aMapThatNeverLoadsLeavesTheRouteOnTheScreen() =
+        runTest {
+            val shown = mutableListOf<String?>()
+            keepDrivingStyle("preferred", { uri -> uri.takeIf { it != "preferred" } }) { shown += it }
+            assertEquals(ROUTE_ONLY_STYLE, shown.last())
+            assertEquals(6, shown.count { it != null })
+        }
+
+    @Test
     fun thePackagedFallbackNeedsNoNetworkResources() {
         val file = File("src/main/assets", ROUTE_ONLY_STYLE.removePrefix("asset://"))
         val style = file.bufferedReader().use { JsonParser.parseReader(it).asJsonObject }

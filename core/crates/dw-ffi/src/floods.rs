@@ -1,13 +1,18 @@
 //! Places that flood in heavy rain, for the platform that brings their files.
 
-use dw_geo::{LatLng, Meters, Polyline};
+use std::sync::Arc;
+
+use dw_app::{FloodsAround, Input};
+use dw_geo::{Bearing, LatLng, Meters, Polyline};
 use dw_route::{WeatherAhead as RouteWeatherAhead, road_tiles};
 
 use crate::electric::whole;
 use crate::warnings::OfficialWarning;
 use crate::weather::WeatherAhead;
-use crate::{CoreError, Point, RoadTile, places};
+use crate::{Core, CoreError, Point, RoadTile, places};
 
+/// Long enough to be a line, and short enough to be one place.
+const AROUND_LINE_M: f64 = 100.0;
 /// More stretches than the wettest way has.
 pub(crate) const MOST_AHEAD: usize = 1_000;
 
@@ -95,6 +100,20 @@ pub fn wet_stretches(
     wet.into_iter().map(FloodStretch::from).collect()
 }
 
+/// A line around a place, to ask what floods there for who drives with no route: the weather is that
+/// of the place, and [`floods_along`] looks some kilometers to each side.
+///
+/// # Errors
+/// [`CoreError::BadPlace`] when the place is not on Earth.
+#[uniffi::export]
+pub fn line_around(at: Point) -> Result<Vec<Point>, CoreError> {
+    let at = LatLng::new(at.lat, at.lng).map_err(|_| CoreError::BadPlace)?;
+    // Toward the equator: a pole has nothing past it.
+    let way = Bearing::new(if at.lat() > 0.0 { 180.0 } else { 0.0 });
+    let end = at.destination(way, Meters::new(AROUND_LINE_M));
+    Ok(vec![at.into(), end.into()])
+}
+
 /// The files with what floods on the `wet` parts of a line.
 ///
 /// # Errors
@@ -180,19 +199,63 @@ pub fn off_floods(
         .into_iter()
         .filter(|place| !place.driven.is_empty())
         .map(|place| {
-            let shape = places(place.points)?;
+            let driven = places(place.driven.clone())?;
             Ok(dw_route::FloodPlace {
-                shape: if place.is_area {
-                    dw_route::FloodShape::Area(shape)
-                } else {
-                    dw_route::FloodShape::Road(shape)
-                },
+                shape: shape_of(place)?,
                 source: 0,
-                driven: places(place.driven)?,
+                driven,
             })
         })
         .collect::<Result<_, CoreError>>()?;
     Ok(dw_route::off_floods(request, &found))
+}
+
+fn shape_of(place: FloodPlace) -> Result<dw_route::FloodShape, CoreError> {
+    let points = places(place.points)?;
+    Ok(if place.is_area {
+        dw_route::FloodShape::Area(points)
+    } else {
+        dw_route::FloodShape::Road(points)
+    })
+}
+
+#[uniffi::export]
+impl Core {
+    /// Where to look for what floods around now, on a drive with no route. None while what was
+    /// found still serves.
+    #[must_use]
+    pub fn floods_due(&self) -> Option<Point> {
+        Some(self.lock().model.floods_due()?.into())
+    }
+
+    /// The places that flood around `at` while it rains hard there, on a drive with no route.
+    /// None of them when it does not. With no `at` they are forgotten, and wanted again at once.
+    ///
+    /// # Errors
+    /// [`CoreError::BadPlace`] for a point that is not on Earth.
+    pub fn set_floods_around(
+        &self,
+        found: Vec<FloodPlace>,
+        at: Option<Point>,
+        now_ms: u64,
+    ) -> Result<(), CoreError> {
+        let Some(at) = at else {
+            let floods = Arc::default();
+            self.lock().between(now_ms, |state| {
+                state.take(Input::SetFloodsAround { floods, at: None }, now_ms);
+            });
+            return Ok(());
+        };
+        let at = LatLng::new(at.lat, at.lng).map_err(|_| CoreError::BadPlace)?;
+        let shapes = found.into_iter().map(shape_of);
+        // Read with the core free, as the closed roads are.
+        let floods = Arc::new(FloodsAround::new(shapes.collect::<Result<_, _>>()?, at));
+        self.lock().between(now_ms, |state| {
+            let at = Some(at);
+            state.take(Input::SetFloodsAround { floods, at }, now_ms);
+        });
+        Ok(())
+    }
 }
 
 /// One of some ways between the same places.
@@ -260,6 +323,21 @@ mod tests {
         });
         assert_eq!(driest_way(ways.to_vec()), 1);
         assert_eq!(driest_way(Vec::new()), 0);
+    }
+
+    #[test]
+    fn what_floods_is_found_around_a_place_with_no_route() {
+        for lat in [90.0, -90.0, 0.0] {
+            let line = line_around(Point { lat, lng: 0.019 }).unwrap();
+            assert_eq!(line.len(), 2, "{lat}");
+            let wet = vec![FloodStretch {
+                from_m: 0.0,
+                to_m: AROUND_LINE_M,
+            }];
+            assert_ne!(flood_tiles(line.clone(), wet.clone()).unwrap(), []);
+            let floods = floods_along(vec![FILE.into()], line, wet).unwrap();
+            assert_eq!(floods.places.len(), usize::from(lat == 0.0), "{lat}");
+        }
     }
 
     #[test]

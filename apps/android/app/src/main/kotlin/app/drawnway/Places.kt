@@ -42,7 +42,7 @@ internal fun UiState.lookingAt(place: PlacePin): UiState =
     if (phase == Phase.Idle) copy(place = place, problem = null, note = null) else this
 
 /** With the place put away, and what was said of it. */
-internal fun UiState.withoutPlace(): UiState = copy(place = null, problem = problem.takeUnless(PLACE_PROBLEMS::contains))
+internal fun UiState.withoutPlace(): UiState = copy(place = null, problem = problem.takeUnless(PLACE_PROBLEMS::contains), note = null)
 
 /** A name another app gave a place, as short as one the driver saves. */
 internal fun placeName(given: String): String? = cleanName(given)?.let { wholeText(it, MAX_PLACE_NAME).trimEnd() }

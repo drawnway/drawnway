@@ -21,11 +21,12 @@ internal enum class GuidePage(
     Electric(R.string.tour_electric_title, R.string.tour_electric_text, tap = R.string.tour_electric_tap),
     Route(R.string.tour_route_title, R.string.tour_route_text),
     Place(R.string.tour_place_title, R.string.tour_place_text, R.string.search_where),
+    Ahead(R.string.tour_ahead_title, R.string.tour_ahead_text, R.string.own_alert_mark),
     Free(R.string.tour_free_title, R.string.tour_free_text),
 }
 
 /** The tour itself: what this app does and others do not. The rest is taught where it is used, and in the guide of the menu. */
-internal val TOUR: List<GuidePage> = listOf(GuidePage.Why, GuidePage.Own, GuidePage.Route, GuidePage.Avoid, GuidePage.Free)
+internal val TOUR: List<GuidePage> = listOf(GuidePage.Why, GuidePage.Own, GuidePage.Route, GuidePage.Avoid, GuidePage.Ahead, GuidePage.Free)
 
 /** Whether the tour may be left from [page]. The first time every step is seen; asked for from the menu, it is left at any. */
 internal fun mayLeaveTour(

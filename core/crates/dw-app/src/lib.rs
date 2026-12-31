@@ -16,6 +16,7 @@ mod clock;
 mod closed;
 mod effect;
 mod flood;
+mod flood_around;
 mod free;
 #[cfg(test)]
 mod free_tests;
@@ -49,6 +50,7 @@ pub use app::{
 pub use assist::{Assist, Assists, LowEmissionAhead, TollAhead};
 pub use closed::Notice;
 pub use effect::{Effect, EffectId, EffectResult};
+pub use flood_around::FloodsAround;
 pub use kept::{KeptProblem, KeptStretch};
 pub use own_alerts::{OwnAlert, OwnAlertAhead, OwnAlertKind};
 pub use view::{DriveView, NextManeuver, RoadLimit, Sign, TripSummary};

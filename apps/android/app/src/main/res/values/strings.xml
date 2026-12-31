@@ -295,6 +295,8 @@
     <string name="why_streets_here">Here you mark the streets to avoid.</string>
     <string name="why_ads_others">They show ads and ask for an account.</string>
     <string name="why_ads_here">Here there are no ads and no sign-up.</string>
+    <string name="tour_ahead_title">Know what is ahead</string>
+    <string name="tour_ahead_text">With the online lookups on, in heavy rain the app tells you of places that flood, and puts first the route it calculates that floods least. Saw a hole, a speed bump or a camera? On the trip, tap \"%1$s\" and you are told of it next time.</string>
     <string name="tour_free_title">Free, and it works offline</string>
     <string name="tour_free_text">No ads, and your data is not sold. Download the map of your region and drive without a connection.</string>
     <string name="tour_own_title">Make your own route</string>
@@ -315,7 +317,7 @@
     <string name="place_find">Find a place</string>
     <string name="place_hint">Address, place or coordinates</string>
     <string name="place_open_elsewhere">Open in another app</string>
-    <string name="place_go">Go there</string>
+    <string name="place_go">Go in a straight line</string>
     <string name="straight_line">in a straight line</string>
     <string name="no_road_known">No road to this place is known. The trip shows its direction and distance.</string>
     <string name="place_ahead">Ahead</string>
@@ -653,6 +655,7 @@
     <string name="error_link_unreadable">This route link is broken or incomplete.</string>
     <string name="error_link_newer">This route link needs a newer version of Drawnway.</string>
     <string name="road_unlit_counts">Count crossings without a light</string>
+    <string name="road_all_lit">No crossing or turn without a light</string>
     <plurals name="road_unlit">
         <item quantity="one">%d crossing or turn without a light</item>
         <item quantity="other">%d crossings and turns without a light</item>

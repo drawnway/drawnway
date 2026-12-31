@@ -29,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -257,7 +256,7 @@ private fun usesOf(
             .map { stringResource(R.string.road_along, it) }
     val roads =
         listOfNotNull(
-            unlit?.let { pluralStringResource(R.plurals.road_unlit, it, it) },
+            unlit?.let { unlitText(it) },
             stringResource(R.string.road_toll).takeIf { choice.hasToll },
             stringResource(R.string.road_ferry).takeIf { choice.hasFerry },
             stringResource(R.string.road_highway).takeIf { choice.hasHighway },

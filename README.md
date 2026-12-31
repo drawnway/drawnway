@@ -94,7 +94,7 @@ leg of the drawing and keep the rest. Put routes in folders and drive them as th
 
 **The road ahead.** Lanes to take on calculated routes, limits that hold only at some hours, low
 emission zones, with a switch to keep off them, places that flood, shown and told only while heavy rain or a storm is expected on your
-way or an official flood warning holds there, the start of a lane for cars with several people, school zones, cameras near the route, low sun in your eyes, a preference for lit streets at
+way, or around you when you drive with no route, or an official flood warning holds there, the start of a lane for cars with several people, school zones, cameras near the route, low sun in your eyes, a preference for lit streets at
 night, and a break suggested with rest places ahead. Each depends on what the open map knows
 there. Mark a hole, a bump or a camera of your own with a tap and
 be told the next time you pass. Each kind of alert has its own sound switch. Found a road closed? Mark it, and the way back to your line avoids it. Before you start,

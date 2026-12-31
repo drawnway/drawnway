@@ -576,7 +576,7 @@ internal class DriveSession(
         wayBack.follow()
         electric.follow()
         scope.tellWeather(state, drive, weather) { onCore { setWeatherAhead(it, clock()) } }
-        scope.tellFloods(_state, drive, floods) { onCore { setFloodsAhead(it, clock()) } }
+        scope.tellFloods(_state, drive, floods, floodCoreOf(dispatchers, { core }, clock)) { onCore { setFloodsAhead(it, clock()) } }
         routeCheck.follow()
         ownAlerts.follow { onCore { setOwnAlerts(it, clock()) } }
     }

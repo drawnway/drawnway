@@ -44,7 +44,7 @@ private const val SIGNS = "dw-floods"
 private const val ROAD_OPACITY = 0.6f
 private val FloodBlue = Color(0xFF0277BD)
 
-/** What floods on the way shown, while it rains hard there. */
+/** What floods on the way shown or around the vehicle, while it rains hard there. */
 internal val LocalFloods = compositionLocalOf<WayFloods?> { null }
 
 /** The areas and the roads that flood, under the route, with a sign where the route enters them. */
@@ -105,7 +105,7 @@ private fun showRoads(
     style.getSourceAs<GeoJsonSource>(ROADS)?.setGeoJson(FeatureCollection.fromFeatures(lines))
 }
 
-/** Says that the way shown floods while it rains hard, and who told of the places and of the rain. */
+/** Says that the way shown or the area around floods while it rains hard, and who told of the places and of the rain. */
 @Composable
 internal fun FloodRow(shown: WayFloods?) {
     val floods = shown?.floods ?: return
@@ -113,7 +113,11 @@ internal fun FloodRow(shown: WayFloods?) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             SignPicture(R.drawable.ic_map_flood, Modifier.size(32.dp))
             Text(
-                pluralStringResource(R.plurals.floods_on_way, floods.ahead.size, floods.ahead.size),
+                if (shown.around) {
+                    stringResource(R.string.floods_around)
+                } else {
+                    pluralStringResource(R.plurals.floods_on_way, floods.ahead.size, floods.ahead.size)
+                },
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )

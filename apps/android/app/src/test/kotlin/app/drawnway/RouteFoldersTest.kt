@@ -22,8 +22,10 @@ class RouteFoldersTest {
 
     private fun List<SavedRoute>.stages() = filter { it.folder?.stage != null }.sortedBy { it.folder?.stage }.map { it.id }
 
-    private fun List<SavedRoute>.firstNewSince(before: List<SavedRoute>) =
-        listRows(this, open = emptyList(), searching = false, byName = naturalOrder()).firstNew(before.places())
+    private fun List<SavedRoute>.firstNewSince(
+        before: List<SavedRoute>,
+        open: List<String> = emptyList(),
+    ) = listRows(this, open, searching = false, byName = naturalOrder()).firstNew(before.keptAt())
 
     @Test
     fun theRowOfARouteJustKeptIsFound() {
@@ -32,6 +34,8 @@ class RouteFoldersTest {
         // The two parts of a cut go on top of the list.
         assertEquals(0, (listOf(route("p1"), route("p2")) + before).firstNewSince(before))
         assertEquals(2, (before + route("last")).firstNewSince(before))
+        // Kept once more, it goes back to the top.
+        assertEquals(0, listOf(route("b").copy(addedAtMillis = 2), route("a")).firstNewSince(before))
         assertNull(before.firstNewSince(before))
         assertNull(before.drop(1).firstNewSince(before))
         // Read from the disk, not kept now.
@@ -45,6 +49,8 @@ class RouteFoldersTest {
         assertEquals(1, before.put("c", "Hills").firstNewSince(before))
         assertEquals(0, before.put("b", "Coast").firstNewSince(before))
         assertEquals(0, (before + route("d", InFolder("Coast"))).firstNewSince(before))
+        // In an open folder the route itself is shown: the folder may be longer than the screen.
+        assertEquals(2, before.put("c", "Coast").firstNewSince(before, open = listOf("Coast", "Hills")))
         // Taken out of its folder it is not a new route.
         assertNull(before.map { if (it.id == "b") it.copy(folder = null) else it }.firstNewSince(before))
     }

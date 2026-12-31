@@ -46,7 +46,7 @@ import app.drawnway.ListRow
 import app.drawnway.R
 import app.drawnway.SavedRoute
 import app.drawnway.firstNew
-import app.drawnway.places
+import app.drawnway.keptAt
 
 private val TARGET = 48.dp
 private val ROW_HEIGHT = 64.dp
@@ -171,8 +171,8 @@ internal fun FolderDialog(
 }
 
 /**
- * Brings a route just kept, or the folder one was just put in, into view. The list keeps its place
- * when a row comes above the first one, so the route would seem to be gone.
+ * Brings a route just kept, or just put in a folder, into view. The list keeps its place when a
+ * row comes above the first one, so the route would seem to be gone.
  */
 @Composable
 internal fun ShowNewRoute(
@@ -180,11 +180,11 @@ internal fun ShowNewRoute(
     routes: List<SavedRoute>,
     rows: List<ListRow>,
 ) {
-    val places = remember(routes) { routes.places() }
-    var before by remember { mutableStateOf(places) }
-    LaunchedEffect(places) {
+    val kept = remember(routes) { routes.keptAt() }
+    var before by remember { mutableStateOf(kept) }
+    LaunchedEffect(kept) {
         val at = rows.firstNew(before)
-        before = places
+        before = kept
         if (at != null) list.animateScrollToItem(at)
     }
 }

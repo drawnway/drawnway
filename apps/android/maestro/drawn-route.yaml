@@ -56,7 +56,7 @@ name: A drawn route, left and found again
     visible: "You have arrived|Your destination is on the (left|right)"
     timeout: 20000
 - takeScreenshot: drawn-arrived
-# Cut in two, the parts are seen at once on top of the list. They go again, so each run starts alike.
+# Cut in two, the parts are seen at once on top of the list, which is in its first order, newest. They go again, so each run starts alike.
 - tapOn: "Close"
 - tapOn: "Your routes"
 - tapOn: "Options for Drive check"

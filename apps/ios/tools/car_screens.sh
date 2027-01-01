@@ -116,9 +116,14 @@ cat >"$kept/$id.route" <<'GPX'
 <trkpt lat="48.8600" lon="2.3495"/><trkpt lat="48.8630" lon="2.3510"/>
 </trkseg></trk></gpx>
 GPX
-cat >"$kept/routes.json" <<JSON
-[{"id":"$id","name":"Along the river","keptAt":0,"lengthM":1300,"turns":1}]
-JSON
+# And so many others that the car has to show them in parts.
+{
+  printf '[{"id":"%s","name":"Along the river","keptAt":0,"lengthM":1300,"turns":1}' "$id"
+  for n in $(seq 2 600); do
+    printf ',{"id":"5D3C6C1E-52B5-4C0B-9C50-%012d","name":"Route %s","keptAt":0,"lengthM":900,"turns":0}' "$n" "$n"
+  done
+  printf ']'
+} >"$kept/routes.json"
 # A value given here covers the kept one. The car opens the app that already runs.
 xcrun simctl launch "$phone" app.drawnway -AppleLanguages "(en-US)" -AppleLocale en-US -agreed 0 >/dev/null
 sleep 8

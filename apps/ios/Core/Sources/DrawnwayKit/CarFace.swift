@@ -22,10 +22,17 @@ public struct CarOffer: Equatable {
         public let facts: String
     }
 
+    /// The kept route, for two of one name.
+    let kept: UUID?
     public let name: String
     public let options: [Option]
     public let chosen: Int
     public let length: CarLength
+
+    /// The same ways to the same place, whichever of them is chosen.
+    public func isSame(as other: CarOffer) -> Bool {
+        kept == other.kept && name == other.name && options == other.options
+    }
 }
 
 public struct CarTrip: Equatable {
@@ -114,9 +121,11 @@ extension DriveModel {
         if let way = planner.ways.first(where: { $0.id == id }) { await choose(way) }
     }
 
-    /// Starts with the way the car shows as chosen, whatever was being read before.
-    public func carStart(_ id: Int) async {
+    /// Starts with the way the car shows as chosen, and only what the car showed: the phone may
+    /// have opened something else meanwhile.
+    public func carStart(_ id: Int, of offer: CarOffer) async {
         await opened()
+        guard case .offer(let now) = carFace, now.isSame(as: offer) else { return }
         await carChoose(id)
         await go()
     }
@@ -126,7 +135,12 @@ extension DriveModel {
     public var carUnfinished: Bool { unfinished != nil }
     public func carGoOn() async { await goOn() }
     public func carStop() { stop() }
-    public func carClose() { if arrived != nil { closeArrival() } else { closeRoute() } }
+    public func carClose() async {
+        if arrived != nil { return closeArrival() }
+        // A way still being read would open the offer again.
+        await opened()
+        closeRoute()
+    }
     public func carMute() { settings.muted.toggle() }
     public func carWayBack() async {
         wayBack.ask()
@@ -151,7 +165,7 @@ extension DriveModel {
         }
         let only = CarOffer.Option(id: 0, summary: route.name, facts: Shown.distance(route.info.lengthM, units))
         return CarOffer(
-            name: route.name, options: ways.isEmpty ? [only] : ways, chosen: planner.chosen ?? 0,
+            kept: route.kept?.id, name: route.name, options: ways.isEmpty ? [only] : ways, chosen: planner.chosen ?? 0,
             length: CarLength(route.info.lengthM, units))
     }
 
@@ -170,8 +184,7 @@ extension DriveModel {
             return CarStep(symbol: "exclamationmark.triangle.fill", text: L("off_route"), away: away)
         }
         guard let next = drive.next else { return CarStep(symbol: "location", text: L("waiting_for_gps"), away: nil) }
-        let street = next.street ?? next.toward.map { L("banner_toward", $0) }
-        let text = [next.sign.text, street ?? (drive.wayBack ? L("back_to_route") : nil)].compactMap(\.self)
+        let text = [next.sign.text, next.leadsTo(wayBack: drive.wayBack)].compactMap(\.self)
         return CarStep(
             symbol: next.sign.symbol, text: text.joined(separator: " · "),
             away: CarLength(next.distanceM, settings.units))
@@ -193,6 +206,7 @@ public struct CarMap<Map: View>: View {
         // Before the yes nothing is asked of any server, and the map asks for its tiles.
         if model.settings.hasAgreed {
             map(scene, .constant(true)).ignoresSafeArea()
+                .overlay(alignment: .bottomTrailing) { MapCredit().padding(4) }
         } else {
             Palette.navy.ignoresSafeArea()
         }

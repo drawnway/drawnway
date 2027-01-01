@@ -22,6 +22,11 @@ struct CarFaceTests {
         try await Task.sleep(for: .milliseconds(1))
     }
 
+    private func start(_ model: DriveModel) async throws {
+        guard case .offer(let offer) = model.carFace else { throw CocoaError(.featureUnsupported) }
+        await model.carStart(offer.chosen, of: offer)
+    }
+
     @Test func nothingIsOfferedBeforeTheYesToTheTerms() throws {
         let settings = corner.settings
         let model = try corner.model(settings)
@@ -42,7 +47,7 @@ struct CarFaceTests {
         #expect(offer.name == "To the sea" && offer.options.count == 1)
         #expect(offer.length.measurement == Measurement(value: 400, unit: .meters))
 
-        await model.carStart(0)
+        try await start(model)
         guard case .driving(let waiting) = model.carFace else {
             Issue.record("Not driving: \(model.carFace)")
             return
@@ -58,14 +63,14 @@ struct CarFaceTests {
 
         model.carStop()
         #expect(!model.driving)
-        model.carClose()
+        await model.carClose()
         #expect(model.carFace == .home)
     }
 
     @Test func leavingTheLineIsSaidBeforeTheNextTurn() async throws {
         let model = try corner.model(ready(), positions: positions)
         await model.open(file: try corner.file())
-        await model.carStart(0)
+        try await start(model)
         for step in 0...2 { try await give(Point(lat: 48.85 + Double(step) * 0.0001, lng: 2.35)) }
         for step in 3...14 { try await give(Point(lat: 48.85 + Double(step) * 0.0001, lng: 2.354)) }
         guard case .driving(let trip) = model.carFace else {
@@ -91,11 +96,51 @@ struct CarFaceTests {
         let other = try #require(offer.options.first { $0.id != offer.chosen })
         // Start is pressed while the one picked is still being read.
         let choosing = Task { await model.carChoose(other.id) }
-        await model.carStart(other.id)
+        await model.carStart(other.id, of: offer)
         await choosing.value
         #expect(model.driving && model.planner.chosen == other.id)
         #expect(model.route?.info.geometry.count == 4)
         model.stop()
+    }
+
+    @Test func anotherRouteOpenedOnThePhoneIsNotStartedFromTheCar() async throws {
+        let model = try corner.model(ready(), positions: positions)
+        await model.open(file: try corner.file("first", name: "To the sea"))
+        guard case .offer(let offer) = model.carFace else {
+            Issue.record("Not offered: \(model.carFace)")
+            return
+        }
+        let other = try corner.file("second", name: "To the hills", meters: 900)
+        let opening = Task { await model.open(file: other) }
+        while !model.loading { await Task.yield() }
+        await model.carStart(offer.chosen, of: offer)
+        await opening.value
+        #expect(!model.driving && model.route?.name == "To the hills")
+    }
+
+    @Test func aClosedOfferStaysClosedWhenAWayWasStillBeingRead() async throws {
+        let model = try corner.model(ready(), positions: positions)
+        await model.open(file: try corner.file())
+        let kept = try #require(model.carRoutes.first)
+        let opening = Task { await model.carOpen(kept.id) }
+        while !model.loading { await Task.yield() }
+        await model.carClose()
+        await opening.value
+        #expect(model.carFace == .home)
+    }
+
+    @Test func theExitOfARoundaboutIsToldWithItsStreet() {
+        var next = NextTurn(
+            sign: .roundabout, roundaboutExit: nil, street: nil, distanceM: 100, then: nil, tricky: nil,
+            exitNumber: nil,
+            toward: nil, after: [], lanes: [])
+        next.roundaboutExit = 3
+        next.street = "Rue de Rivoli"
+        #expect(next.leadsTo(wayBack: false) == "\(L("banner_roundabout_exit", 3)) · Rue de Rivoli")
+        next.street = nil
+        next.roundaboutExit = nil
+        #expect(next.leadsTo(wayBack: false) == nil)
+        #expect(next.leadsTo(wayBack: true) == L("back_to_route"))
     }
 
     @Test func aWayBackThatIsNotThereIsToldInTheCar() async throws {
@@ -104,7 +149,7 @@ struct CarFaceTests {
         settings.leftRoute = .ask
         let model = try corner.model(settings, positions: positions, service: services.service)
         await model.open(file: try corner.file())
-        await model.carStart(0)
+        try await start(model)
         for step in 0...2 { try await give(Point(lat: 48.85 + Double(step) * 0.0001, lng: 2.35)) }
         for step in 3...30 { try await give(Point(lat: 48.85 + Double(step) * 0.0001, lng: 2.354)) }
         await model.carWayBack()

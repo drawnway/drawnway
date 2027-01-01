@@ -186,12 +186,7 @@ public struct RootView<Map: View>: View {
 
     private var besideMap: some View {
         HStack(alignment: .bottom) {
-            Text(L("map_credit"))
-                .font(.caption2)
-                .foregroundStyle(Palette.navy)
-                .padding(.horizontal, 5)
-                .padding(.vertical, 2)
-                .background(.white.opacity(0.75), in: .rect(cornerRadius: 4))
+            MapCredit()
             Spacer()
             if model.driving, !following {
                 floating(L("follow_again"), "location.north.fill") { following = true }
@@ -264,5 +259,17 @@ public struct RootView<Map: View>: View {
         ["gpx", "kml", "kmz", "tcx", "geojson", "itn"].compactMap { UTType(filenameExtension: $0) } + [
             .json, .xml, .data,
         ]
+    }
+}
+
+/// Who made the map. Its licence asks for it on every screen that shows it.
+struct MapCredit: View {
+    var body: some View {
+        Text(L("map_credit"))
+            .font(.caption2)
+            .foregroundStyle(Palette.navy)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2)
+            .background(.white.opacity(0.75), in: .rect(cornerRadius: 4))
     }
 }

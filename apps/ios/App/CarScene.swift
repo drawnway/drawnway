@@ -33,6 +33,8 @@ final class CarScreen: NSObject {
     private var notice: CPAlertTemplate?
     private var list: CPListTemplate?
     private var listed: [CarRoute] = []
+    /// The first route on the list now. The car takes only so many at a time.
+    private var listFrom = 0
     private var barShown = ""
     private var offered: CarOffer?
     /// The way chosen on the car's own list.
@@ -97,7 +99,7 @@ final class CarScreen: NSObject {
         case .home: break
         case .busy: bar("busy", [], [])
         case .offer(let offer):
-            bar("offer", [button(CarWords.close) { [weak self] in self?.model.carClose() }], [])
+            bar("offer", [button(CarWords.close) { [weak self] in self?.tellAfter { await $0.carClose() } }], [])
             show(offer)
         case .driving(let now):
             // The phone may have started it while the routes were open here.
@@ -112,7 +114,9 @@ final class CarScreen: NSObject {
             show(now)
         case .arrived(let title, let text):
             bar("arrived", [], [])
-            notice = alert(["\(title) · \(text)", title]) { [weak self] in self?.model.carClose() }
+            notice = alert(["\(title) · \(text)", title]) { [weak self] in
+                self?.tellAfter { await $0.carClose() }
+            }
         }
     }
 
@@ -130,6 +134,7 @@ final class CarScreen: NSObject {
         list.emptyViewTitleVariants = [CarWords.noRoutes]
         self.list = list
         listed = []
+        listFrom = 0
         fillList(model.carRoutes)
         controller.pushTemplate(list, animated: true) { _, _ in }
     }
@@ -138,7 +143,15 @@ final class CarScreen: NSObject {
     private func fillList(_ routes: [CarRoute]) {
         guard let list, routes != listed else { return }
         listed = routes
-        let items = routes.prefix(Int(CPListTemplate.maximumItemCount)).map { route in
+        fillList(list, routes)
+    }
+
+    private func fillList(_ list: CPListTemplate, _ routes: [CarRoute]) {
+        let most = max(Int(CPListTemplate.maximumItemCount), 2)
+        // The last place leads to the next ones, and from the last ones back to the first.
+        let size = routes.count > most ? most - 1 : most
+        if listFrom >= routes.count { listFrom = 0 }
+        var items = routes.dropFirst(listFrom).prefix(size).map { route in
             let item = CPListItem(text: route.name, detailText: route.facts)
             item.handler = { [weak self] _, done in
                 done()
@@ -147,7 +160,20 @@ final class CarScreen: NSObject {
             }
             return item
         }
-        list.updateSections([CPListSection(items: Array(items))])
+        if routes.count > most {
+            let next = listFrom + size < routes.count ? listFrom + size : 0
+            let item = CPListItem(
+                text: "\(next + 1) – \(min(next + size, routes.count)) / \(routes.count)", detailText: nil,
+                image: UIImage(systemName: next > 0 ? "chevron.down" : "chevron.up"))
+            item.handler = { [weak self, weak list] _, done in
+                done()
+                guard let self, let list else { return }
+                listFrom = next
+                fillList(list, listed)
+            }
+            items.append(item)
+        }
+        list.updateSections([CPListSection(items: items)])
     }
 
     private func closeList() {
@@ -157,7 +183,7 @@ final class CarScreen: NSObject {
 
     private func show(_ offer: CarOffer) {
         // Choosing another way here must not put the list back at its first one.
-        let same = offer.name == offered?.name && offer.options == offered?.options
+        let same = offered?.isSame(as: offer) == true
         guard !same || offer.chosen != picked else { return }
         offered = offer
         picked = offer.chosen
@@ -307,10 +333,11 @@ extension CarScreen: CPMapTemplateDelegate {
     }
 
     func mapTemplate(_ map: CPMapTemplate, startedTrip trip: CPTrip, using choice: CPRouteChoice) {
-        let id = choice.userInfo as? Int ?? picked ?? 0
+        guard let offered else { return }
+        let id = choice.userInfo as? Int ?? picked ?? offered.chosen
         // The question of the phone waits there, and nothing would happen here.
         if !model.carMayLocate { tell(CarWords.noLocation) }
-        tellAfter { await $0.carStart(id) }
+        tellAfter { await $0.carStart(id, of: offered) }
     }
 
     /// The car's own guidance began: two voices at once help nobody.

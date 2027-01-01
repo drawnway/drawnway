@@ -132,3 +132,17 @@ extension Bundle {
             ?? module.url(forResource: language.lowercased(), withExtension: "lproj")
     }
 }
+
+extension NextTurn {
+    /// The exit to take and the street it leads to, as far as they are known.
+    func leadsTo(wayBack: Bool) -> String? {
+        let exit =
+            exitNumber.map { L("banner_exit", $0) }
+            ?? roundaboutExit.map { L("banner_roundabout_exit", Int($0)) }
+        let street =
+            street ?? toward.map { L("banner_toward", $0) }
+            ?? (wayBack ? L("back_to_route") : nil)
+        let parts = [exit, street].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}

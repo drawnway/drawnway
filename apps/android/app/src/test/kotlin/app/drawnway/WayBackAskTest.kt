@@ -5,6 +5,10 @@ import app.drawnway.core.DriveState
 import app.drawnway.core.KeptOff
 import app.drawnway.core.Point
 import app.drawnway.core.ProblemKind
+import app.drawnway.core.RefusedEntry
+import app.drawnway.core.RefusedPlace
+import app.drawnway.core.RoadChoice
+import app.drawnway.core.StreetStretch
 import app.drawnway.nav.RoadAnswer
 import app.drawnway.nav.RoadProblem
 import kotlinx.coroutines.CompletableDeferred
@@ -38,6 +42,23 @@ class WayBackAskTest {
         val off = KeptOff(listOf(here), listOf(AvoidedStreet("High Street", listOf(here), listOf(here)))).byNameOnly()
 
         assertEquals(KeptOff(emptyList(), listOf(AvoidedStreet("High Street", emptyList(), emptyList()))), off)
+    }
+
+    @Test
+    fun `a whole street on the way back is told by the names of its roads`() {
+        val (here, there) = Point(1.0, 1.0) to Point(1.0, 1.01)
+        val place = RefusedPlace.Street(points = listOf(here), stretch = null, oneWay = false)
+        val street = RefusedEntry(1u, "High Street", true, place)
+        val asked = UiState(refused = listOf(street)).wayBackChoices()
+        val way = RoadChoice(ByteArray(0), listOf(here, there), 60.0, 100.0, false, false, listOf(StreetStretch("High Street", here)))
+        // By the line alone no street is found.
+        val list = OffRefused({ listOf(street) }, find = { _, _ -> emptyList() })
+        val met = { streets: List<StreetStretch> ->
+            list.enteredBy(byteArrayOf(), asked, WayBackRead({ emptyList() }, { _, _ -> way.copy(stillAlong = streets) }))
+        }
+
+        assertEquals(listOf(Entered(ProblemKind.REFUSED_STREET, "High Street", 1u)), met(way.stillAlong))
+        assertEquals(emptyList<Entered>(), met(emptyList()))
     }
 
     @Test

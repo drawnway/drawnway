@@ -8,10 +8,13 @@ import app.drawnway.core.CoreException
 import app.drawnway.core.DriveState
 import app.drawnway.core.KeptOff
 import app.drawnway.core.Point
+import app.drawnway.core.RefusedEntry
+import app.drawnway.core.RoadChoice
 import app.drawnway.core.RouteOptions
 import app.drawnway.core.Update
 import app.drawnway.core.WayBackAnswer
 import app.drawnway.core.WayBackMode
+import app.drawnway.core.roadChoices
 import app.drawnway.core.roadLeg
 import app.drawnway.core.wayBackSparesALoop
 import app.drawnway.nav.RoadAnswer
@@ -272,15 +275,45 @@ internal class WayBackChoices(
     val options: RouteOptions,
     /** All it keeps off: the roads and streets of the driver. Anything else to leave out goes in here. */
     val off: KeptOff,
+    /** The list [off] was made from, to tell what of it a way still goes through. */
+    val refused: List<RefusedEntry> = emptyList(),
 )
 
 internal fun UiState.wayBackChoices(): WayBackChoices {
     val entries = refusedNow()
-    return WayBackChoices(preferences.routeOptions, KeptOff(entries.spots().map { it.point }, entries.wholeStreets()))
+    return WayBackChoices(preferences.routeOptions, KeptOff(entries.spots().map { it.point }, entries.wholeStreets()), entries)
 }
 
 /** Keeps nothing off. A request with it asks for the names of the roads, by which an avoided street on the way is told. */
 internal fun KeptOff.byNameOnly() = KeptOff(emptyList(), streets.map { AvoidedStreet(it.name, emptyList(), emptyList()) })
+
+/** What the core reads of an answer that has a way back. */
+internal class WayBackRead(
+    val line: (ByteArray) -> List<Point>,
+    /** The same way with the avoided streets it runs along, by the names of its roads. */
+    val choice: (ByteArray, WayBackChoices) -> RoadChoice?,
+)
+
+private val nativeRead =
+    WayBackRead(
+        line = { bytes -> quietly { roadLeg(bytes.direct()) }.orEmpty() },
+        choice = { bytes, asked ->
+            quietly { roadChoices(bytes.direct(), "", emptyList(), asked.off.streets, asked.options) }?.firstOrNull()
+        },
+    )
+
+/** What the driver avoids on the way of an answer: the places by its line, and the whole streets by their names. */
+internal fun OffRefused.enteredBy(
+    answer: ByteArray,
+    asked: WayBackChoices,
+    read: WayBackRead = nativeRead,
+): List<Entered> {
+    val places = entered(read.line(answer))
+    val streets = asked.off.streets
+    if (streets.isEmpty()) return places
+    val along = read.choice(answer, asked)?.let { asked.refused.along(it, streets) }.orEmpty()
+    return (places + along).distinct()
+}
 
 internal fun nativeWayBackCore(
     core: () -> Core?,
@@ -317,7 +350,7 @@ internal fun nativeWayBackCore(
         takeEither = { bytes, past -> take { now -> takeEitherWayBack(bytes.direct(), past.direct(), now) } },
         asked = { tell { now -> wayBackAsked(now) } },
         failed = { tell { now -> wayBackFailed(now) } },
-        entered = { bytes -> withContext(compute) { offRefused.entered(quietly { roadLeg(bytes.direct()) }.orEmpty()) } },
+        entered = { bytes -> withContext(compute) { offRefused.enteredBy(bytes, choices()) } },
     )
 }
 

@@ -118,6 +118,22 @@ struct CarFaceTests {
         #expect(!model.driving && model.route?.name == "To the hills")
     }
 
+    @Test func startWhileTheSameRouteIsReadAgainStillStarts() async throws {
+        let model = try corner.model(ready(), positions: positions)
+        await model.open(file: try corner.file())
+        guard case .offer(let offer) = model.carFace else {
+            Issue.record("Not offered: \(model.carFace)")
+            return
+        }
+        let kept = try #require(model.carRoutes.first)
+        let opening = Task { await model.carOpen(kept.id) }
+        while !model.loading { await Task.yield() }
+        await model.carStart(offer.chosen, of: offer)
+        await opening.value
+        #expect(model.driving)
+        model.carStop()
+    }
+
     @Test func aClosedOfferStaysClosedWhenAWayWasStillBeingRead() async throws {
         let model = try corner.model(ready(), positions: positions)
         await model.open(file: try corner.file())

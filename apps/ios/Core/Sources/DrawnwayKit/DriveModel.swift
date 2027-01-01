@@ -196,7 +196,13 @@ public final class DriveModel {
     }
 
     /// Ends when nothing is being opened.
-    func opened() async { await lastOpen?.value }
+    func opened() async {
+        while loading {
+            await lastOpen?.value
+            // Whoever asked for it may still have to be told.
+            await Task.yield()
+        }
+    }
 
     private func queued(_ work: @escaping @MainActor (DriveModel) async -> Void) async {
         opens += 1

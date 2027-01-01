@@ -160,11 +160,13 @@ struct RouteCheckTests {
         #expect(model.route?.corrected == true && model.route?.info.geometry != drawn)
         #expect(model.problems.isEmpty && model.mayStart)
         #expect(await streets.ways.count == 1)
+        #expect(model.goneAround.map(\.kind) == [.wrongWay])
         // The line as drawn is still there, and cannot be driven.
         await model.show(corrected: false)
         await looked(model)
         #expect(model.route?.info.geometry == drawn)
         #expect(model.forbidden == .choose && model.question.isEmpty)
+        #expect(model.goneAround.isEmpty)
         await model.show(corrected: true)
 
         // Another day, with no network.

@@ -106,7 +106,15 @@ struct SettingsSheet: View {
                         Text(L("units_imperial")).tag(true)
                     }
                 }
-                Section { NavigationLink(L("trips")) { TripsPage(model: model) } }
+                Section {
+                    NavigationLink(L("trips")) { TripsPage(model: model) }
+                    NavigationLink(L("planned_drives")) {
+                        PlannedPage(model: model) { plan in
+                            dismiss()
+                            model.dueID = plan.id
+                        }
+                    }
+                }
                 Section(L("about")) {
                     NavigationLink(L("howto_how")) {
                         HowToPage {
@@ -232,7 +240,7 @@ enum LegalText {
                 "privacy_row_route", "privacy_row_drawing", "privacy_row_way_back", "privacy_row_line",
                 "privacy_row_unlit",
                 "privacy_row_squares", "privacy_row_around",
-                "privacy_row_overpass", "privacy_row_lists",
+                "privacy_row_overpass", "privacy_row_lists", "privacy_row_planned",
                 "privacy_row_share", "privacy_row_recorded", "privacy_cameras_alone", "privacy_stays", "privacy_speech",
                 "privacy_basis",
                 "privacy_countries", "privacy_retention", "privacy_rights", "privacy_children", "privacy_changes",

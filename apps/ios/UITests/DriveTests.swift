@@ -484,6 +484,78 @@ final class DriveTests: XCTestCase {
         XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 10))
     }
 
+    /// Two lines of one file become two routes, which go in a folder, are compared, shared and planned.
+    func testRoutesAreKeptInAFolderComparedSharedAndPlanned() throws {
+        launch("en-US", ["-agreed", "4", "-lookups", "ask"])
+        XCTAssertTrue(app.buttons["Where to?"].waitForExistence(timeout: 20))
+        let file = FileManager.default.temporaryDirectory.appending(path: "Two walks.gpx")
+        let lines = [("Along the river", 2.3200), ("By the gardens", 2.3250)].map { name, east in
+            let points = (0..<20).map { at in
+                "<trkpt lat=\"\(48.8610 - Double(at) * 0.0004)\" lon=\"\(east + Double(at) * 0.0011)\"/>"
+            }
+            return "<trk><name>\(name)</name><trkseg>\(points.joined())</trkseg></trk>"
+        }
+        try Data("<gpx version=\"1.1\">\(lines.joined())</gpx>".utf8).write(to: file)
+        app.open(file)
+        XCTAssertTrue(sees("This file has more than one line"))
+        picture("48-which-line")
+        tap("Each one as its own route")
+        XCTAssertTrue(sees("2 routes added to your list"))
+        app.alerts.buttons["Close"].tap()
+
+        tap("Your routes")
+        choose("Put in a folder", of: "Along the river")
+        let folder = app.textFields["New folder"]
+        XCTAssertTrue(folder.waitForExistence(timeout: 20))
+        folder.tap()
+        folder.typeText("Paris")
+        picture("49-new-folder")
+        tap("Save")
+        XCTAssertTrue(row("Paris").waitForExistence(timeout: 20))
+        XCTAssertTrue(row("Along the river").waitForExistence(timeout: 20))
+        picture("50-folders")
+
+        choose("Show as a QR code", of: "By the gardens")
+        XCTAssertTrue(sees("Read it with the camera"))
+        picture("51-qr-code")
+        app.buttons.matching(identifier: "Close").allElementsBoundByIndex.last { $0.isHittable }?.tap()
+
+        choose("Compare with another", of: "By the gardens")
+        XCTAssertTrue(sees("Which other route?"))
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Along the river'"))
+            .allElementsBoundByIndex.last { $0.isHittable }?.tap()
+        XCTAssertTrue(app.buttons["Open Along the river"].waitForExistence(timeout: 20))
+        sleep(4)
+        picture("52-compared")
+        tap("Close")
+
+        tap("More options")
+        let plans = app.buttons["Planned drives"].firstMatch
+        for _ in 0..<6 where !(plans.exists && plans.isHittable) { app.swipeUp() }
+        tap("Planned drives")
+        tap("Plan a drive")
+        tap("By the gardens")
+        XCTAssertTrue(app.buttons["Save"].waitForExistence(timeout: 20))
+        picture("53-plan-a-drive")
+        tap("Save")
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+        if allow.waitForExistence(timeout: 20) { allow.tap() }
+        XCTAssertTrue(sees("Leave: "))
+        picture("54-planned-drives")
+    }
+
+    private func row(_ name: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+    }
+
+    /// Something of the menu a route of the list has under a long press.
+    private func choose(_ action: String, of route: String) {
+        let row = row(route)
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "No route: \(route)")
+        row.press(forDuration: 1.2)
+        tap(action)
+    }
+
     /// Makes a street of a recorded answer one way, against the line.
     private func turnAround(_ street: String, in file: URL) throws {
         var answer = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])

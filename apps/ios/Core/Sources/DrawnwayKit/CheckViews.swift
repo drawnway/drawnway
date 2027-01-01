@@ -13,6 +13,7 @@ struct CheckCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if model.fixed != nil || model.route?.corrected == true { versions }
+            if !model.goneAround.isEmpty { goneAround }
             if let text = model.forbidden.text { warning(text) }
             switch model.correction {
             case .asking: ProgressView(L("route_fixing"))
@@ -42,6 +43,17 @@ struct CheckCard: View {
             Text(L("route_version_corrected")).tag(true)
         }
         .pickerStyle(.segmented)
+    }
+
+    private var goneAround: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(L("route_version_avoids")).font(.subheadline.weight(.semibold))
+            ForEach(model.goneAround.prefix(Self.most), id: \.key) { problem in
+                Label(problem.text, systemImage: "checkmark.circle.fill").font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     /// What the driver drives anyway stays in sight.

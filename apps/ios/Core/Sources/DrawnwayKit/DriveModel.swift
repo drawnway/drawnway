@@ -50,7 +50,20 @@ public final class DriveModel {
     @ObservationIgnored private var opening = 0
     var loading: Bool { opens > 0 }
     var calculating: Bool { wanted != nil }
-    var busy: Bool { loading || calculating || correction == .asking || owed || edits > 0 || locating }
+    var busy: Bool {
+        loading || calculating || correction == .asking || owed || edits > 0 || locating || bringing != nil
+    }
+    /// Several files on their way in, and how that ended until the driver has read it.
+    var bringing: BringProgress?
+    var brought: RoutesBrought?
+    /// A file with more than one line in it, until the driver says which.
+    var tracks: TrackQuestion?
+    /// Two routes looked at together, until the driver goes on to something else.
+    var comparing: Comparison?
+    let planned: PlannedDrives
+    /// The planned drive whose notice was touched, or that was picked in the list, until it is opened.
+    var dueID: UUID?
+    var due: PlannedDrive? { planned.all.first { $0.id == dueID } }
     /// A street was put on the list, and the routes are still to be calculated again.
     var owed = false
     /// Where the driver is was asked for, to lead them to the route.
@@ -81,6 +94,7 @@ public final class DriveModel {
     /// What the last way around was asked for.
     @ObservationIgnored var tried: [Told] = []
     var beside = Beside()
+    var around: WentAround?
     /// The look at the open route: first with what the phone has, then with what had to be asked for.
     @ObservationIgnored var looking: Task<Void, Never>?
     @ObservationIgnored var checking: Task<Void, Never>?
@@ -167,7 +181,8 @@ public final class DriveModel {
         let caches = URL.cachesDirectory.appending(path: "roadside")
         try self.init(
             settings: settings, shelf: RouteShelf(folder: support), roadside: Roadside(folder: caches),
-            service: RoadService.recorded ?? RoadService(), maps: OfflineMaps(store: store))
+            service: RoadService.recorded ?? RoadService(), maps: OfflineMaps(store: store),
+            reminders: PhoneReminders())
     }
 
     init(
@@ -180,6 +195,7 @@ public final class DriveModel {
         positions: (any PositionSource)? = nil,
         service: RoadService = RoadService(),
         maps: OfflineMaps? = nil,
+        reminders: any Reminding,
         lists: URL = URL.cachesDirectory.appending(path: "nearby")
     ) throws {
         self.maps = maps
@@ -192,6 +208,7 @@ public final class DriveModel {
         self.positions = positions ?? Positions()
         saved = SavedPlaces(folder: shelf.folder)
         trips = TripLog(folder: shelf.folder)
+        planned = PlannedDrives(folder: shelf.folder, reminders: reminders)
         let avoided = Avoided(folder: shelf.folder)
         self.avoided = avoided
         self.service = service
@@ -223,6 +240,8 @@ public final class DriveModel {
             take(core.speechFinished(id: id, succeeded: said, nowMs: self.now()))
         }
         settings.changed = { [weak self] in self?.applySettings() }
+        planned.clock = { [weak self] in self?.clock() ?? Date() }
+        reminders.opened = { [weak self] in self?.dueID = $0 }
         applySettings()
     }
 
@@ -243,6 +262,8 @@ public final class DriveModel {
         if unfinished == nil { settings.underway = nil }
         // Before the yes to the Terms no road is asked for.
         if settings.hasAgreed { await restoreDrawing() }
+        // After the rest, which a plan touched before the app had started must find in place.
+        if !planned.load() { Self.log.error("The planned drives could not be read") }
     }
 
     /// Opens a file the driver picked or another app handed over.
@@ -251,15 +272,30 @@ public final class DriveModel {
         await inTurn { model in
             do {
                 let brought = try await Self.read(file)
+                let name = file.deletingPathExtension().lastPathComponent
                 // A line that was brought is followed as it is, also one the app once calculated.
-                let bytes = try await Task.detached { broughtInRoute(bytes: brought) ?? brought }.value
-                await model.load(bytes, name: file.deletingPathExtension().lastPathComponent)
+                let (bytes, tracks) = try await Task.detached {
+                    (broughtInRoute(bytes: brought) ?? brought, try routeTracks(bytes: brought))
+                }.value
+                guard tracks.isEmpty else {
+                    if model.opening == model.request {
+                        model.tracks = TrackQuestion(bytes: brought, name: name, tracks: tracks)
+                    }
+                    return
+                }
+                await model.load(bytes, name: name)
             } catch let error as CoreError {
                 model.problem = error.text
             } catch {
                 model.problem = L("error_bad_file")
             }
         }
+    }
+
+    /// Opens a route that came some other way than as a file of its own.
+    func open(bytes: Data, name: String) async {
+        leaveRequest()
+        await inTurn { await $0.load(bytes, name: name) }
     }
 
     func open(_ kept: KeptRoute, reversed: Bool = false) async {
@@ -325,6 +361,8 @@ public final class DriveModel {
     func leaveRequest() -> Int {
         request += 1
         wanted = nil
+        comparing = nil
+        tracks = nil
         if correction == .asking { correction = .none }
         planner.stopCalculating()
         return request
@@ -454,6 +492,8 @@ public final class DriveModel {
             try await shelf.delete(kept.id)
             await maps?.forget(kept.id)
             nearby.forget(kept.id)
+            try? planned.forget(route: kept.id)
+            if comparing?.first.kept.id == kept.id || comparing?.second.kept.id == kept.id { comparing = nil }
             if route?.kept?.id == kept.id { closeRoute() }
             if unfinished?.id == kept.id { letUnfinishedGo() }
         } catch {
@@ -755,6 +795,7 @@ public final class DriveModel {
         trips.leaveOffer()
         planner.stopLooking()
         drivenWay = nil
+        comparing = nil
         goal = freely.on ? nil : plan?.place.point ?? route.flatMap(Self.place)
         nearby.close()
         arrived = nil
@@ -959,7 +1000,7 @@ public final class DriveModel {
 
     /// Reads a file that may be another app's, or still in the cloud. Waiting for it blocks a thread,
     /// so it has one of its own. A copy the system made for this app alone is removed afterwards.
-    nonisolated private static func read(_ file: URL) async throws -> Data {
+    nonisolated static func read(_ file: URL) async throws -> Data {
         try await withCheckedThrowingContinuation { answer in
             DispatchQueue.global(qos: .userInitiated).async {
                 let lent = file.startAccessingSecurityScopedResource()

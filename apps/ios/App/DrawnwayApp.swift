@@ -6,6 +6,9 @@ struct DrawnwayApp: App {
     /// One for the phone and the car, which may open without the phone.
     static let model = makeModel()
 
+    /// Before the app has started: a notice that was touched is handed over only to who listens by then.
+    init() { _ = Self.model }
+
     var body: some Scene {
         WindowGroup {
             RootView(model: Self.model) { scene, following in

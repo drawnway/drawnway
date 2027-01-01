@@ -371,6 +371,17 @@ final class Planner {
         return MarkedPart(place: place, name: Self.road(under: part.line, in: answers))
     }
 
+    /// How long the drive takes, or nothing when no service tells.
+    func time(from: Point, to: Point, options: RouteOptions) async -> TimeInterval? {
+        guard
+            let request = try? roadRouteRequest(
+                from: from, headingDeg: nil, stops: [], to: to, options: options, avoided: [], streets: []),
+            let answer = try? await service.route(request),
+            let way = try? roadChoices(answer: answer, name: "", stops: [], streets: [], options: options).first
+        else { return nil }
+        return way.timeS > 0 ? way.timeS : nil
+    }
+
     private static func isSilent(_ answer: Result<Data, RoadProblem>) -> Bool {
         if case .failure(let trouble) = answer { trouble == .unreachable || trouble == .refused } else { false }
     }

@@ -49,6 +49,14 @@ struct Told: Codable, Equatable, Sendable {
     }
 }
 
+/// What the corrected line of a route goes around, as it was made since the app was opened.
+struct WentAround: Equatable {
+    let id: UUID
+    let reversed: Bool
+    /// On the line as it was brought.
+    let problems: [RouteProblem]
+}
+
 /// How far the driver's yes to a way around got.
 enum Correction: Equatable {
     case none, asking, noneFound
@@ -144,6 +152,18 @@ extension DriveModel {
         let must = forbiddenOnes
         return problems.filter { found in
             must.contains(found) || !beside.asDrawn.contains { $0.isAbout(found) }
+        }
+    }
+
+    /// What the corrected line on the screen never enters. Not what it goes around only in part, which is told
+    /// with the problems it still has.
+    var goneAround: [RouteProblem] {
+        guard let route, route.corrected, checked?.load == route.info.load, let around, around.id == route.kept?.id,
+            around.reversed == route.reversed
+        else { return [] }
+        let left = problems
+        return around.problems.filter { was in
+            !left.contains { $0.kind == was.kind && $0.refused == was.refused && $0.road == was.road }
         }
     }
 
@@ -430,6 +450,13 @@ extension DriveModel {
             }
             guard mine == request else { return }
             correction = .none
+            if let id = route.kept?.id {
+                // What an earlier correction of the same line went around it still does.
+                let before = route.corrected && around?.id == id ? around?.problems ?? [] : []
+                let stays = made.noWayAround + made.notAsked
+                around = WentAround(
+                    id: id, reversed: backwards, problems: before + yes.filter { !stays.contains($0) })
+            }
             // Also when it takes the place of a corrected line.
             if let kept = self.route?.kept { await open(kept, reversed: backwards) }
         } catch {

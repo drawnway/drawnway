@@ -69,6 +69,12 @@ public struct MapScene: Equatable {
             (others, problems, pinned) = ([], [], [])
             dots = drawer.drawing.selected.map { [drawer.drawing.trace.spots[$0].at] } ?? []
         }
+        if let two = model.comparing, !model.driving, !inCar {
+            route = two.first.info
+            others = [two.second.info.geometry]
+            (marks, drawn) = (nil, nil)
+            (problems, pinned, dots) = ([], [], [])
+        }
         showsHere = model.locationAllowed
         hereAsked = model.hereAsked
         northUp = model.settings.northUp
@@ -96,8 +102,11 @@ public struct RootView<Map: View>: View {
     private let map: (MapScene, Binding<Bool>) -> Map
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.verticalSizeClass) private var height
+    @Environment(\.scenePhase) private var phase
     /// A file handed over before the Terms were agreed to.
     @State private var waiting: URL?
+    /// What waits would take the place of the route on the screen, or of how the trip went.
+    @State private var asksToReplace = false
     @State private var following = true
     @State private var picking = false
     @State private var looking: PlacePurpose?
@@ -126,13 +135,13 @@ public struct RootView<Map: View>: View {
             .task { await model.start() }
             .onOpenURL { file in
                 // Nor does it take the place of a trip or of what is being drawn.
-                if model.settings.hasAgreed, model.settings.toured, model.drawer == nil, !model.driving {
-                    open(file)
-                } else {
-                    waiting = file
-                }
+                waiting = file
+                openWaiting()
             }
+            .onChange(of: model.due, initial: true) { openWaiting() }
             .onReceive(timeChanges) { _ in model.tellTime() }
+            // The driver may be back from allowing the notices.
+            .onChange(of: phase) { if phase == .active { model.planned.remindAgain() } }
     }
 
     @ViewBuilder private var content: some View {
@@ -151,7 +160,7 @@ public struct RootView<Map: View>: View {
         model.settings.toured = true
         Task {
             await model.restoreDrawing()
-            guard waiting == nil, model.drawer == nil else { return openWaiting() }
+            guard waiting == nil, model.due == nil, model.drawer == nil else { return openWaiting() }
             go(on: end)
         }
     }
@@ -172,12 +181,31 @@ public struct RootView<Map: View>: View {
     }
 
     private func openWaiting() {
-        guard let waiting, model.drawer == nil, !model.driving else { return }
-        open(waiting)
-        self.waiting = nil
+        guard waiting != nil || model.due != nil else { return }
+        guard model.settings.hasAgreed, model.settings.toured, model.drawer == nil, !model.driving else { return }
+        // Opened under another screen it would not be seen. This is called again when that one is gone.
+        guard !covered else {
+            (looking, showsPlaces, showsRoutes, showsSettings, showsNearby) = (nil, false, false, false, false)
+            return
+        }
+        if model.route != nil || model.arrived != nil { asksToReplace = true } else { takeWaiting() }
     }
 
-    private func open(_ file: URL) { Task { await model.open(file: file) } }
+    private func takeWaiting() {
+        if let waiting {
+            self.waiting = nil
+            Task {
+                if RouteLinks.isOne(waiting) {
+                    await model.open(link: waiting)
+                } else {
+                    await model.open(file: waiting)
+                }
+            }
+        } else if let due = model.due {
+            model.dueID = nil
+            Task { await model.open(due) }
+        }
+    }
 
     private var timeChanges: some Publisher<Notification, Never> {
         let center = NotificationCenter.default
@@ -201,17 +229,17 @@ public struct RootView<Map: View>: View {
             tall = $0
         }
         .modifier(DrawQuestions(model: model))
-        .sheet(isPresented: $showsRoutes) { RoutesSheet(model: model) }
-        .sheet(item: $looking, onDismiss: model.planner.forgetSearch) {
+        .sheet(isPresented: $showsRoutes, onDismiss: openWaiting) { RoutesSheet(model: model) }
+        .sheet(item: $looking, onDismiss: searched) {
             PlacesSheet(model: model, planner: model.planner, purpose: $0)
         }
-        .sheet(isPresented: $showsPlaces) { SavedPlacesSheet(model: model) }
-        .sheet(isPresented: $showsNearby) { NearbySheet(model: model) }
+        .sheet(isPresented: $showsPlaces, onDismiss: openWaiting) { SavedPlacesSheet(model: model) }
+        .sheet(isPresented: $showsNearby, onDismiss: openWaiting) { NearbySheet(model: model) }
         // What was drawn and saved, or is driven, is not to give way to what was asked for before it.
         .onChange(of: model.route?.info.load) { if model.drawer != nil { toured = .home } }
         .onChange(of: model.driving) { _, driving in if driving { toured = .home } }
         .onChange(of: model.drawer == nil && !model.driving) {
-            if waiting != nil { toured = .home }
+            if waiting != nil || model.due != nil { toured = .home }
             openWaiting()
             if !showsSettings { goOn() }
         }
@@ -220,11 +248,19 @@ public struct RootView<Map: View>: View {
         .onChange(of: following) { _, back in if back, model.driving { model.nearby.unpin() } }
         .modifier(PressedPlace(model: model))
         // Nothing else opens while the sheet is still closing.
-        .sheet(isPresented: $showsSettings, onDismiss: goOn) {
+        .sheet(isPresented: $showsSettings, onDismiss: leftSettings) {
             SettingsSheet(model: model, settings: model.settings) { toured = $0 }
         }
-        .fileImporter(isPresented: $picking, allowedContentTypes: Self.fileTypes) { picked in
-            if case .success(let file) = picked { open(file) }
+        .fileImporter(
+            isPresented: $picking, allowedContentTypes: Self.fileTypes, allowsMultipleSelection: true
+        ) { picked in
+            if case .success(let files) = picked { Task { await model.open(files: files) } }
+        }
+        .alert(L("received_route_title"), isPresented: $asksToReplace) {
+            Button(L("open_received"), action: takeWaiting)
+            Button(L("cancel"), role: .cancel) { (waiting, model.dueID) = (nil, nil) }
+        } message: {
+            Text(L("received_route_text"))
         }
         .alert(L("lookups_title"), isPresented: .constant(asksLookups)) {
             Button(L("lookups_allow")) { model.allowLookups(true) }
@@ -232,7 +268,8 @@ public struct RootView<Map: View>: View {
         } message: {
             Text(L("lookups_body"))
         }
-        .problems(model, covered: looking != nil || showsPlaces || showsRoutes || showsSettings || showsNearby)
+        .problems(model, covered: covered)
+        .bringsIn(model, covered: covered)
         .onChange(of: model.driving, initial: true) { _, driving in
             following = true
             #if os(iOS)
@@ -240,6 +277,20 @@ public struct RootView<Map: View>: View {
             #endif
         }
     }
+
+    private func searched() {
+        model.planner.forgetSearch()
+        openWaiting()
+    }
+
+    private func leftSettings() {
+        if waiting != nil || model.due != nil { toured = .home }
+        openWaiting()
+        goOn()
+    }
+
+    /// Under another screen nothing more can be shown.
+    private var covered: Bool { looking != nil || showsPlaces || showsRoutes || showsSettings || showsNearby }
 
     private var cardsOver: some View {
         VStack(spacing: 10) {
@@ -354,7 +405,7 @@ public struct RootView<Map: View>: View {
         .frame(maxHeight: whole)
         .layoutPriority(1)
         .overlay {
-            if model.busy, !model.driving {
+            if model.busy, !model.driving, model.bringing == nil {
                 ProgressView(model.loading ? L("loading_route") : L("road_finding")).padding().background(
                     .regularMaterial, in: .capsule)
             }
@@ -377,8 +428,14 @@ public struct RootView<Map: View>: View {
             DrawPanel(model: model, drawer: drawer).id(drawer.id)
         } else if let marker = model.marker {
             MarkingPanel(model: model, marker: marker)
+        } else if let two = model.comparing {
+            ComparePanel(model: model, two: two)
         } else if let totals = model.arrived {
-            ArrivalPanel(totals: totals, units: model.settings.units) { model.closeArrival() }
+            ArrivalPanel(totals: totals, units: model.settings.units, next: model.nextStage) { next in
+                Task { await model.open(next) }
+            } close: {
+                model.closeArrival()
+            }
         } else if let pin = model.shownNearby?.pin {
             PinnedPanel(model: model, place: pin) {
                 model.nearby.unpin()

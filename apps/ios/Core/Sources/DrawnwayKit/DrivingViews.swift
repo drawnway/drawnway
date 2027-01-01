@@ -253,6 +253,9 @@ private struct SpeedCircle: View {
 struct ArrivalPanel: View {
     let totals: TripTotals
     let units: Units
+    /// The next stage of the journey, where there is one.
+    let next: KeptRoute?
+    let open: (KeptRoute) -> Void
     let close: () -> Void
 
     var body: some View {
@@ -263,7 +266,12 @@ struct ArrivalPanel: View {
                 Text(L("trip_speeds", speed(totals.averageKph), speed(totals.topKph)))
             }
             .foregroundStyle(.secondary)
-            Button(L("close"), action: close).buttonStyle(MainButton())
+            if let next {
+                Button(L("stage_next", next.name)) { open(next) }.buttonStyle(MainButton())
+                Button(L("close"), action: close).buttonStyle(SideButton())
+            } else {
+                Button(L("close"), action: close).buttonStyle(MainButton())
+            }
         }
     }
 

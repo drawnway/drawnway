@@ -126,8 +126,12 @@ final class WayBack {
             let first = try await firstAnswer(body)
             let on = await places(on: first)
             var better = await withNoLoop(first)
-            // A way with no loop is not worth a street the driver avoids.
-            if let other = better, !Set(await places(on: other)).isSubset(of: on) { better = nil }
+            var onBetter: [String] = []
+            if let other = better {
+                onBetter = await places(on: other)
+                // A way with no loop is not worth a street the driver avoids.
+                if !Set(onBetter).isSubset(of: on) { better = nil }
+            }
             try Task.checkCancellation()
             let taken =
                 if let better {
@@ -137,8 +141,9 @@ final class WayBack {
                 }
             handOn(taken.update)
             if !taken.path.isEmpty {
-                if on != entered, !on.isEmpty { enters(on) }
-                entered = on
+                let onTaken = taken.past ? onBetter : on
+                if onTaken != entered, !onTaken.isEmpty { enters(onTaken) }
+                entered = onTaken
                 return .success(taken.path)
             }
             return .failure(Nothing(problem: request(past: nil) == nil ? nil : .noWay))

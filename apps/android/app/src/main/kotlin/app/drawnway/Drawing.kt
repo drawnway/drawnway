@@ -74,6 +74,20 @@ internal data class Trace(
     val legs: List<DrawnLeg> = emptyList(),
 ) {
     val points: List<Point> by lazy { spots.map { it.at } }
+
+    /**
+     * A marked end that a longer route goes past is a stop on the way like the others, and can be one
+     * too many. It is the one to lose its mark: the stops [before] stay.
+     */
+    fun withinStops(before: Trace): Trace {
+        if (stopsOnTheWay <= MAX_STOPS) return this
+        val stops = (1 until spots.lastIndex).filter { spots[it].stop }
+        // The route can pass twice by the place of an end: the end is the one nearest to its side.
+        val start = before.spots.firstOrNull()?.takeIf { it != spots.first() }
+        val end = before.spots.lastOrNull()?.takeIf { it != spots.last() }
+        val extra = stops.lastOrNull { spots[it] == end } ?: stops.firstOrNull { spots[it] == start } ?: stops.last()
+        return copy(spots = spots.mapIndexed { at, spot -> if (at == extra) spot.copy(stop = false) else spot })
+    }
 }
 
 /** A leg to ask the route service for. */
@@ -230,7 +244,7 @@ internal data class Drawing(
         select: Int?,
     ): Drawing =
         copy(
-            trace = next,
+            trace = next.withinStops(trace),
             past = (past + trace).takeLast(MAX_UNDO),
             future = emptyList(),
             nextLeg = nextLeg + made,

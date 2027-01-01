@@ -153,7 +153,7 @@ internal class RoadAsk(
         val ends = endsOn(way, answer)
         if (answer is PlanAnswer.Failed) return PlanAnswer.Failed(answer.problem, answer.blocked, ends)
         val routes = offFloods(outOfEmissionZones(answer as PlanAnswer.Routes, way, away, own.size), way, away, own.size)
-        val entered = withContext(compute) { routes.choices.map { offRefused.entered(it.gpx) } }
+        val entered = withContext(compute) { routes.choices.map(offRefused::entered) }
         // Nothing is looked for on the road, and what was met before the trip still floods.
         return routes.with(entered = entered, endsOn = ends, floods = if (driving) plan.floodsToKeepOff() else routes.floods)
     }
@@ -246,7 +246,7 @@ internal class RoadAsk(
         val answer = once(way, request, away, explain = false) as? PlanAnswer.Routes ?: return null
         // Another way along a street to avoid would be no better.
         val clear = lowEmission.clearOf(answer.choices.filter { it.stillAlong.isEmpty() })
-        val entered = withContext(compute) { clear.map { offRefused.entered(it.gpx) } }
+        val entered = withContext(compute) { clear.map(offRefused::entered) }
         return OtherWays(clear, entered, met = answer.choices.map { it.gpx })
     }
 
@@ -299,8 +299,8 @@ internal class RoadAsk(
         val found = freely(way, plan.streets, plan.streets + near)
         return withContext(compute) {
             found.map {
-                val entered = (offRefused.entered(it.gpx) + refused.along(it, near)).distinctBy(Entered::refused)
-                BlockedWay(it, entered, offRefused.stretches(it.gpx) + it.partsOn(near))
+                val entered = (offRefused.entered(it) + refused.along(it, near)).distinctBy(Entered::refused)
+                BlockedWay(it, entered, offRefused.stretches(it) + it.partsOn(near))
             }
         }
     }
@@ -399,7 +399,9 @@ internal class RoadAsk(
             if (stops == null) {
                 PlanAnswer.Failed(Problem.RoadService)
             } else {
-                PlanAnswer.Routes(roadChoices(bytes.direct(), name, stops.map { Place(it.name, it.point) }, away, options), stops, away)
+                val places = stops.map { Place(it.name, it.point) }
+                val parts = state.value.refusedNow().partsOfStreets()
+                PlanAnswer.Routes(roadChoices(bytes.direct(), name, places, away, options, parts), stops, away)
             }
         } catch (_: CoreException) {
             PlanAnswer.Failed(Problem.NoRoad)

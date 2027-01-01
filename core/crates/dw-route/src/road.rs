@@ -7,7 +7,7 @@ use dw_geo::{LatLng, Meters, Nearby, Polyline, Seconds, SegmentIndex};
 use roxmltree::Node;
 use serde_json::Value;
 
-use crate::avoid_street::{NamedStretch, stretches_of_leg};
+use crate::avoid_street::{NamedStretch, distances, stretches_of_leg};
 use crate::curves::curviest_first;
 use crate::end_street::{end_street, with_end_street};
 use crate::gpx::write_name;
@@ -251,18 +251,23 @@ fn choice(
 /// The roads the legs of a route run along. A leg whose shape cannot be read names none.
 fn named_roads(trip: &Value) -> Vec<NamedStretch> {
     let legs = trip.get("legs").and_then(Value::as_array);
-    legs.into_iter()
-        .flatten()
-        .filter(|leg| leg.get("maneuvers").is_some())
-        .flat_map(|leg| {
-            let mut shape = Vec::new();
-            let encoded = leg.get("shape").and_then(Value::as_str).unwrap_or_default();
-            match decode_shape(encoded, &mut shape) {
-                Ok(()) => stretches_of_leg(leg, &shape),
-                Err(_) => Vec::new(),
-            }
-        })
-        .collect()
+    let mut driven = 0.0;
+    let mut roads = Vec::new();
+    for leg in legs.into_iter().flatten() {
+        let mut shape = Vec::new();
+        let encoded = leg.get("shape").and_then(Value::as_str).unwrap_or_default();
+        if decode_shape(encoded, &mut shape).is_err() {
+            continue;
+        }
+        let of_leg = stretches_of_leg(leg, &shape);
+        roads.extend(of_leg.into_iter().map(|road| NamedStretch {
+            from: driven + road.from,
+            to: driven + road.to,
+            ..road
+        }));
+        driven += distances(&shape).last().copied().unwrap_or_default();
+    }
+    roads
 }
 
 /// Adds the stops to a written route file, as waypoints before its track.

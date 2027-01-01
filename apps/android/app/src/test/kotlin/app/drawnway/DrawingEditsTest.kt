@@ -59,6 +59,44 @@ class DrawingEditsTest {
     }
 
     @Test
+    fun `a marked end that a longer route goes past is not one stop too many`() {
+        val points = List(MAX_STOPS + 2) { Point(48.85 + it * 0.001, 2.35) }
+        // The end first: with every stop on the way marked it could not be.
+        val full =
+            points.indices
+                .drop(1)
+                .reversed()
+                .fold(drawn(*points.toTypedArray())) { drawing, index -> drawing.toggleStop(index) }
+        val (added, byHand) = full.add(LOUVRE) to full.addByHand(listOf(LOUVRE))
+
+        for (longer in listOf(added, byHand)) {
+            val between =
+                longer.trace.spots
+                    .drop(1)
+                    .dropLast(1)
+            assertEquals(List(MAX_STOPS) { true } + false, between.map { it.stop })
+        }
+        // The other end goes inside when the route is begun from somewhere else.
+        val marked = drawn(*points.toTypedArray()).toggleStop(0)
+        val fromStart =
+            points.indices
+                .drop(1)
+                .dropLast(1)
+                .fold(marked) { drawing, index -> drawing.toggleStop(index) }
+        val joined = fromStart.joined(Spot(TOWER), join = null).trace.spots
+        assertEquals(listOf(false) + List(MAX_STOPS) { true }, joined.drop(1).dropLast(1).map { it.stop })
+        // Also when one of the stops is where the route began.
+        val twice = points.toList().dropLast(2) + points.first() + points.last()
+        val round =
+            twice.indices
+                .drop(1)
+                .dropLast(1)
+                .fold(drawn(*twice.toTypedArray()).toggleStop(0), Drawing::toggleStop)
+        val again = round.joined(Spot(TOWER), join = null).trace.spots
+        assertEquals(listOf(false) + List(MAX_STOPS) { true }, again.drop(1).dropLast(1).map { it.stop })
+    }
+
+    @Test
     fun `redo brings back what undo took, until something else is changed`() {
         val undone = three.undo()
 

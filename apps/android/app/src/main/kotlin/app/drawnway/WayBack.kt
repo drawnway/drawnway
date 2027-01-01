@@ -2,15 +2,19 @@ package app.drawnway
 
 import android.util.Log
 import androidx.annotation.StringRes
+import app.drawnway.core.AvoidedStreet
 import app.drawnway.core.Core
 import app.drawnway.core.CoreException
 import app.drawnway.core.DriveState
 import app.drawnway.core.KeptOff
 import app.drawnway.core.Point
+import app.drawnway.core.RefusedEntry
+import app.drawnway.core.RoadChoice
 import app.drawnway.core.RouteOptions
 import app.drawnway.core.Update
 import app.drawnway.core.WayBackAnswer
 import app.drawnway.core.WayBackMode
+import app.drawnway.core.roadChoices
 import app.drawnway.core.roadLeg
 import app.drawnway.core.wayBackSparesALoop
 import app.drawnway.nav.RoadAnswer
@@ -271,11 +275,47 @@ internal class WayBackChoices(
     val options: RouteOptions,
     /** All it keeps off: the roads and streets of the driver. Anything else to leave out goes in here. */
     val off: KeptOff,
+    /** The list [off] was made from, to tell what of it a way still goes through. */
+    val refused: List<RefusedEntry> = emptyList(),
 )
 
 internal fun UiState.wayBackChoices(): WayBackChoices {
     val entries = refusedNow()
-    return WayBackChoices(preferences.routeOptions, KeptOff(entries.spots().map { it.point }, entries.wholeStreets()))
+    // With no point nothing more is kept off for a part. Its name makes the answer name the roads.
+    val parts = entries.partsOfStreets().mapNotNull { it.name }.map { AvoidedStreet(it, emptyList(), emptyList()) }
+    return WayBackChoices(preferences.routeOptions, KeptOff(entries.spots().map { it.point }, entries.wholeStreets() + parts), entries)
+}
+
+/** Keeps nothing off. A request with it asks for the names of the roads, by which an avoided street on the way is told. */
+internal fun KeptOff.byNameOnly() = KeptOff(emptyList(), streets.map { AvoidedStreet(it.name, emptyList(), emptyList()) })
+
+/** What the core reads of an answer that has a way back. */
+internal class WayBackRead(
+    val line: (ByteArray) -> List<Point>,
+    /** The same way with the avoided streets it runs along, by the names of its roads. */
+    val choice: (ByteArray, WayBackChoices) -> RoadChoice?,
+)
+
+private val nativeRead =
+    WayBackRead(
+        line = { bytes -> quietly { roadLeg(bytes.direct()) }.orEmpty() },
+        choice = { bytes, asked ->
+            val parts = asked.refused.partsOfStreets()
+            quietly { roadChoices(bytes.direct(), "", emptyList(), asked.off.streets, asked.options, parts) }?.firstOrNull()
+        },
+    )
+
+/** What the driver avoids on the way of an answer: the places by its line, and the streets by their names. */
+internal fun OffRefused.enteredBy(
+    answer: ByteArray,
+    asked: WayBackChoices,
+    read: WayBackRead = nativeRead,
+): List<Entered> {
+    val streets = asked.off.streets
+    val byName = streets.isNotEmpty() || asked.refused.partsOfStreets().isNotEmpty()
+    val choice = if (byName) read.choice(answer, asked) else null
+    if (choice == null) return entered(read.line(answer))
+    return (entered(read.line(answer)) + named(choice.refusedParts) + asked.refused.along(choice, streets)).distinct()
 }
 
 internal fun nativeWayBackCore(
@@ -300,7 +340,7 @@ internal fun nativeWayBackCore(
         val now = choices()
         val body = { off: KeptOff -> quietly { core()?.wayBackRequest(now.options, off, past) } }
         body(now.off)?.let { around ->
-            val through = if (offRefused.keepsOff) body(KeptOff(emptyList(), emptyList())) else null
+            val through = if (offRefused.keepsOff) body(now.off.byNameOnly()) else null
             WayBackRequest(offRefused.off(around), through)
         }
     }
@@ -313,7 +353,7 @@ internal fun nativeWayBackCore(
         takeEither = { bytes, past -> take { now -> takeEitherWayBack(bytes.direct(), past.direct(), now) } },
         asked = { tell { now -> wayBackAsked(now) } },
         failed = { tell { now -> wayBackFailed(now) } },
-        entered = { bytes -> withContext(compute) { offRefused.entered(quietly { roadLeg(bytes.direct()) }.orEmpty()) } },
+        entered = { bytes -> withContext(compute) { offRefused.enteredBy(bytes, choices()) } },
     )
 }
 

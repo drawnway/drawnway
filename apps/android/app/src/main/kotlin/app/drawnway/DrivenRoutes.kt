@@ -19,6 +19,9 @@ private const val TAG = "DrivenRoutes"
 /** How often a drive under way is kept, in case the system closes the app before it ends. */
 private const val KEEP_EVERY_MS = 60_000L
 
+/** Less than this is no way to drive again. The core says the same of a whole one. */
+private const val SHORTEST_M = 100.0
+
 /** What the core has of a drive. */
 internal class DrivenCore(
     /** The whole of the last one, as a route file. Null when a stretch was not seen. */
@@ -95,7 +98,7 @@ internal class DrivenRoutes(
         val asked = trip()
         val offered = state.getAndUpdate { it.keepingDriven() }.driven == DrivenWay.Offered
         val file = if (offered) quietly { core.whole() } else null
-        val parts = if (file == null) quietly { core.parts() }.orEmpty() else emptyList()
+        val parts = if (file == null) stretches() else emptyList()
         val writing = keeping
         scopes.lasting.launch {
             writing?.cancelAndJoin()
@@ -119,6 +122,12 @@ internal class DrivenRoutes(
             }
         }
     }
+
+    /** The core gives up a way in very many pieces. What it still has of it is worth completing. */
+    private fun stretches(): List<List<Point>> =
+        quietly { core.parts() }.orEmpty().ifEmpty {
+            quietly { core.soFar() }.orEmpty().takeIf { seen -> seen.sumOf(::lengthMeters) >= SHORTEST_M }.orEmpty()
+        }
 
     /** Nothing takes the place of the next trip, nor of what was opened since. */
     private fun showIfFree(
@@ -159,8 +168,13 @@ internal class DrivenRoutes(
 /** The stretches driven as they were seen, and a road to be found from the end of each to the next. */
 internal fun drawingOfParts(parts: List<List<Point>>): Drawing =
     parts.fold(Drawing()) { drawing, part ->
-        // The first stretch starts the drawing. A road leads to where each other one begins.
-        val there = if (drawing.trace.spots.isEmpty()) drawing else drawing.add(part.first())
+        // The first stretch starts the drawing. A road leads to where each other one begins, unless it
+        // goes on from the end of the one before.
+        val last =
+            drawing.trace.spots
+                .lastOrNull()
+                ?.at
+        val there = if (last == null || last == part.first()) drawing else drawing.add(part.first())
         there.addByHand(part)
     }
 

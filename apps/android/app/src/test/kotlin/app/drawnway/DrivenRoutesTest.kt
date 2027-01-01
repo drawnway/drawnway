@@ -30,6 +30,7 @@ class DrivenRoutesTest {
     private val app = CoroutineScope(dispatcher + Job())
     private val drafted = mutableListOf<Drawing>()
     private var parts = emptyList<List<Point>>()
+    private var soFar = emptyList<List<Point>>()
     private var trip = 1
 
     @get:Rule
@@ -51,7 +52,7 @@ class DrivenRoutesTest {
         DrivenRoutes(
             state,
             DrivenScopes(app, scope, dispatcher, dispatcher),
-            DrivenCore({ byteArrayOf(1) }, { parts }, { parts }),
+            DrivenCore({ byteArrayOf(1) }, { parts }, { soFar.ifEmpty { parts } }),
             keep = { _, name -> "id".also { kept.add(name) } },
             open = { opened += it },
             complete = { completed += it },
@@ -84,6 +85,42 @@ class DrivenRoutesTest {
         assertEquals(listOf(parts.single()), completed.map { it.trace.line() })
         assertEquals(NAME, completed.single().name)
         assertEquals(0, kept.size)
+    }
+
+    @Test
+    fun `one in more pieces than the core offers is not thrown away`() {
+        soFar = List(40) { listOf(Point(0.1 * it, 0.0), Point(0.1 * it, 0.005), Point(0.1 * it, 0.01)) }
+        ended(DrivenWay.None)
+        scope.runCurrent()
+
+        assertEquals(NAME, completed.single().name)
+        assertEquals(true, completed.single().incomplete)
+        // Each piece is in it, as it was driven.
+        val drawn =
+            completed
+                .single()
+                .trace.legs
+                .filterIsInstance<DrawnLeg.ByHand>()
+        assertEquals(soFar, drawn.map { it.line })
+        assertEquals(null, state.value.problem)
+    }
+
+    @Test
+    fun `a piece that goes on from the one before has no road between them`() {
+        val (here, there, beyond) = List(3) { Point(0.0, 0.01 * it) }
+        val drawing = drawingOfParts(listOf(listOf(here, there), listOf(there, beyond)))
+
+        assertEquals(listOf(listOf(here, there), listOf(there, beyond)), drawing.trace.legs.map { (it as DrawnLeg.ByHand).line })
+    }
+
+    @Test
+    fun `one that hardly moved has nothing to keep`() {
+        soFar = listOf(listOf(Point(0.0, 0.0), Point(0.0, 0.0002)))
+        ended(DrivenWay.None)
+        scope.runCurrent()
+
+        assertEquals(0, completed.size)
+        assertEquals(Problem.NothingRecorded, state.value.problem)
     }
 
     @Test

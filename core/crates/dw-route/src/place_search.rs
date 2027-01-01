@@ -12,6 +12,8 @@ use crate::provider::{FoundPlace, MAX_PLACES, found_place, places_in};
 
 /// Two parts of one street or park this near to each other are the same to a driver.
 const SAME_PLACE_M: f64 = 5_000.0;
+/// A station is drawn with a point for each platform and entrance, all with its name.
+const SAME_STATION_M: f64 = 500.0;
 /// Two answers give one place at the very same spot.
 const SAME_SPOT_M: f64 = 1.0;
 /// Shorter words, as "de", say nothing about how a name is spelled.
@@ -99,6 +101,8 @@ struct Candidate {
     city: Option<String>,
     /// A town the text is the name of. Who types "Campinas" does not mean the street called so nearby.
     is_named_town: bool,
+    /// A stop, or the shelter of one. Two that look the same on the screen are one.
+    is_by_a_stop: bool,
     /// What it is, when it is of a kind drawn in several parts, each with the name of the whole.
     part_of: Option<String>,
     kind: Kind,
@@ -384,12 +388,14 @@ fn candidate(feature: &Value, wanted: &Wanted, around: Option<LatLng>) -> Option
             Kind::Other
         },
         is_named_town: kind == "place" && is_town && words(&place.name) == *wanted,
-        part_of: (!is_stop
+        is_by_a_stop: is_stop || value == "shelter",
+        part_of: ((!is_stop || kind == "railway")
             && matches!(
                 kind,
-                "highway" | "leisure" | "landuse" | "natural" | "waterway" | "place"
+                "highway" | "leisure" | "landuse" | "natural" | "waterway" | "place" | "railway"
             ))
-        .then(|| kind.to_owned()),
+        .then(|| kind.to_owned())
+        .or_else(|| (value == "train_station").then(|| "railway".to_owned())),
         city: of("city").map(str::to_owned),
         away: around.map(|around| around.distance_to(place.position)),
         place,
@@ -455,13 +461,15 @@ pub fn meant_word(typed: &str, uses: u32, known: &[(String, u32)]) -> Option<Str
         .map(|(word, _)| word.to_owned())
 }
 
-/// Two parts of one street or park, or one place that both answers have.
+/// Two parts of one street, park or station, or one place that both answers have.
 fn same_place(a: &Candidate, b: &Candidate) -> bool {
     let apart = a.place.position.distance_to(b.place.position).get();
-    let near = if a.part_of.is_some() && a.part_of == b.part_of {
-        SAME_PLACE_M
-    } else {
-        SAME_SPOT_M
+    let near = match &a.part_of {
+        // The stops of a street, one on each side: nothing on the screen tells them apart.
+        _ if a.is_by_a_stop && b.is_by_a_stop && a.place.detail == b.place.detail => SAME_STATION_M,
+        Some(kind) if a.part_of == b.part_of && kind == "railway" => SAME_STATION_M,
+        Some(_) if a.part_of == b.part_of => SAME_PLACE_M,
+        _ => SAME_SPOT_M,
     };
     a.place.name == b.place.name
         && (a.city == b.city || a.city.is_none() || b.city.is_none())
@@ -749,6 +757,45 @@ mod tests {
         assert_eq!(
             names(&found, "campinas", here()),
             ["Campinas", "Alameda Campinas"]
+        );
+    }
+
+    /// The map has a station, and a point where the trains of each way stop.
+    #[test]
+    fn a_station_and_its_platforms_are_one_place_and_two_stations_of_a_name_are_not() {
+        let station = ("railway", "station");
+        let found = [
+            feature("Museum", "A", station, (-23.5620, -46.6560)),
+            feature("Museum", "A", ("railway", "platform"), (-23.5621, -46.6563)),
+            feature("Museum", "A", ("railway", "stop"), (-23.5619, -46.6557)),
+            feature("Museum", "A", station, (-23.5820, -46.6560)),
+        ];
+        assert_eq!(names(&found, "museum", here()).len(), 2);
+    }
+
+    #[test]
+    fn the_building_of_a_station_and_the_stops_on_both_sides_of_a_street_are_not_told_twice() {
+        let stop = ("highway", "bus_stop");
+        let found = [
+            feature("Museum", "A", ("railway", "station"), (-23.5620, -46.6560)),
+            feature(
+                "Museum",
+                "A",
+                ("building", "train_station"),
+                (-23.5625, -46.6570),
+            ),
+            feature("Museum Square", "A", stop, (-23.5630, -46.6560)),
+            feature(
+                "Museum Square",
+                "A",
+                ("amenity", "shelter"),
+                (-23.5645, -46.6560),
+            ),
+            feature("Museum Square", "A", stop, (-23.5745, -46.6560)),
+        ];
+        assert_eq!(
+            names(&found, "museum", here()),
+            ["Museum", "Museum Square", "Museum Square"]
         );
     }
 

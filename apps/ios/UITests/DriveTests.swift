@@ -44,7 +44,10 @@ final class DriveTests: XCTestCase {
     private func tap(_ name: String) {
         let button = app.buttons[name].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 20), "No button: \(name)")
-        button.tap()
+        if button.isHittable { return button.tap() }
+        // One of the same name can lie under the sheet that is open.
+        let seen = app.buttons.matching(identifier: name).allElementsBoundByIndex.last { $0.isHittable }
+        (seen ?? button).tap()
     }
 
     private func sees(_ text: String, within seconds: Double = 20) -> Bool {
@@ -518,7 +521,7 @@ final class DriveTests: XCTestCase {
         choose("Show as a QR code", of: "By the gardens")
         XCTAssertTrue(sees("Read it with the camera"))
         picture("51-qr-code")
-        app.buttons.matching(identifier: "Close").allElementsBoundByIndex.last { $0.isHittable }?.tap()
+        tap("Close")
 
         choose("Compare with another", of: "By the gardens")
         XCTAssertTrue(sees("Which other route?"))
@@ -544,8 +547,9 @@ final class DriveTests: XCTestCase {
         picture("54-planned-drives")
     }
 
+    /// A row of a list. The first screen, under it, can have a button of the same name.
     private func row(_ name: String) -> XCUIElement {
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        app.collectionViews.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
     }
 
     /// Something of the menu a route of the list has under a long press.

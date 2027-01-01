@@ -134,6 +134,20 @@ struct CarFaceTests {
         model.carStop()
     }
 
+    @Test func aRouteTurnedAroundOnThePhoneIsNotStartedFromTheCar() async throws {
+        let model = try corner.model(ready(), positions: positions)
+        await model.open(file: try corner.file())
+        guard case .offer(let offer) = model.carFace else {
+            Issue.record("Not offered: \(model.carFace)")
+            return
+        }
+        let turning = Task { await model.turnAround() }
+        while !model.loading { await Task.yield() }
+        await model.carStart(offer.chosen, of: offer)
+        await turning.value
+        #expect(!model.driving && model.route?.reversed == true)
+    }
+
     @Test func aClosedOfferStaysClosedWhenAWayWasStillBeingRead() async throws {
         let model = try corner.model(ready(), positions: positions)
         await model.open(file: try corner.file())

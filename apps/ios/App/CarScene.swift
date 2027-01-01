@@ -150,7 +150,7 @@ final class CarScreen: NSObject {
         let most = max(Int(CPListTemplate.maximumItemCount), 2)
         // The last place leads to the next ones, and from the last ones back to the first.
         let size = routes.count > most ? most - 1 : most
-        if listFrom >= routes.count { listFrom = 0 }
+        if routes.count <= most || listFrom >= routes.count { listFrom = 0 }
         var items = routes.dropFirst(listFrom).prefix(size).map { route in
             let item = CPListItem(text: route.name, detailText: route.facts)
             item.handler = { [weak self] _, done in

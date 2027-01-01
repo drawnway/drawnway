@@ -169,6 +169,31 @@ struct GuidanceTests {
         model.stop()
     }
 
+    /// A street is told by its name: the way runs along it far from the point the driver picked.
+    @Test func aWayBackAlongAnAvoidedStreetIsTold() async throws {
+        let model = try corner.model(
+            positions: positions,
+            service: RoadService(between: 0) { request in
+                guard request.url?.lastPathComponent == "route" else { return (Data(#"{"features":[]}"#.utf8), 200) }
+                let asked = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+                // As the service does: no names unless they are asked for.
+                let names =
+                    asked.contains(#""directions_type":"maneuvers""#)
+                    ? #","maneuvers":[{"street_names":["Side Street"],"begin_shape_index":0,"end_shape_index":1}]"# : ""
+                return (Data(Self.back.replacing("0.4}}]", with: "0.4}\(names)}]").utf8), 200)
+            })
+        let street = FoundPlace(
+            name: "Side Street", detail: "", point: Point(lat: 48.9, lng: 2.4), awayM: nil, isStreet: true,
+            approximate: false)
+        #expect(await model.keepOff(street: street))
+        await model.offerAgain(avoidsMore: true)
+        model.notice = nil
+        try await leave(model)
+        try await wait(model) { model.drive?.wayBack == true }
+        #expect(model.notice == L("route_still_enters", "Side Street"))
+        model.stop()
+    }
+
     /// The first way comes to the line from behind, by a street far to the east. Only it has the spot.
     @Test func whatOnlyTheWayNotTakenGoesThroughIsNotTold() async throws {
         struct Asked: Decodable {

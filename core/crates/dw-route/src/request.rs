@@ -297,6 +297,8 @@ pub fn way_back_request(
 ) -> String {
     let extras = Extras {
         facing: (heading, Some(to_heading)),
+        // The way may come by a street to avoid between the points it was told: its name tells.
+        names: !streets.is_empty(),
         ..Extras::default()
     };
     let away = away_from(avoided, streets, &[from, to]);
@@ -610,6 +612,28 @@ mod tests {
             ways.replace(r#","alternates":2"#, ""),
             road_leg_request(from, to, options, &[], &[], None)
         );
+    }
+
+    #[test]
+    fn a_way_back_asks_for_names_only_to_know_the_streets_to_avoid() {
+        let from = LatLng::new(-23.561_414, -46.655_881).unwrap();
+        let to = LatLng::new(-23.56, -46.65).unwrap();
+        let ask = |streets: &[AvoidedStreet]| {
+            way_back_request(
+                (from, None),
+                (to, Bearing::new(90.0)),
+                RouteOptions::default(),
+                &[],
+                streets,
+            )
+        };
+        let street = AvoidedStreet {
+            name: "Rua Augusta".to_owned(),
+            points: Vec::new(),
+            missed: Vec::new(),
+        };
+        assert!(ask(&[]).contains(r#""directions_type":"none""#));
+        assert!(ask(&[street]).contains(r#""directions_type":"maneuvers""#));
     }
 
     #[test]

@@ -1,6 +1,7 @@
 import DrawnwayCore
 import Foundation
 import Testing
+import os
 
 @testable import DrawnwayKit
 
@@ -427,6 +428,44 @@ private func tone(_ count: Int, _ level: Int16 = 5_000) -> [Int16] { [Int16](rep
         out.say("", language: "en", id: 1, recorded: Recorded(files: [URL(filePath: "/a"), URL(filePath: "/b")]))
         out.played(ObjectIdentifier(clips[0]), whole: true)
         #expect(ended == [false] && !out.talking)
+    }
+
+    /// The system can take a minute to find its own voice, which no sentence of a recorded one may wait for.
+    @Test func aRecordedSentenceDoesNotWaitForTheVoiceOfThePhone() async {
+        let out = VoiceOut()
+        let (clip, asked) = (FakeClip(), OSAllocatedUnfairLock(initialState: 0))
+        out.open = { _ in clip }
+        out.find = { _, _ in
+            asked.withLock { $0 += 1 }
+            return nil
+        }
+        out.say("", language: "en", id: 1, recorded: Recorded(files: [URL(filePath: "/a")]))
+        #expect(clip.plays == 1 && asked.withLock { $0 } == 0)
+        out.played(ObjectIdentifier(clip), whole: true)
+        // Only a part of this one is recorded: the phone says it, if it has a voice that can.
+        out.say("", language: "en", id: 2, recorded: Recorded(files: [URL(filePath: "/a")], whole: false))
+        #expect(out.talking && clip.plays == 1)
+        while clip.plays < 2 { await Task.yield() }
+        #expect(asked.withLock { $0 } == 1)
+    }
+
+    @Test func aSentenceStoppedWhileItsVoiceIsLookedForIsNotSaid() async throws {
+        let out = VoiceOut()
+        let (clip, held) = (FakeClip(), Gate())
+        await held.close()
+        out.open = { _ in clip }
+        out.find = { _, _ in
+            await held.pass()
+            return nil
+        }
+        var ended: [Bool] = []
+        out.finished = { ended.append($1) }
+        out.say("", language: "en", id: 1, recorded: Recorded(files: [URL(filePath: "/a")], whole: false))
+        try await held.waited(1)
+        out.stop(id: 1)
+        await held.open()
+        for _ in 0..<50 { await Task.yield() }
+        #expect(ended == [false] && clip.plays == 0 && !out.talking)
     }
 
     @Test func whatIsStoppedIsToldOnce() {

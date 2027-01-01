@@ -121,6 +121,7 @@ struct VoicePage: View {
     /// Those of the phone in the language of the app. Asked for once: there can be many.
     @State private var phone: [AVSpeechSynthesisVoice] = []
     @State private var usual: String?
+    @State private var reading = true
     @State private var asksTerms = false
     @State private var picking = false
     @State private var records = false
@@ -152,6 +153,7 @@ struct VoicePage: View {
                 }
             }
             Section(L("voice_choice")) {
+                if reading { ProgressView().frame(maxWidth: .infinity, minHeight: 44) }
                 ForEach(phone, id: \.identifier) { voice in
                     let chosen = model.packs[settings.voice] == nil && voice.identifier == (settings.voice ?? usual)
                     VoiceChoice(text: name(voice), chosen: chosen) {
@@ -164,13 +166,8 @@ struct VoicePage: View {
         .navigationTitle(L("voice"))
         .toolbarTitleDisplayMode(.inline)
         .task {
-            usual = AVSpeechSynthesisVoice(language: model.language)?.identifier
-            phone = AVSpeechSynthesisVoice.speechVoices()
-                .filter {
-                    primaryLanguage($0.language) == primaryLanguage(model.language)
-                        && !$0.voiceTraits.contains(.isNoveltyVoice)
-                }
-                .sorted { (rank($0), $0.language, $0.name) < (rank($1), $1.language, $1.name) }
+            (usual, phone) = await PhoneVoices.speaking(model.language)
+            reading = false
         }
         .onDisappear { model.voice.hush() }
         .alert(L("voice_terms_title"), isPresented: $asksTerms) {
@@ -190,12 +187,6 @@ struct VoicePage: View {
         }
         .alert(trouble?.text ?? "", isPresented: .present($trouble)) { Button(L("close"), role: .cancel) {} }
         .sheet(isPresented: $records) { StudioSheet(model: model) }
-    }
-
-    /// The usual one first, and then those of its country.
-    private func rank(_ voice: AVSpeechSynthesisVoice) -> Int {
-        if voice.identifier == usual { return 0 }
-        return voice.language == AVSpeechSynthesisVoice(identifier: usual ?? "")?.language ? 1 : 2
     }
 
     private func name(_ voice: AVSpeechSynthesisVoice) -> String {

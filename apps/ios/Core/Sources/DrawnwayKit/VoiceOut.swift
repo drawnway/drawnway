@@ -10,6 +10,35 @@ import os
 
 extension AVAudioPlayer: Clip {}
 
+/// The voices of the phone. The system can take seconds to tell of them, and holds the thread meanwhile.
+enum PhoneVoices {
+    private static let queue = DispatchQueue(label: "app.drawnway.phone-voices", qos: .userInitiated)
+
+    static func read<Found: Sendable>(_ task: @escaping @Sendable () -> Found) async -> Found {
+        await withCheckedContinuation { done in
+            queue.async { done.resume(returning: task()) }
+        }
+    }
+
+    /// Those that speak the language: the usual one first, and then those of its country.
+    static func speaking(_ language: String) async -> (usual: String?, all: [AVSpeechSynthesisVoice]) {
+        await read {
+            let usual = AVSpeechSynthesisVoice(language: language)
+            func rank(_ voice: AVSpeechSynthesisVoice) -> Int {
+                if voice.identifier == usual?.identifier { return 0 }
+                return voice.language == usual?.language ? 1 : 2
+            }
+            let all = AVSpeechSynthesisVoice.speechVoices()
+                .filter {
+                    primaryLanguage($0.language) == primaryLanguage(language)
+                        && !$0.voiceTraits.contains(.isNoveltyVoice)
+                }
+                .sorted { (rank($0), $0.language, $0.name) < (rank($1), $1.language, $1.name) }
+            return (usual?.identifier, all)
+        }
+    }
+}
+
 /// Says what the core asks with a recorded voice or with that of the phone, over the music, which goes quiet
 /// meanwhile. One sentence after the other, and never one of them in two voices.
 @MainActor
@@ -23,6 +52,7 @@ final class VoiceOut: NSObject {
     }
 
     private struct Saying {
+        let number: Int
         let sentence: Sentence
         var players: [any Clip] = []
         var spoken: AVSpeechUtterance?
@@ -31,12 +61,21 @@ final class VoiceOut: NSObject {
     private let engine = AVSpeechSynthesizer()
     private var waiting: [Sentence] = []
     private var saying: Saying?
+    private var begun = 0
     private var beeper: AVAudioPlayer?
     private var waiters: [CheckedContinuation<Void, Never>] = []
     /// The voice of the phone the driver chose.
     var chosen: String?
     /// The microphone is on, and the sound of the phone is its own.
     var listens = false
+    /// Finds the voice of the phone: the one chosen, where it speaks the language, or the usual one of it.
+    var find: @Sendable (_ chosen: String?, _ language: String) async -> AVSpeechSynthesisVoice? = { chosen, language in
+        await PhoneVoices.read {
+            let own = chosen.flatMap(AVSpeechSynthesisVoice.init(identifier:))
+            if let own, primaryLanguage(own.language) == primaryLanguage(language) { return own }
+            return AVSpeechSynthesisVoice(language: language)
+        }
+    }
     /// Opens a recording. `played` is then told of its end.
     lazy var open: (URL) throws -> any Clip = { [weak self] file in
         let player = try AVAudioPlayer(contentsOf: file)
@@ -139,22 +178,29 @@ final class VoiceOut: NSObject {
         guard !waiting.isEmpty else { return release() }
         begins()
         let sentence = waiting.removeFirst()
-        session(active: true)
-        let voice = voice(for: sentence.language)
-        if let recorded = sentence.recorded, recorded.whole || voice == nil, play(recorded.files, of: sentence) {
-            return
+        if let recorded = sentence.recorded, recorded.whole, play(recorded.files, of: sentence) { return }
+        let number = begin(sentence)
+        Task {
+            let voice = await find(chosen, sentence.language)
+            // Stopped meanwhile.
+            guard saying?.number == number else { return }
+            if voice == nil, let recorded = sentence.recorded, !recorded.whole, play(recorded.files, of: sentence) {
+                return
+            }
+            let spoken = AVSpeechUtterance(string: sentence.text)
+            spoken.voice = voice
+            begin(sentence, spoken: spoken)
+            session(active: true)
+            engine.speak(spoken)
         }
-        let spoken = AVSpeechUtterance(string: sentence.text)
-        spoken.voice = voice
-        saying = Saying(sentence: sentence, spoken: spoken)
-        engine.speak(spoken)
     }
 
-    /// The one chosen, where it speaks the language of the sentence.
-    private func voice(for language: String) -> AVSpeechSynthesisVoice? {
-        let own = chosen.flatMap(AVSpeechSynthesisVoice.init(identifier:))
-        if let own, primaryLanguage(own.language) == primaryLanguage(language) { return own }
-        return AVSpeechSynthesisVoice(language: language)
+    @discardableResult private func begin(
+        _ sentence: Sentence, players: [any Clip] = [], spoken: AVSpeechUtterance? = nil
+    ) -> Int {
+        begun += 1
+        saying = Saying(number: begun, sentence: sentence, players: players, spoken: spoken)
+        return begun
     }
 
     /// All the files are opened first: a sentence that stops halfway is worse than another voice.
@@ -164,7 +210,8 @@ final class VoiceOut: NSObject {
             Self.log.error("A recorded voice could not be opened")
             return false
         }
-        saying = Saying(sentence: sentence, players: players)
+        begin(sentence, players: players)
+        session(active: true)
         if first.play() { return true }
         saying = nil
         return false

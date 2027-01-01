@@ -272,9 +272,20 @@ jobs:
       - name: Build for a phone
         if: matrix.part == 'package'
         working-directory: apps/ios
-        run: >-
-          xcodebuild build -quiet -project Drawnway.xcodeproj -scheme Drawnway -configuration Release
-          -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO
+        run: |
+          xcodebuild build -quiet -project Drawnway.xcodeproj -scheme Drawnway -configuration Release \
+            -destination generic/platform=iOS -derivedDataPath "$RUNNER_TEMP/phone" CODE_SIGNING_ALLOWED=NO
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/phone/Build/Products/Release-iphoneos/Drawnway.app" "$RUNNER_TEMP/ipa/Payload/"
+          cd "$RUNNER_TEMP/ipa" && zip -qry Drawnway.ipa Payload
+      # Not signed: whoever tries it on their phone signs it with their own Apple account.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.part == 'package'
+        with:
+          name: ios-phone
+          path: ${{ runner.temp }}/ipa/Drawnway.ipa
+          retention-days: 7
+          if-no-files-found: error
 
   dependencies:
     name: Licenses and advisories

@@ -63,6 +63,10 @@ The script builds the Rust core, and brings in the texts and map styles of the A
 written once, in `apps/android`. Run it again after changing any of them. Almost all of the app is in the
 `DrawnwayKit` package, which runs on the Mac too. `App/` has the map and the start of the app.
 
+To try the app on an iPhone with no Xcode, take `Drawnway.ipa` from the `ios-phone` artifact of a CI run. It is not
+signed: install it with a tool that signs it with your own Apple account, such as AltStore. With a free account it
+works for 7 days and is then signed again.
+
 ## CI
 
 One workflow, `CI`, runs on every pull request and on pushes to `main`. Its jobs run in parallel:

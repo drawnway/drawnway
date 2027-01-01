@@ -145,8 +145,13 @@ struct RoutePanel: View {
             StopList(model: model, add: addStop)
             CheckCard(model: model)
             HStack(spacing: 12) {
-                Button(L("start")) { Task { await model.go() } }.buttonStyle(MainButton()).disabled(!model.mayStart)
-                Button(L("simulate")) { model.simulate() }.buttonStyle(SideButton())
+                if route.sample {
+                    Button(L("simulate")) { model.simulate() }.buttonStyle(MainButton())
+                } else {
+                    Button(L("start")) { Task { await model.go() } }.buttonStyle(MainButton())
+                        .disabled(!model.mayStart)
+                    Button(L("simulate")) { model.simulate() }.buttonStyle(SideButton())
+                }
             }
             if model.nearbyTargets.contains(.destination) {
                 more(L("nearby_destination"), "parkingsign") { showNearby(.destination) }

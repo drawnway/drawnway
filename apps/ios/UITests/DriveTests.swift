@@ -303,7 +303,7 @@ final class DriveTests: XCTestCase {
         let line = try sampleLine()
         place(line[0], toward: line[1])
         launch("en-US", ["-agreed", "4", "-lookups", "ask"])
-        tap("See a simulated trip")
+        try openLineOfParis()
         tap("Not now")
         tap("Start")
         allowLocation()
@@ -368,7 +368,7 @@ final class DriveTests: XCTestCase {
         let line = try sampleLine()
         place(line[0], toward: line[1])
         launch("en-US", ["-agreed", "4", "-lookups", "ask"])
-        tap("See a simulated trip")
+        try openLineOfParis()
         tap("Allow")
         tap("Start")
         allowLocation()
@@ -480,6 +480,10 @@ final class DriveTests: XCTestCase {
         sleep(2)
         picture("30-route-enters-it")
 
+        // What was just told stands over the map, and is closed by a touch.
+        let told = app.buttons["Added to your avoided streets and areas"].firstMatch
+        if told.exists { told.tap() }
+        XCTAssertTrue(told.waitForNonExistence(timeout: 10))
         // The panel has grown, and covers what was the middle of the map.
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).press(forDuration: 1.2)
         tap("Avoid a stretch from here")
@@ -607,6 +611,16 @@ final class DriveTests: XCTestCase {
     }
 
     /// The sample trip, one place for each second of it.
+    /// The line of the sample trip as a file of the driver: the sample itself is only simulated.
+    private func openLineOfParis() throws {
+        XCTAssertTrue(app.buttons["Where to?"].waitForExistence(timeout: 20))
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appending(path: "Along the Seine.gpx")
+        try FileManager.default.copyItem(at: sample, to: file)
+        app.open(file)
+    }
+
     private var sample: URL {
         URL(filePath: #filePath).deletingLastPathComponent()
             .appending(path: "../../android/app/src/main/assets/samples/paris.gpx").standardized

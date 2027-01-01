@@ -136,6 +136,7 @@ extension DriveModel {
     private func changing(_ change: () throws(AvoidTrouble) -> Void) -> Bool {
         do {
             try change()
+            lookAtRoute()
             return true
         } catch {
             problem = error.text

@@ -204,6 +204,51 @@ final class DriveTests: XCTestCase {
         picture("15-way-back")
     }
 
+    /// A route brought from elsewhere runs against the traffic: nobody starts on it before that part is
+    /// gone around, and nothing of it changes before a yes.
+    func testARouteAgainstTheTrafficIsGoneAround() throws {
+        let folder = try answers(["route": "around", "trace_attributes": "trace_attributes"])
+        let roads = URL(filePath: folder).appending(path: "trace_attributes.json")
+        try turnAround("Quai des Tuileries", in: roads)
+        app.launchEnvironment["DW_ANSWERS"] = folder
+        launch("en-US", ["-agreed", "4", "-lookups", "ask"])
+        XCTAssertTrue(app.buttons["Where to?"].waitForExistence(timeout: 20))
+        let file = URL(filePath: folder).appending(path: "Along the Seine.gpx")
+        try FileManager.default.copyItem(at: sample, to: file)
+        app.open(file)
+        tap("Allow")
+
+        XCTAssertTrue(sees("Quai des Tuileries"))
+        XCTAssertFalse(app.buttons["Start"].isEnabled)
+        sleep(4)
+        picture("22-against-the-traffic")
+
+        // What is known of the roads of the new line: one good street under every point of it.
+        let points = Array(repeating: #"{"edge_index":0,"type":"matched"}"#, count: 294).joined(separator: ",")
+        let good = #"{"use":"road","traversability":"both","forward":true,"names":["Rue de Rivoli"]}"#
+        try Data(#"{"edges":[\#(good)],"matched_points":[\#(points)]}"#.utf8).write(to: roads)
+        tap("Recalculate")
+        XCTAssertTrue(app.buttons["As drawn"].waitForExistence(timeout: 20))
+        sleep(4)
+        picture("23-gone-around")
+        XCTAssertTrue(app.buttons["Start"].isEnabled)
+        tap("As drawn")
+        sleep(4)
+        picture("24-as-drawn")
+        XCTAssertFalse(app.buttons["Start"].isEnabled)
+    }
+
+    /// Makes a street of a recorded answer one way, against the line.
+    private func turnAround(_ street: String, in file: URL) throws {
+        var answer = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        let edges = try XCTUnwrap(answer["edges"] as? [[String: Any]])
+        answer["edges"] = edges.map { edge in
+            guard (edge["names"] as? [String])?.contains(street) == true else { return edge }
+            return edge.merging(["forward": false, "traversability": "forward"]) { $1 }
+        }
+        try JSONSerialization.data(withJSONObject: answer).write(to: file)
+    }
+
     /// A folder with recorded answers under the names the app asks for.
     private func answers(_ names: [String: String]) throws -> String {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -236,10 +281,13 @@ final class DriveTests: XCTestCase {
     }
 
     /// The sample trip, one place for each second of it.
-    private func sampleLine() throws -> [CLLocation] {
-        let file = URL(filePath: #filePath).deletingLastPathComponent()
+    private var sample: URL {
+        URL(filePath: #filePath).deletingLastPathComponent()
             .appending(path: "../../android/app/src/main/assets/samples/paris.gpx").standardized
-        let text = try String(contentsOf: file, encoding: .utf8)
+    }
+
+    private func sampleLine() throws -> [CLLocation] {
+        let text = try String(contentsOf: sample, encoding: .utf8)
         let corners = text.matches(of: /<trkpt lat="([-0-9.]+)" lon="([-0-9.]+)"/).compactMap { found in
             zip2(Double(found.1), Double(found.2)).map { CLLocation(latitude: $0, longitude: $1) }
         }

@@ -1,0 +1,101 @@
+import DrawnwayCore
+import SwiftUI
+
+/// What is wrong on the route, and the way around it. Nothing when there is nothing to tell.
+struct CheckCard: View {
+    let model: DriveModel
+    /// By where each begins: what the driver wants gone around. Nothing is chosen for them.
+    @State private var chosen: Set<Double> = []
+
+    private var question: [RouteProblem] { model.question }
+    private var picked: [RouteProblem] { question.filter { model.mustGoAround($0) || chosen.contains($0.fromM) } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if model.fixed != nil { versions }
+            if let text = model.forbidden.text { warning(text) }
+            switch model.correction {
+            case .asking: ProgressView(L("route_fixing"))
+            case .noneFound:
+                if model.forbidden == .none { warning(L("error_no_road_around")) }
+            case .failed(let why):
+                warning(why)
+                Button(L("refused_list_try_again")) { model.askAgain() }.frame(minHeight: 44)
+            case .none:
+                if question.isEmpty { known } else { ask }
+            }
+        }
+        .onChange(of: model.route?.info.load) { chosen = [] }
+    }
+
+    private var versions: some View {
+        Picker(
+            L("route_version_corrected"),
+            selection: Binding {
+                model.route?.corrected == true
+            } set: { corrected in
+                Task { await model.show(corrected: corrected) }
+            }
+        ) {
+            Text(L("route_version_drawn")).tag(false)
+            Text(L("route_version_corrected")).tag(true)
+        }
+        .pickerStyle(.segmented)
+    }
+
+    /// What the driver drives anyway stays in sight.
+    @ViewBuilder private var known: some View {
+        ForEach(model.problems.prefix(Self.most), id: \.fromM) { line($0) }
+        if let found = model.checked?.found, !found.roadsChecked {
+            Text(L("route_check_no_roads")).font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    private static let most = 3
+
+    private var ask: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(question, id: \.fromM) { problem in
+                if model.mustGoAround(problem) {
+                    line(problem)
+                } else {
+                    Toggle(
+                        isOn: Binding {
+                            chosen.contains(problem.fromM)
+                        } set: { on in
+                            if on { chosen.insert(problem.fromM) } else { chosen.remove(problem.fromM) }
+                        }
+                    ) {
+                        line(problem)
+                    }
+                    .accessibilityHint(L("recalculate_part"))
+                }
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { answers }
+                VStack(spacing: 8) { answers }
+            }
+        }
+    }
+
+    @ViewBuilder private var answers: some View {
+        let around = picked
+        Button(around.count < question.count ? L("recalculate_chosen") : L("recalculate")) {
+            Task { await model.goAround(around) }
+        }
+        .buttonStyle(SideButton())
+        .disabled(around.isEmpty)
+        if !question.contains(where: model.mustGoAround) {
+            Button(L("keep_my_route")) { Task { await model.keepAsDrawn() } }.buttonStyle(SideButton())
+        }
+    }
+
+    private func line(_ problem: RouteProblem) -> some View {
+        Label(problem.text, systemImage: "exclamationmark.triangle.fill").font(.subheadline)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func warning(_ text: String) -> some View {
+        Text(text).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+    }
+}

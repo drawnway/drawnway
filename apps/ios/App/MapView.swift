@@ -30,6 +30,7 @@ final class MapBox: UIView {
         static let others = "dw-others"
         static let back = "dw-back"
         static let backCasing = "dw-back-casing"
+        static let problems = "dw-problems"
         static let marks = "dw-marks"
         static let vehicle = "dw-vehicle"
     }
@@ -100,6 +101,7 @@ final class MapBox: UIView {
             map.styleURL = SharedFiles.style(night: night)
         }
         if old.others != scene.others { drawOthers() }
+        if old.problems != scene.problems { drawProblems() }
         if old.wayBack != scene.wayBack { drawWayBack() }
         if old.route != scene.route || old.marks != scene.marks { drawRoute() }
         if old.drive != scene.drive { drawDriven() }
@@ -218,6 +220,15 @@ final class MapBox: UIView {
             add(layer, underNames: true)
         }
 
+        // Dashes over the line: seen without telling red from green.
+        let wrong = MLNShapeSource(identifier: Name.problems, shape: nil)
+        style.addSource(wrong)
+        let dashes = MLNLineStyleLayer(identifier: Name.problems, source: wrong)
+        dashes.lineColor = NSExpression(forConstantValue: UIColor(Palette.red))
+        dashes.lineWidth = NSExpression(forConstantValue: 8)
+        dashes.lineDashPattern = NSExpression(forConstantValue: [1.5, 1])
+        add(dashes, underNames: true)
+
         let back = MLNShapeSource(identifier: Name.back, shape: nil)
         style.addSource(back)
         for (name, color, width) in [
@@ -267,6 +278,10 @@ final class MapBox: UIView {
 
     private func drawOthers() {
         source(Name.others)?.shape = MLNShapeCollectionFeature(shapes: scene.others.compactMap(Self.line))
+    }
+
+    private func drawProblems() {
+        source(Name.problems)?.shape = MLNShapeCollectionFeature(shapes: scene.problems.compactMap(Self.line))
     }
 
     private func drawWayBack() {
@@ -393,6 +408,7 @@ extension MapBox: @preconcurrency MLNMapViewDelegate {
         addLayers(to: style)
         drawOthers()
         drawRoute()
+        drawProblems()
         drawWayBack()
         drawVehicle()
     }

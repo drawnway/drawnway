@@ -201,6 +201,19 @@ final class Planner {
         return order.map { stops[$0] }
     }
 
+    /// A way around one stretch of a line. Nothing when there is none: then it was asked for once more, to
+    /// leave what the driver avoids at the first chance.
+    func wayAround(_ stretch: RouteCorrection) async throws -> Data? {
+        for request in [stretch.request, stretch.partialRequest].compactMap(\.self) {
+            do {
+                return try await service.route(request)
+            } catch RoadProblem.noWay {
+                continue
+            }
+        }
+        return nil
+    }
+
     /// The streets called `name`, the nearest first. Asked around here at first: a name many towns have
     /// fills the wide answer with those of other towns.
     func streets(_ name: String, near here: Point?) async throws -> [FoundPlace] {

@@ -1,0 +1,264 @@
+import DrawnwayCore
+import Foundation
+import Testing
+
+@testable import DrawnwayKit
+
+/// A street due north for a route of 400 m, whose middle the map tells something of, and a way around it.
+actor Streets {
+    enum Ways { case around, none, noAnswer }
+
+    static let wrongWay = #"{"use":"road","traversability":"forward","forward":false,"names":["One Way"]}"#
+    static let fine = #"{"use":"road","traversability":"both","forward":true,"names":["Main Street"]}"#
+
+    private(set) var ways: [String] = []
+    private(set) var looks = 0
+    private var middle: String
+    private var answers: Ways
+
+    init(middle: String = Streets.wrongWay, _ answers: Ways = .around) {
+        self.middle = middle
+        self.answers = answers
+    }
+
+    func now(_ answers: Ways) { self.answers = answers }
+
+    nonisolated var service: RoadService { RoadService(between: 0) { try await self.answer($0) } }
+
+    private func answer(_ request: URLRequest) throws -> (Data, Int) {
+        let body = request.httpBody ?? Data()
+        if request.url?.lastPathComponent == "trace_attributes" {
+            looks += 1
+            return (Data(try roads(body).utf8), 200)
+        }
+        ways.append(String(decoding: body, as: UTF8.self))
+        switch answers {
+        case .noAnswer: throw URLError(.notConnectedToInternet)
+        case .none: return (Data(#"{"error_code":442}"#.utf8), 400)
+        case .around: break
+        }
+        struct Asked: Decodable {
+            struct Place: Decodable { let lat, lon: Double }
+            let locations: [Place]
+        }
+        let places = try JSONDecoder().decode(Asked.self, from: body).locations
+        guard let first = places.first, let last = places.last else { throw URLError(.badURL) }
+        // Each way around is another street.
+        let aside = 2.35 + 0.003 * Double(ways.count)
+        let line = [(first.lat, first.lon), (first.lat, aside), (last.lat, aside), (last.lat, last.lon)]
+        return (
+            Data(
+                """
+                {"trip":{"legs":[{"shape":"\(Services.shape(line))","summary":{"time":60,"length":0.6}}],
+                "summary":{"time":60,"length":0.6}}}
+                """.utf8), 200
+        )
+    }
+
+    /// The middle of the street is between 48.8512 and 48.8524. A street beside it is a good one.
+    private func roads(_ body: Data) throws -> String {
+        struct Asked: Decodable {
+            struct Place: Decodable { let lat, lon: Double }
+            let shape: [Place]
+        }
+        let points = try JSONDecoder().decode(Asked.self, from: body).shape.map { place in
+            let inside = (48.8512...48.8524).contains(place.lat) && place.lon < 2.3505
+            return #"{"edge_index":\#(inside ? 1 : 0),"type":"matched"}"#
+        }
+        return #"{"edges":[\#(Self.fine),\#(middle)],"matched_points":[\#(points.joined(separator: ","))]}"#
+    }
+}
+
+@MainActor
+@Suite(.timeLimit(.minutes(1)))
+struct RouteCheckTests {
+    private let corner = Corner()
+
+    private func model(_ streets: Streets, lookups: Bool = true, closed: String = "") throws -> DriveModel {
+        let settings = corner.settings
+        settings.lookups = lookups
+        let positions = NoPositions()
+        positions.place = Point(lat: 48.85, lng: 2.35)
+        return try corner.model(
+            settings, positions: positions, service: streets.service,
+            roads: { $0.path().contains("/closed/") ? Data(closed.utf8) : Data() })
+    }
+
+    private func looked(_ model: DriveModel) async {
+        await model.limitsFound()
+        await model.looked()
+    }
+
+    private func open(_ model: DriveModel) async throws {
+        await model.open(file: try corner.file())
+        await looked(model)
+    }
+
+    @Test func aTripDoesNotStartAgainstTheTraffic() async throws {
+        let model = try model(Streets())
+        try await open(model)
+        #expect(model.question.map(\.kind) == [.wrongWay])
+        #expect(model.question.first?.text == L("ask_wrong_way", "One Way"))
+        #expect(model.forbidden == .first && !model.mayStart)
+        await model.go()
+        #expect(!model.driving && model.problem == L("forbidden_first"))
+        // It is not the driver's to keep.
+        await model.keepAsDrawn()
+        #expect(model.question.count == 1)
+    }
+
+    @Test func aWayAroundIsPutInTheLineAndKept() async throws {
+        let streets = Streets()
+        let model = try model(streets)
+        try await open(model)
+        let drawn = model.route?.info.geometry
+        await model.goAround([])
+        await looked(model)
+        #expect(model.route?.corrected == true && model.route?.info.geometry != drawn)
+        #expect(model.problems.isEmpty && model.mayStart)
+        #expect(await streets.ways.count == 1)
+        // The line as drawn is still there, and cannot be driven.
+        await model.show(corrected: false)
+        await looked(model)
+        #expect(model.route?.info.geometry == drawn)
+        #expect(model.forbidden == .choose && model.question.isEmpty)
+        await model.show(corrected: true)
+
+        // Another day, with no network.
+        await streets.now(.noAnswer)
+        let again = try self.model(streets)
+        await again.start()
+        await again.open(try #require(again.routes.first))
+        await looked(again)
+        #expect(again.route?.corrected == true && again.mayStart)
+        await again.go()
+        #expect(again.driving)
+        again.stop()
+    }
+
+    @Test func withNoWayAroundTheDriverIsToldAndMayGo() async throws {
+        let model = try model(Streets(.none))
+        try await open(model)
+        await model.goAround([])
+        #expect(model.correction == .noneFound && model.forbidden == .remains)
+        await model.go()
+        #expect(model.driving)
+        model.stop()
+    }
+
+    @Test func withNoAnswerTheDriverMayGoOrAskAgain() async throws {
+        let streets = Streets(.noAnswer)
+        let model = try model(streets)
+        try await open(model)
+        await model.goAround([])
+        #expect(model.forbidden == .unsolved && model.mayStart && !model.busy)
+        await streets.now(.around)
+        model.askAgain()
+        await model.goAround([])
+        #expect(model.route?.corrected == true)
+    }
+
+    @Test func aStreetOfTheListIsOnlyAskedAbout() async throws {
+        let streets = Streets(middle: Streets.fine)
+        let model = try model(streets)
+        try await open(model)
+        #expect(model.question.isEmpty && model.mayStart)
+        await model.avoid(spot: Point(lat: 48.8518, lng: 2.35))
+        await model.looked()
+        #expect(model.question.map(\.kind) == [.refusedSpot])
+        // The line that was brought stays until the driver says so.
+        #expect(model.route?.corrected == false && model.mayStart)
+        #expect(await streets.ways.isEmpty)
+        await model.keepAsDrawn()
+        #expect(model.question.isEmpty && model.problems.count == 1)
+
+        let again = try self.model(streets)
+        await again.start()
+        await again.open(try #require(again.routes.first))
+        await looked(again)
+        #expect(again.problems.count == 1 && again.question.isEmpty)
+    }
+
+    @Test func aSpotOfTheListIsGoneAroundAfterAYes() async throws {
+        let model = try model(Streets(middle: Streets.fine))
+        try await open(model)
+        await model.avoid(spot: Point(lat: 48.8518, lng: 2.35))
+        await model.looked()
+        await model.goAround([])
+        #expect(model.route?.corrected == false)
+        await model.goAround(model.question)
+        await looked(model)
+        #expect(model.route?.corrected == true && model.problems.isEmpty)
+    }
+
+    @Test func aStreetClosedOnSundaysIsForbiddenThenOnly() async throws {
+        let closed = """
+            {"elements":[{"type":"way","id":1,"tags":{"name":"Main Street",
+            "motor_vehicle:conditional":"no @ (Su 00:00-24:00)"},
+            "geometry":[{"lat":48.8509,"lon":2.35},{"lat":48.8527,"lon":2.35}]}]}
+            """
+        let model = try model(Streets(middle: Streets.fine), closed: closed)
+        // Noon, far from any change of day.
+        let sunday = Date(timeIntervalSince1970: 20_814 * 86_400 + 43_200 - Double(TimeZone.current.secondsFromGMT()))
+        model.clock = { sunday }
+        try await open(model)
+        #expect(model.question.map(\.kind) == [.closedNow])
+        #expect(!model.mayStart)
+        await model.goAround([])
+        await looked(model)
+        #expect(model.route?.corrected == true)
+
+        // On Monday the line is the one that was brought.
+        model.clock = { sunday + 86_400 }
+        await model.open(try #require(model.routes.first))
+        await looked(model)
+        #expect(model.route?.corrected == false && model.problems.isEmpty && model.mayStart)
+    }
+
+    @Test func aCorrectedLineIsAskedAboutANewSpotAndChangedAgain() async throws {
+        let streets = Streets()
+        let model = try model(streets)
+        try await open(model)
+        await model.goAround([])
+        await looked(model)
+        let first = try #require(model.route?.info)
+        await model.avoid(spot: Point(lat: 48.8518, lng: 2.353))
+        await model.looked()
+        #expect(model.question.map(\.kind) == [.refusedSpot] && model.mayStart)
+        await model.goAround(model.question)
+        #expect(model.correction == .none && model.route?.corrected == true)
+        #expect(model.route?.info.load != first.load)
+        #expect(await streets.ways.count == 2)
+        // The line that was brought is as it was.
+        await model.show(corrected: false)
+        #expect(model.route?.info.geometry.allSatisfy { $0.lng == 2.35 } == true)
+    }
+
+    @Test func aWayAroundIsAskedForAtTheTimeOfLeaving() async throws {
+        let streets = Streets()
+        let model = try model(streets)
+        try await open(model)
+        await model.goAround([])
+        #expect(await streets.ways.first?.contains("date_time") == true)
+    }
+
+    @Test func nothingIsAskedOfTheNetworkWithoutAYes() async throws {
+        let streets = Streets()
+        let model = try model(streets, lookups: false)
+        try await open(model)
+        #expect(await streets.looks == 0)
+        #expect(model.checked?.found.roadsChecked == false)
+        #expect(model.mayStart)
+    }
+
+    @Test func closingTheRouteCallsOffTheWayAround() async throws {
+        let streets = Streets()
+        let model = try model(streets)
+        try await open(model)
+        let going = Task { await model.goAround([]) }
+        while model.correction != .asking { await Task.yield() }
+        model.closeRoute()
+        await going.value
+        #expect(model.route == nil && model.correction == .none && !model.busy)
+    }
+}

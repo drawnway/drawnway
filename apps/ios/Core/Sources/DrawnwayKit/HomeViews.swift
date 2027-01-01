@@ -107,8 +107,9 @@ struct RoutePanel: View {
                 .accessibilityElement(children: .combine)
             }
             StopList(model: model, add: addStop)
+            CheckCard(model: model)
             HStack(spacing: 12) {
-                Button(L("start")) { Task { await model.go() } }.buttonStyle(MainButton())
+                Button(L("start")) { Task { await model.go() } }.buttonStyle(MainButton()).disabled(!model.mayStart)
                 Button(L("simulate")) { model.simulate() }.buttonStyle(SideButton())
             }
             if route.kept != nil {

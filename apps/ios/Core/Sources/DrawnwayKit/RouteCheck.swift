@@ -1,0 +1,282 @@
+import DrawnwayCore
+import Foundation
+
+/// What is kept beside a route driven one way: the line with the ways around in it, and what the driver
+/// said of the line as it was brought. The file of the route itself is never changed.
+struct Beside: Codable, Equatable, Sendable {
+    struct Corrected: Codable, Equatable, Sendable {
+        /// In the direction it is driven.
+        let gpx: Data
+        /// It goes around a street that is closed on this day only.
+        var day: String?
+        var chosen = true
+        /// What no way around could be found for. Nothing before it was looked at.
+        var left: [Told]?
+
+        func isGood(on today: String) -> Bool { day == nil || day == today }
+    }
+
+    var corrected: Corrected?
+    /// What the driver drives anyway.
+    var asDrawn: [Told] = []
+}
+
+/// A problem the driver knows of, to tell it from a new one.
+struct Told: Codable, Equatable, Sendable {
+    private static let sameM = 1.0
+
+    let kind: String
+    let refused: UInt32?
+    let road: String?
+    let fromM: Double
+    let toM: Double
+
+    init(_ problem: RouteProblem) {
+        kind = String(describing: problem.kind)
+        refused = problem.refused
+        road = problem.road
+        fromM = problem.fromM
+        toM = problem.toM
+    }
+
+    func isAbout(_ problem: RouteProblem) -> Bool {
+        kind == String(describing: problem.kind) && refused == problem.refused && road == problem.road
+            && abs(fromM - problem.fromM) <= Self.sameM && abs(toM - problem.toM) <= Self.sameM
+    }
+}
+
+/// How far the driver's yes to a way around got.
+enum Correction: Equatable {
+    case none, asking, noneFound
+    /// Why it could not be asked for.
+    case failed(String)
+}
+
+/// The check of the route of a load.
+struct CheckedRoute: Equatable {
+    let load: UInt64
+    let found: RouteCheck
+}
+
+extension RouteProblem {
+    /// What it means for the driver, with the name of the road where it has one.
+    var text: String {
+        switch kind {
+        case .noRoad: road.map { L("ask_no_road", $0) } ?? L("ask_no_road_unnamed")
+        case .wrongWay: road.map { L("ask_wrong_way", $0) } ?? L("ask_wrong_way_unnamed")
+        case .notForCars: road.map { L("ask_not_cars", $0) } ?? L("ask_not_cars_unnamed")
+        case .bannedTurn: L("ask_banned_turn")
+        case .closedNow: road.map { L("ask_closed_now", $0) } ?? L("ask_closed_now_unnamed")
+        case .lowBridge: road.map { L("ask_low_bridge", $0) } ?? L("ask_low_bridge_unnamed")
+        case .narrowRoad: road.map { L("ask_narrow", $0) } ?? L("ask_narrow_unnamed")
+        case .weakRoad: road.map { L("ask_weak", $0) } ?? L("ask_weak_unnamed")
+        case .refusedStreet: road.map { L("ask_street", $0) } ?? L("ask_street_unnamed")
+        case .refusedSpot: road.map { L("ask_spot", $0) } ?? L("ask_spot_unnamed")
+        case .refusedArea: road.map { L("ask_area", $0) } ?? L("ask_area_unnamed")
+        }
+    }
+
+    /// Of the driver's own list, or of the clock: what a line calculated on another day can run into too.
+    fileprivate var comesLater: Bool { refused != nil || kind == .closedNow }
+    fileprivate var warned: WarnedStretch { WarnedStretch(fromM: fromM, toM: toM, kind: kind) }
+}
+
+extension Forbidden {
+    var text: String? {
+        switch self {
+        case .none: nil
+        case .first: L("forbidden_first")
+        case .choose: L("forbidden_choose")
+        case .unsolved: L("forbidden_unsolved")
+        case .remains: L("forbidden_remains")
+        }
+    }
+}
+
+/// Holding the open route against the map, the clock and the list of the driver. A line that was brought
+/// is changed only after a yes, and never during a trip.
+extension DriveModel {
+    /// What is wrong on the line that is open.
+    var problems: [RouteProblem] {
+        guard let checked, checked.load == route?.info.load else { return [] }
+        return checked.found.problems
+    }
+
+    /// Where the law lets no car through, with the stretches no way around could leave as drawn.
+    private var forbiddenOnes: [RouteProblem] {
+        let all = problems
+        return toBeRecalculated(found: all.map(\.warned)).map(Int.init).filter(all.indices.contains).map { all[$0] }
+    }
+
+    /// What the driver has not answered yet.
+    var question: [RouteProblem] {
+        guard let route, !driving, correction == .none else { return [] }
+        if route.corrected {
+            guard let left = beside.corrected?.left else { return [] }
+            return problems.filter { found in !left.contains { $0.isAbout(found) } }
+        }
+        if fixed != nil { return [] }
+        let must = forbiddenOnes
+        return problems.filter { found in
+            must.contains(found) || !beside.asDrawn.contains { $0.isAbout(found) }
+        }
+    }
+
+    func mustGoAround(_ problem: RouteProblem) -> Bool { forbiddenOnes.contains(problem) }
+
+    /// The corrected line, when there is one that is good today.
+    var fixed: Beside.Corrected? { beside.corrected.flatMap { $0.isGood(on: today) ? $0 : nil } }
+
+    /// What the problems of the line mean for setting off.
+    var forbidden: Forbidden {
+        guard let route else { return .none }
+        // Something new on a corrected line was not answered by it.
+        let corrected = route.corrected && !question.contains(where: mustGoAround)
+        let way: WayAround? =
+            switch correction {
+            case .asking: .asked
+            case .noneFound: .noneFound
+            case .failed: .unknown
+            case .none: corrected || (!route.corrected && fixed != nil) ? .found : nil
+            }
+        return forbiddenOn(onLine: problems.map(\.kind), corrected: corrected, way: way)
+    }
+
+    var mayStart: Bool { letsGo(forbidden: forbidden) }
+
+    private var today: String { LocalTime.day.string(from: clock()) }
+
+    // MARK: Looking
+
+    /// Looks again at the line that is open: its roads became known, or the list of the driver changed.
+    func lookAtRoute() {
+        checking?.cancel()
+        guard let route, !route.calculated, !route.replaced else {
+            checked = nil
+            return
+        }
+        let load = route.info.load
+        if checked?.load != load { checked = nil }
+        let (file, reversed) = route.driven
+        let limits = knownLimits(of: load)
+        let entries = avoided.entries
+        let asks = settings.lookups == true
+        let options = settings.routeOptions
+        let at = clock()
+        let moment = (Int64(at.timeIntervalSince1970 * 1000), Int16(TimeZone.current.secondsFromGMT(for: at) / 60))
+        checking = Task { [weak self, closedRoads] in
+            guard
+                let here = try? await Task.detached(operation: {
+                    try routeCheckKept(bytes: file, reversed: reversed, limits: limits, refused: entries)
+                }).value
+            else { return }
+            self?.take(here, of: load, whole: !asks)
+            guard asks, let tiles = try? routeHoursTiles(bytes: file, reversed: reversed) else { return }
+            let (files, complete) = await closedRoads.files(tiles)
+            let withHours = try? await Task.detached {
+                try routeCheckWithHours(
+                    bytes: file, reversed: reversed, check: here, files: files.filter { !$0.isEmpty }, options: options,
+                    nowMs: moment.0, utcOffsetMin: moment.1)
+            }.value
+            self?.take(complete ? withHours ?? here : here, of: load, whole: true)
+        }
+    }
+
+    /// For the tests, and for what has to wait for the check.
+    func looked() async { await checking?.value }
+
+    /// `whole` when there is nothing more to look for.
+    private func take(_ found: RouteCheck, of load: UInt64, whole: Bool) {
+        guard !Task.isCancelled, let route, route.info.load == load else { return }
+        var found = found
+        // A line the router calculated follows the roads already.
+        if route.kept?.searched != nil, !route.corrected { found.problems.removeAll { !$0.comesLater } }
+        checked = CheckedRoute(load: load, found: found)
+        warn(load, found.problems.map(\.warned))
+        if whole, found.roadsChecked, route.corrected, beside.corrected?.left == nil {
+            beside.corrected?.left = found.problems.map(Told.init)
+            Task { await keepBeside() }
+        }
+    }
+
+    // MARK: The driver's answer
+
+    /// The driver's yes to a way around `chosen`. What the law forbids is always gone around, and what is
+    /// neither stays as drawn.
+    func goAround(_ chosen: [RouteProblem]) async {
+        guard let route, !driving, !busy else { return }
+        // The way around is kept beside the route, and a route that could not be kept has no place for it.
+        guard route.kept != nil else {
+            correction = .failed(L("error_library"))
+            return
+        }
+        let asked = question
+        let yes = asked.filter { mustGoAround($0) || chosen.contains($0) }
+        guard !yes.isEmpty else { return }
+        if !route.corrected { beside.asDrawn += asked.filter { !yes.contains($0) }.map(Told.init) }
+        let mine = leaveRequest()
+        correction = .asking
+        let (file, reversed) = route.driven
+        let backwards = route.reversed
+        let (entries, options) = (avoided.entries, settings.routeOptions)
+        do {
+            let plan = try await Task.detached {
+                try routeCorrections(
+                    bytes: file, reversed: reversed, problems: yes, options: options, refused: entries)
+            }.value
+            guard mine == request else { return }
+            if plan.tooMany {
+                correction = .failed(L("route_version_too_many"))
+                return
+            }
+            var answers: [RouteCorrectionAnswer] = []
+            for one in plan.asked {
+                let way = try await planner.wayAround(one)
+                guard mine == request else { return }
+                answers.append(RouteCorrectionAnswer(fromM: one.fromM, toM: one.toM, answer: way))
+            }
+            let (ways, name) = (answers, route.name)
+            let made = try await Task.detached {
+                try correctedRoute(
+                    bytes: file, reversed: reversed, problems: yes, answers: ways, refused: entries, name: name)
+            }.value
+            guard mine == request else { return }
+            guard made.replaced > 0 else {
+                correction = .noneFound
+                return
+            }
+            let day = yes.contains { $0.kind == .closedNow } ? today : fixed?.day
+            beside.corrected = Beside.Corrected(gpx: made.gpx, day: day)
+            await keepBeside()
+            guard mine == request else { return }
+            correction = .none
+            // Also when it takes the place of a corrected line.
+            if let kept = self.route?.kept { await open(kept, reversed: backwards) }
+        } catch {
+            guard mine == request else { return }
+            correction = .failed((error as? RoadProblem)?.text ?? L("route_check_failed"))
+        }
+    }
+
+    /// The driver keeps the line as it is. Not where no car may go.
+    func keepAsDrawn() async {
+        let asked = question.filter { !mustGoAround($0) }.map(Told.init)
+        if route?.corrected == true {
+            beside.corrected?.left? += asked
+        } else {
+            beside.asDrawn += asked
+        }
+        await keepBeside()
+    }
+
+    /// Opens the corrected line, or the one that was brought.
+    func show(corrected: Bool) async {
+        guard !driving, !busy, let route, let kept = route.kept, route.corrected != corrected else { return }
+        if corrected, fixed == nil { return }
+        beside.corrected?.chosen = corrected
+        await keepBeside()
+        await open(kept, reversed: route.reversed)
+    }
+
+    func askAgain() { correction = .none }
+}

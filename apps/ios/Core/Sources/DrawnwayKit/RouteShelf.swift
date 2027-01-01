@@ -90,7 +90,7 @@ actor RouteShelf {
         try write(routes)
         for one in older {
             try? FileManager.default.removeItem(at: path(one.id))
-            forgetLimits(of: one.id)
+            forgetBeside(of: one.id)
         }
         return route
     }
@@ -109,25 +109,52 @@ actor RouteShelf {
     func delete(_ id: UUID) throws {
         try write(routes().filter { $0.id != id })
         try FileManager.default.removeItem(at: path(id))
-        forgetLimits(of: id)
+        forgetBeside(of: id)
     }
 
     /// What is known of the roads under a route. Driven backwards it has its limits the other way round.
-    func limits(of id: UUID, reversed: Bool) -> Data? { try? Data(contentsOf: limitsPath(id, reversed)) }
+    /// So has the line with the ways around in it.
+    func limits(of id: UUID, reversed: Bool, corrected: Bool = false) -> Data? {
+        try? Data(contentsOf: limitsPath(id, reversed, corrected))
+    }
 
     /// Losing them costs only another question to the service.
-    func keep(limits: Data, of id: UUID, reversed: Bool) {
+    func keep(limits: Data, of id: UUID, reversed: Bool, corrected: Bool = false) {
         // The route may have been deleted while the service answered.
         guard FileManager.default.fileExists(atPath: path(id).path) else { return }
-        try? limits.write(to: limitsPath(id, reversed), options: .atomic)
+        try? limits.write(to: limitsPath(id, reversed, corrected), options: .atomic)
     }
 
-    private func forgetLimits(of id: UUID) {
-        for reversed in [false, true] { try? FileManager.default.removeItem(at: limitsPath(id, reversed)) }
+    /// What was made of a route driven one way. Nothing for what cannot be read: the driver is asked again.
+    func beside(_ id: UUID, reversed: Bool) -> Beside {
+        guard let kept = try? Data(contentsOf: besidePath(id, reversed)) else { return Beside() }
+        return (try? JSONDecoder().decode(Beside.self, from: kept)) ?? Beside()
     }
 
-    private func limitsPath(_ id: UUID, _ reversed: Bool) -> URL {
-        folder.appending(path: "\(id.uuidString)\(reversed ? "-back" : "").limits")
+    func keep(beside: Beside, of id: UUID, reversed: Bool) {
+        // The route may have been deleted meanwhile.
+        guard FileManager.default.fileExists(atPath: path(id).path) else { return }
+        // The roads of another corrected line are not those of this one.
+        if self.beside(id, reversed: reversed).corrected?.gpx != beside.corrected?.gpx {
+            try? FileManager.default.removeItem(at: limitsPath(id, reversed, true))
+        }
+        try? JSONEncoder().encode(beside).write(to: besidePath(id, reversed), options: .atomic)
+    }
+
+    private func forgetBeside(of id: UUID) {
+        for reversed in [false, true] {
+            for path in [limitsPath(id, reversed, false), limitsPath(id, reversed, true), besidePath(id, reversed)] {
+                try? FileManager.default.removeItem(at: path)
+            }
+        }
+    }
+
+    private func limitsPath(_ id: UUID, _ reversed: Bool, _ corrected: Bool) -> URL {
+        folder.appending(path: "\(id.uuidString)\(reversed ? "-back" : "")\(corrected ? "-fixed" : "").limits")
+    }
+
+    private func besidePath(_ id: UUID, _ reversed: Bool) -> URL {
+        folder.appending(path: "\(id.uuidString)\(reversed ? "-back" : "").beside")
     }
 
     /// A name of its own: "Work", then "Work (2)".

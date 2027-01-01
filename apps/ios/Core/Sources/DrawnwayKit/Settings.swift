@@ -150,8 +150,9 @@ public final class Settings {
     var hasAgreed: Bool { agreed == Self.termsVersion }
     func agree() { agreed = Self.termsVersion }
 
-    /// Whether the roads under the whole line are of use: for their limits, or to warn of rough ones.
-    var wantsRoads: Bool { lookups == true && (roadLimits || isOn(.rough)) }
+    /// Whether the roads under the whole line may be asked for. They are always of use: a line that was
+    /// brought can run against the traffic.
+    var wantsRoads: Bool { lookups == true }
 
     func isOn(_ warning: Warning) -> Bool { !silenced.contains(warning) }
 

@@ -10,6 +10,8 @@ public struct MapScene: Equatable {
     public var marks: RoadMarks?
     /// The other routes offered to the same place.
     public var others: [[DrawnwayCore.Point]] = []
+    /// The stretches of the route with something wrong.
+    public var problems: [[DrawnwayCore.Point]] = []
     /// The path back to the route, while it is followed.
     public var wayBack: [DrawnwayCore.Point] = []
     public var night = false
@@ -35,6 +37,7 @@ public struct MapScene: Equatable {
             others = model.planner.ways.filter { $0.id != model.planner.chosen }.map(\.choice.line)
         }
         if model.drive?.wayBack == true { wayBack = model.wayBack.path }
+        problems = model.problems.map(\.stretch)
         showsHere = model.locationAllowed
         hereAsked = model.hereAsked
         northUp = model.settings.northUp

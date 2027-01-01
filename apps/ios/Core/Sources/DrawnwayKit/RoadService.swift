@@ -125,8 +125,10 @@ actor RoadService {
     }
 
     /// Calculates a route from a request the core wrote. The stops can be put in the order that makes the trip shortest.
+    /// It is for a car that leaves now: a street that is closed at this hour is gone around.
     func route(_ body: String, bestOrder: Bool = false) async throws -> Data {
-        try await router(bestOrder ? "optimized_route" : "route", body)
+        let leaving = requestLeavingAt(request: body, localTime: LocalTime.minute.string(from: Date()))
+        return try await router(bestOrder ? "optimized_route" : "route", leaving)
     }
 
     /// The roads under a line, with what is known of them.

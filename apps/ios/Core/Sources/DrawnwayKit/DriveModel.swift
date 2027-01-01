@@ -64,6 +64,8 @@ public final class DriveModel {
     var brought: RoutesBrought?
     /// A file with more than one line in it, until the driver says which.
     var tracks: TrackQuestion?
+    /// The line chosen of that file is being taken out of it, and opens next.
+    var takingTrack = false
     /// Two routes looked at together, until the driver goes on to something else.
     var comparing: Comparison?
     let planned: PlannedDrives

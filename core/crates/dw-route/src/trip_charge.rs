@@ -380,8 +380,10 @@ mod tests {
     fn climbs_known_on_the_way_change_what_is_ahead_and_not_what_was_used() {
         let mut trip = trip(80.0, Vec::new());
         trip.moved(at(0.0), 0.0, false);
-        let flat = trip.moved(at(1.5), 1_500.0, false);
-        let learned = trip.ratio(40.0);
+        // Enough of the battery used to learn from: 20 km at half a percent each.
+        let flat = trip.moved(at(20.0), 20_000.0, false);
+        let learned = trip.ratio(69.0);
+        assert!(learned.is_some());
         let top = HeightAt {
             at: trip.line.length(),
             height: Meters::new(600.0),
@@ -396,7 +398,7 @@ mod tests {
         });
         assert!((steep.now_percent - flat.now_percent).abs() < f64::EPSILON);
         assert!(steep.arrive_percent.unwrap() < flat.arrive_percent.unwrap());
-        assert_eq!(trip.ratio(40.0), learned);
+        assert_eq!(trip.ratio(69.0), learned);
     }
 
     #[test]

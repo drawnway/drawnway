@@ -22,6 +22,13 @@ struct CostTests {
     @Test(arguments: ["", ".", "0", "-1", "1e3", "1.2.3", "1000.01", "99999999999999999999", "abc", "0.0000001"])
     func whatIsNoPriceIsRefused(_ typed: String) { #expect(Costs.perKm(typed, .metric) == nil) }
 
+    @Test func numbersAreReadInTheDigitsOfAnyKeyboard() {
+        #expect(Costs.typed("\u{664}\u{66B}\u{665}") == Decimal(string: "4.5"))
+        #expect(Int("\u{663}\u{660}".withPlainDigits) == 30)
+        // A sign that stands for a number and is no digit stays what it is.
+        #expect("\u{4E07}½a1".withPlainDigits == "\u{4E07}½a1")
+    }
+
     @Test func aPricePerMileIsShownAsItWasTyped() throws {
         let micros = try #require(Costs.perKm("0.67", .imperial))
         #expect(Costs.text(perKm: micros, .imperial) == "0.67")

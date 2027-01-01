@@ -72,7 +72,7 @@ struct PlanForm: View {
     @State private var saving = false
     @Environment(\.openURL) private var openURL
 
-    private var minutes: Int? { Int(typed.trimmingCharacters(in: .whitespaces)) }
+    private var minutes: Int? { Int(typed.trimmingCharacters(in: .whitespaces).withPlainDigits) }
 
     /// Nothing when it is still to be typed. Only a time to arrive needs it.
     private var driveS: TimeInterval? {

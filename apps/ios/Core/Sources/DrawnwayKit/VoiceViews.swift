@@ -380,7 +380,7 @@ struct StudioSteps: View {
                 Button(L("voice_record_save"), action: save).buttonStyle(SideButton())
             }
         }
-        .onChange(of: model.driving) { _, driving in if driving { studio.stop() } }
+        .onChange(of: model.driving) { _, driving in if driving { studio.abandon() } }
     }
 }
 

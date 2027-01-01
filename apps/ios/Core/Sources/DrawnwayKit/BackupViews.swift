@@ -68,7 +68,7 @@ private struct BackupNews: View {
             }
         } else if let news = backups.news {
             Label(news.text, systemImage: failed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                .foregroundStyle(failed ? AnyShapeStyle(Palette.red) : AnyShapeStyle(.secondary))
+                .foregroundStyle(failed ? AnyShapeStyle(.wrong) : AnyShapeStyle(.secondary))
                 .onAppear { AccessibilityNotification.Announcement(news.text).post() }
                 .id(news.text)
         }
@@ -164,7 +164,7 @@ private struct CodeSheet: View {
                 } header: {
                     Text(L("recovery_code_ask"))
                 } footer: {
-                    if let trouble { Text(trouble.text).foregroundStyle(Palette.red) }
+                    if let trouble { Text(trouble.text).foregroundStyle(.wrong) }
                 }
             }
             .formStyle(.grouped)

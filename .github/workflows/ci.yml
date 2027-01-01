@@ -204,7 +204,8 @@ jobs:
       - name: Swift format
         run: >-
           xcrun swift-format lint --strict --recursive apps/ios/Core/Package.swift apps/ios/Core/Tests
-          apps/ios/Core/Sources/DrawnwayKit apps/ios/App apps/ios/UITests
+          apps/ios/Core/Sources/DrawnwayKit apps/ios/Core/Sources/DrawnwayWidget apps/ios/App apps/ios/Widget
+          apps/ios/UITests
       - name: Rust targets
         working-directory: core
         run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim

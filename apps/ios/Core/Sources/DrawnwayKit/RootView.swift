@@ -1,5 +1,6 @@
 import Combine
 import DrawnwayCore
+import DrawnwayWidget
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -219,12 +220,15 @@ public struct RootView<Map: View>: View {
             (showsDetails, joining) = (false, nil)
             return
         }
-        if model.route != nil || model.arrived != nil { asksToReplace = true } else { takeWaiting() }
+        // The widget names what the driver wants: there is nothing to ask.
+        let isQuick = waiting.flatMap(QuickLink.init) != nil
+        if !isQuick, model.route != nil || model.arrived != nil { asksToReplace = true } else { takeWaiting() }
     }
 
     private func takeWaiting() {
         if let waiting {
             self.waiting = nil
+            if let quick = QuickLink(waiting) { return go(by: quick) }
             Task {
                 if RouteLinks.isOne(waiting) {
                     await model.open(link: waiting)
@@ -235,6 +239,25 @@ public struct RootView<Map: View>: View {
         } else if let due = model.due {
             model.dueID = nil
             Task { await model.open(due) }
+        }
+    }
+
+    /// The app may have been closed until now: the places are read first.
+    private func go(by quick: QuickLink) {
+        Task {
+            await model.start()
+            guard !model.driving, !covered else { return }
+            let mark: PlaceMark? =
+                switch quick {
+                case .search: nil
+                case .home: .home
+                case .work: .work
+                }
+            if let mark, let place = model.saved[mark] {
+                await model.routes(to: place.found)
+            } else {
+                looking = mark.map(PlacePurpose.save) ?? .go
+            }
         }
     }
 

@@ -87,7 +87,7 @@ private struct TrackerNews: View {
     var body: some View {
         if let text = tracker.trouble?.text {
             Text(text)
-                .foregroundStyle(Palette.red)
+                .foregroundStyle(.wrong)
                 .onAppear { AccessibilityNotification.Announcement(text).post() }
                 .id(text)
         }
@@ -102,7 +102,7 @@ struct TrackedCar: View {
     private var tracker: Tracker { model.tracker }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 0) {
             if let car = tracker.car {
                 found(car)
                 HStack(spacing: 20) {
@@ -138,9 +138,10 @@ struct TrackedCar: View {
         // The age goes on growing while the screen stays open.
         TimelineView(.periodic(from: .now, by: 30)) { time in
             VStack(alignment: .leading, spacing: 2) {
-                Text(car.age(at: time.date)).font(.headline)
+                Label(L("tracker_car"), systemImage: "car.fill").font(.headline)
+                Text(car.age(at: time.date))
                     .foregroundStyle(
-                        car.isOld(at: time.date) ? AnyShapeStyle(Palette.red) : AnyShapeStyle(.primary))
+                        car.isOld(at: time.date) ? AnyShapeStyle(.wrong) : AnyShapeStyle(.secondary))
                 if let kph = car.movingKph {
                     let units = model.settings.units
                     Text(L("tracker_moving", "\(Shown.speed(kph, units)) \(Shown.speedUnit(units))"))

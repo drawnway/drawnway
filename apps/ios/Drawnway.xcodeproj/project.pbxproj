@@ -7,6 +7,15 @@
 		D1A000000000000000000010 = { isa = PBXBuildFile; productRef = D1A000000000000000000033; };
 		D1A000000000000000000034 = { isa = PBXBuildFile; productRef = D1A000000000000000000016; };
 		D1A000000000000000000011 = { isa = PBXBuildFile; productRef = D1A000000000000000000031; };
+		D1A000000000000000000040 = { isa = PBXBuildFile; productRef = D1A000000000000000000041; };
+		D1A000000000000000000042 = { isa = PBXBuildFile; fileRef = D1A000000000000000000043; settings = { ATTRIBUTES = (RemoveHeadersOnCopy); }; };
+		D1A000000000000000000044 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D1A000000000000000000003;
+			proxyType = 1;
+			remoteGlobalIDString = D1A000000000000000000045;
+			remoteInfo = DrawnwayWidgets;
+		};
 		D1A000000000000000000013 = {
 			isa = PBXContainerItemProxy;
 			containerPortal = D1A000000000000000000003;
@@ -16,22 +25,37 @@
 		};
 		D1A000000000000000000008 = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Drawnway.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D1A000000000000000000009 = { isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DrawnwayUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		D1A000000000000000000043 = { isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DrawnwayWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		D1A000000000000000000046 = { isa = PBXFileSystemSynchronizedRootGroup; path = Widget; sourceTree = "<group>"; };
 		D1A000000000000000000006 = { isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>"; };
 		D1A000000000000000000007 = { isa = PBXFileSystemSynchronizedRootGroup; path = UITests; sourceTree = "<group>"; };
-		D1A000000000000000000004 = { isa = PBXGroup; children = (D1A000000000000000000006, D1A000000000000000000007, D1A000000000000000000005); sourceTree = "<group>"; };
-		D1A000000000000000000005 = { isa = PBXGroup; children = (D1A000000000000000000008, D1A000000000000000000009); name = Products; sourceTree = "<group>"; };
+		D1A000000000000000000004 = { isa = PBXGroup; children = (D1A000000000000000000006, D1A000000000000000000046, D1A000000000000000000007, D1A000000000000000000005); sourceTree = "<group>"; };
+		D1A000000000000000000005 = { isa = PBXGroup; children = (D1A000000000000000000008, D1A000000000000000000043, D1A000000000000000000009); name = Products; sourceTree = "<group>"; };
 		D1A000000000000000000001 /* Drawnway */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = D1A000000000000000000029;
-			buildPhases = (D1A00000000000000000000A, D1A00000000000000000000B, D1A00000000000000000000C);
+			buildPhases = (D1A00000000000000000000A, D1A00000000000000000000B, D1A00000000000000000000C, D1A000000000000000000047);
 			buildRules = ();
-			dependencies = ();
+			dependencies = (D1A000000000000000000048);
 			fileSystemSynchronizedGroups = (D1A000000000000000000006);
 			name = Drawnway;
 			packageProductDependencies = (D1A000000000000000000033, D1A000000000000000000016, D1A000000000000000000031);
 			productName = Drawnway;
 			productReference = D1A000000000000000000008;
 			productType = "com.apple.product-type.application";
+		};
+		D1A000000000000000000045 /* DrawnwayWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D1A00000000000000000004D;
+			buildPhases = (D1A000000000000000000049, D1A00000000000000000004A, D1A00000000000000000004B);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (D1A000000000000000000046);
+			name = DrawnwayWidgets;
+			packageProductDependencies = (D1A000000000000000000041);
+			productName = DrawnwayWidgets;
+			productReference = D1A000000000000000000043;
+			productType = "com.apple.product-type.app-extension";
 		};
 		D1A000000000000000000002 /* DrawnwayUITests */ = {
 			isa = PBXNativeTarget;
@@ -46,6 +70,7 @@
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 		D1A000000000000000000012 = { isa = PBXTargetDependency; target = D1A000000000000000000001; targetProxy = D1A000000000000000000013; };
+		D1A000000000000000000048 = { isa = PBXTargetDependency; target = D1A000000000000000000045; targetProxy = D1A000000000000000000044; };
 		D1A000000000000000000003 = {
 			isa = PBXProject;
 			attributes = { BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 2600; TargetAttributes = { D1A000000000000000000002 = { TestTargetID = D1A000000000000000000001; }; }; };
@@ -59,7 +84,7 @@
 			productRefGroup = D1A000000000000000000005;
 			projectDirPath = "";
 			projectRoot = "";
-			targets = (D1A000000000000000000001, D1A000000000000000000002);
+			targets = (D1A000000000000000000001, D1A000000000000000000045, D1A000000000000000000002);
 		};
 		D1A000000000000000000014 = { isa = XCLocalSwiftPackageReference; relativePath = Core; };
 		D1A000000000000000000015 /* MapLibre 7.1.0, by its commit: a tag can be moved */ = {
@@ -69,10 +94,15 @@
 		};
 		D1A000000000000000000033 = { isa = XCSwiftPackageProductDependency; package = D1A000000000000000000014; productName = DrawnwayCore; };
 		D1A000000000000000000016 = { isa = XCSwiftPackageProductDependency; package = D1A000000000000000000014; productName = DrawnwayKit; };
+		D1A000000000000000000041 = { isa = XCSwiftPackageProductDependency; package = D1A000000000000000000014; productName = DrawnwayWidget; };
 		D1A000000000000000000031 = { isa = XCSwiftPackageProductDependency; package = D1A000000000000000000015; productName = MapLibre; };
 		D1A00000000000000000000A = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		D1A00000000000000000000B = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (D1A000000000000000000010, D1A000000000000000000034, D1A000000000000000000011); runOnlyForDeploymentPostprocessing = 0; };
 		D1A00000000000000000000C = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		D1A000000000000000000047 = { isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (D1A000000000000000000042); name = "Embed Foundation Extensions"; runOnlyForDeploymentPostprocessing = 0; };
+		D1A000000000000000000049 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		D1A00000000000000000004A = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (D1A000000000000000000040); runOnlyForDeploymentPostprocessing = 0; };
+		D1A00000000000000000004B = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		D1A00000000000000000000D = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		D1A00000000000000000000E = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		D1A00000000000000000000F = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
@@ -142,6 +172,32 @@
 			};
 			name = Release;
 		};
+		D1A00000000000000000004E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = WidgetInfo.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = app.drawnway.widgets;
+				PRODUCT_NAME = DrawnwayWidgets;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		D1A00000000000000000004F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = WidgetInfo.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = app.drawnway.widgets;
+				PRODUCT_NAME = DrawnwayWidgets;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
 		D1A00000000000000000002F /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -172,6 +228,11 @@
 		D1A000000000000000000029 = {
 			isa = XCConfigurationList;
 			buildConfigurations = (D1A00000000000000000002D, D1A00000000000000000002E);
+			defaultConfigurationName = Release;
+		};
+		D1A00000000000000000004D = {
+			isa = XCConfigurationList;
+			buildConfigurations = (D1A00000000000000000004E, D1A00000000000000000004F);
 			defaultConfigurationName = Release;
 		};
 		D1A00000000000000000002A = {

@@ -63,6 +63,8 @@ struct MainButton: ButtonStyle {
 }
 
 struct SideButton: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline)
@@ -70,6 +72,7 @@ struct SideButton: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: 52)
             .padding(.horizontal, 12)
             .background(.primary.opacity(configuration.isPressed ? 0.16 : 0.08), in: .rect(cornerRadius: 16))
+            .opacity(enabled ? 1 : 0.4)
     }
 }
 

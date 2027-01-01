@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Brings what both apps show from the Android app, its one source: texts, map styles, sample
-routes and license texts. Nothing it writes is committed.
+routes and license texts. Nothing it writes is committed. What is true only of an iPhone stands in
+`Texts`, in the same form.
 
 Only the texts the Swift code names are taken, and a name that does not exist stops the build.
 """
@@ -19,7 +20,11 @@ SHARED = SOURCES / "Shared"
 APP = IOS / "App"
 LANGUAGES = {"en": "values", "pt-BR": "values-pt-rBR", "es": "values-es", "zh-Hans": "values-zh-rCN"}
 # What iOS itself shows when it asks, and the text of each in the Android app.
-ASKED_BY_IOS = {"NSLocationWhenInUseUsageDescription": "permission_location_body"}
+ASKED_BY_IOS = {
+    "NSLocationWhenInUseUsageDescription": "permission_location_body",
+    "NSMicrophoneUsageDescription": "permission_microphone_body",
+    "NSSpeechRecognitionUsageDescription": "permission_speech_body",
+}
 USED = re.compile(r'\b(?:L|counted)\(\s*"([a-z0-9_]+)"')
 CHOSEN = re.compile(r'\b(?:L|counted)\(\s*[^"()]*\?\s*"([a-z0-9_]+)"\s*:\s*"([a-z0-9_]+)"')
 # A name that is not written where it is used. Only those of `LISTED` may be.
@@ -45,7 +50,7 @@ def plain(text: str) -> str:
 def texts(folder: str, only_fixed: bool = False) -> tuple[dict[str, str], dict[str, dict[str, str]]]:
     """The texts of a language. `only_fixed`: those marked as the same in every language."""
     single, plural = {}, {}
-    for file in sorted((MAIN / "res" / folder).glob("strings*.xml")):
+    for file in sorted([*(MAIN / "res" / folder).glob("strings*.xml"), *(IOS / "Texts" / folder).glob("strings*.xml")]):
         for node in ET.parse(file).getroot():
             name = node.get("name")
             if only_fixed and node.get("translatable") != "false":

@@ -753,6 +753,44 @@ final class DriveTests: XCTestCase {
         XCTAssertTrue(element.exists, "Not found by scrolling")
     }
 
+    /// A simulator hears nothing, so what the driver says is given to the app, one line for each time it listens.
+    func testTheAppIsToldWhatToDoByVoice() {
+        app.launchEnvironment["DW_SAID"] = ["sing a song", "menu", "pause"].joined(separator: "\n")
+        app.resetAuthorizationStatus(for: .microphone)
+        launch("en-US", ["-agreed", "4", "-lookups", "NO"])
+        tap("Say a command")
+        XCTAssertTrue(sees("That is not a command I know"))
+        picture("66-not-understood")
+        app.buttons.matching(identifier: "Say a command").allElementsBoundByIndex.last?.tap()
+        let voice = app.buttons["Voice to hear"].firstMatch
+        XCTAssertTrue(voice.waitForExistence(timeout: 20), "The menu did not open")
+        voice.tap()
+        XCTAssertTrue(app.buttons["Import a voice"].waitForExistence(timeout: 10))
+        sleep(2)
+        picture("67-voices")
+        tap("Import a voice")
+        XCTAssertTrue(app.alerts["Voice from someone else"].waitForExistence(timeout: 10))
+        app.alerts.buttons["Cancel"].tap()
+        tap("Record my voice")
+        let asked = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+        if asked.waitForExistence(timeout: 10) { asked.tap() }
+        XCTAssertTrue(app.buttons["Record"].waitForExistence(timeout: 10), "There is nothing to record")
+        sleep(1)
+        picture("68-record-a-voice")
+        app.buttons["Close"].allElementsBoundByIndex.last { $0.isHittable }?.tap()
+        app.navigationBars["Voice"].buttons.firstMatch.tap()
+        tap("Close")
+        tap("See a simulated trip")
+        tap("Simulate route")
+        XCTAssertTrue(app.staticTexts["Simulation"].waitForExistence(timeout: 20))
+        sleep(2)
+        picture("69-microphone-on-a-trip")
+        tap("Say a command")
+        XCTAssertTrue(sees("Paused"), "The trip was not paused by voice")
+        picture("70-paused-by-voice")
+        tap("Stop")
+    }
+
     func testTheScreensInPortugueseAtNightWithLargeLetters() {
         launch(
             "pt-BR",

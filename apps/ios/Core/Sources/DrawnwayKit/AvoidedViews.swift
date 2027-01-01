@@ -260,6 +260,8 @@ struct AvoidedHere: View {
 /// Finds a street by its name, to avoid it from end to end.
 struct StreetSheet: View {
     let model: DriveModel
+    /// The street to begin with, where the driver said its name.
+    var named: String?
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var open = true
@@ -291,10 +293,9 @@ struct StreetSheet: View {
                 }
             }
             .searchable(text: $name, isPresented: $open, prompt: L("avoid_street_hint"))
-            .onSubmit(of: .search) {
-                let text = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !text.isEmpty { asked = text }
-            }
+            .onSubmit(of: .search, look)
+            .onAppear { if name.isEmpty, let named { said(named) } }
+            .safeAreaInset(edge: .bottom) { VoiceSearch(listening: model.listening, heard: said) }
             .autocorrectionDisabled()
             .task(id: asked) { await search() }
             .task(id: adding) { await add() }
@@ -302,6 +303,16 @@ struct StreetSheet: View {
             .toolbar { Button(L("close")) { dismiss() } }
         }
         .problems(model)
+    }
+
+    private func said(_ street: String) {
+        name = street
+        look()
+    }
+
+    private func look() {
+        let text = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty { asked = text }
     }
 
     private func add() async {

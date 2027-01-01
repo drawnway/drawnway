@@ -61,6 +61,10 @@
 	<false/>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>During a trip, Drawnway uses your precise location to follow the route and announce turns.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Drawnway listens when you tap the microphone, to search or to take a command, and when you record your own voice. The sound stays on this phone.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Drawnway turns what you say into text on this phone. The sound is not sent anywhere.</string>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

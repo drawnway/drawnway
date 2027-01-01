@@ -20,6 +20,7 @@ struct SettingsSheet: View {
                     }
                     .pickerStyle(.inline)
                     .labelsHidden()
+                    NavigationLink(L("voice_choice")) { VoicePage(model: model, settings: settings) }
                 }
                 Section {
                     Toggle(L("speedometer"), isOn: $settings.speedometer)
@@ -192,6 +193,7 @@ private struct SpeedWarningRows: View {
             Picker(L("speed_margin_title"), selection: $settings.speedMargin) {
                 ForEach(SpeedMargin.all, id: \.self) { Text($0.text(settings.units)) }
             }
+            Toggle(L("speed_sound"), isOn: $settings.speedSound)
         }
         if settings.speedAlert != nil, settings.roadLimits, settings.signWarning {
             Text(L("speed_warning_sign_first")).font(.footnote).foregroundStyle(.secondary)
@@ -264,7 +266,8 @@ enum LegalText {
                 "privacy_row_chargers",
                 "privacy_row_rest", "privacy_row_weather",
                 "privacy_row_planned",
-                "privacy_row_share", "privacy_row_recorded", "privacy_cameras_alone", "privacy_stays", "privacy_speech",
+                "privacy_row_share", "privacy_row_recorded", "privacy_cameras_alone", "privacy_stays",
+                "privacy_microphone_iphone", "privacy_speech",
                 "privacy_basis",
                 "privacy_countries", "privacy_retention", "privacy_rights", "privacy_children", "privacy_changes",
             ]

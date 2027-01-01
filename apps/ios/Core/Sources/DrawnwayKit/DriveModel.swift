@@ -170,7 +170,14 @@ public final class DriveModel {
     @ObservationIgnored let positions: any PositionSource
     /// Nothing where there is no map library, as in a test.
     public let maps: OfflineMaps?
-    @ObservationIgnored private let voice = VoiceOut()
+    @ObservationIgnored let voice = VoiceOut()
+    let packs: VoicePacks
+    let listening: Listening
+    let commands: Commands
+    /// The language the core was last told that a recorded voice speaks.
+    @ObservationIgnored private var clipLanguage: Language?
+    /// What the texts are in, and the phone speaks.
+    @ObservationIgnored let language: String
     @ObservationIgnored let now: () -> UInt64
     /// How long a second of the clock takes: one, except in a test.
     @ObservationIgnored let second: Duration
@@ -199,7 +206,7 @@ public final class DriveModel {
         try self.init(
             settings: settings, shelf: RouteShelf(folder: support), roadside: Roadside(folder: caches),
             service: RoadService.recorded ?? RoadService(), maps: OfflineMaps(store: store),
-            reminders: PhoneReminders())
+            reminders: PhoneReminders(), ear: Self.ear)
     }
 
     init(
@@ -213,10 +220,17 @@ public final class DriveModel {
         service: RoadService = RoadService(),
         maps: OfflineMaps? = nil,
         reminders: any Reminding,
+        ear: (any Hearing)? = nil,
         lists: URL = URL.cachesDirectory.appending(path: "nearby")
     ) throws {
         self.maps = maps
         self.settings = settings
+        self.language = language
+        packs = VoicePacks(folder: shelf.folder)
+        let listening = Listening(ear: ear ?? PhoneHearing(language: language), second: second)
+        self.listening = listening
+        let commands = Commands(listening: listening, language: coreLanguage(language) ?? .english, second: second)
+        self.commands = commands
         self.shelf = shelf
         self.roadside = roadside
         closedRoads = roadside.closedRoads
@@ -272,6 +286,13 @@ public final class DriveModel {
             guard let self else { return }
             take(core.speechFinished(id: id, succeeded: said, nowMs: self.now()))
         }
+        commands.setting = { [weak self] in
+            self?.commandSetting ?? CommandSetting(routes: [], driving: false, hasRoute: false)
+        }
+        commands.say = { [weak self] in self?.say(answer: $0) }
+        // What guides the driver does not wait for what they say.
+        voice.begins = { [weak listening] in listening?.end() }
+        listening.changed = { [weak self] in self?.voice.listens = $0 }
         settings.changed = { [weak self] in self?.applySettings() }
         ownAlerts.changed = { [weak self] in self?.tellOwnAlerts() }
         planned.clock = { [weak self] in self?.clock() ?? Date() }
@@ -292,6 +313,8 @@ public final class DriveModel {
         // A lost history stops nobody from driving.
         if !trips.load() { Self.log.error("The trip history could not be read") }
         await refresh()
+        await packs.load()
+        chooseVoice()
         await maps?.load()
         if let trip = settings.underway { unfinished = routes.first { $0.id == trip.route } }
         if unfinished == nil { settings.underway = nil }
@@ -948,6 +971,7 @@ public final class DriveModel {
 
     private func applySettings() {
         for update in settings.apply(to: core, nowMs: now()) { take(update) }
+        chooseVoice()
         tellOwnAlerts()
         weatherWatch.look()
         electric.carChanged()
@@ -959,6 +983,16 @@ public final class DriveModel {
             further = settings.further
             lookFurther()
         }
+    }
+
+    /// Takes the voice of the settings into use.
+    func chooseVoice() {
+        let pack = packs[settings.voice]
+        voice.chosen = pack == nil ? settings.voice : nil
+        let speaks = pack.flatMap { coreLanguage($0.manifest.language) }
+        guard speaks != clipLanguage else { return }
+        clipLanguage = speaks
+        take(core.setVoicePackLanguage(language: speaks, nowMs: now()))
     }
 
     private func tellOwnAlerts() {
@@ -986,7 +1020,8 @@ public final class DriveModel {
     private func take(_ update: Update) {
         for effect in update.effects {
             switch effect {
-            case .speak(let id, let text, let language, _): voice.say(text, language: language, id: id)
+            case .speak(let id, let text, let language, let clips):
+                voice.say(text, language: language, id: id, recorded: packs[settings.voice]?.recorded(for: clips))
             case .stopSpeaking(let id): voice.stop(id: id)
             }
         }
@@ -999,6 +1034,8 @@ public final class DriveModel {
             switch event {
             case .signalLost: signalLost = true
             case .signalBack: signalLost = false
+            // Mute means no sound of the app at all. The speed still turns red.
+            case .speeding: if settings.speedSound, !settings.muted { voice.beep() }
             case .recovered: Self.log.error("The core failed on an input and started over")
             case .arrived:
                 arrived = core.tripTotals()

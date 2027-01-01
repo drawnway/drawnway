@@ -130,6 +130,10 @@ public final class Settings {
     var imperial: Bool { didSet { keep(imperial, "imperial") } }
     var spoken: Spoken { didSet { keep(spoken.rawValue, "spoken") } }
     var muted: Bool { didSet { keep(muted, "muted") } }
+    /// The voice chosen: one of the phone or a recorded one. Nothing is the usual one of the phone.
+    var voice: String? { didSet { keep(voice, "voice") } }
+    /// Whether the driver was told that the voices of others are not checked.
+    var voiceTermsAccepted: Bool { didSet { keep(voiceTermsAccepted, "voiceTermsAccepted") } }
     public var northUp: Bool { didSet { keep(northUp, "northUp") } }
     public var flat: Bool { didSet { keep(flat, "flat") } }
     var speedometer: Bool { didSet { keep(speedometer, "speedometer") } }
@@ -173,6 +177,8 @@ public final class Settings {
     var limitEstimates: Bool { didSet { keep(limitEstimates, "limitEstimates") } }
     /// Whether the driver is warned above the limit on the signs of the road.
     var signWarning: Bool { didSet { keep(signWarning, "signWarning") } }
+    /// Whether the warning is heard too.
+    var speedSound: Bool { didSet { keep(speedSound, "speedSound") } }
     /// A speed of the driver's own to be warned above, in km/h.
     var speedAlert: Int? { didSet { keep(speedAlert, "speedAlert") } }
     /// How far over either of them the warning starts.
@@ -197,6 +203,8 @@ public final class Settings {
         imperial = store.object(forKey: "imperial") as? Bool ?? (locale.measurementSystem != .metric)
         spoken = store.string(forKey: "spoken").flatMap(Spoken.init) ?? .full
         muted = store.bool(forKey: "muted")
+        voice = store.string(forKey: "voice")
+        voiceTermsAccepted = store.bool(forKey: "voiceTermsAccepted")
         northUp = store.bool(forKey: "northUp")
         flat = store.bool(forKey: "flat")
         speedometer = store.object(forKey: "speedometer") as? Bool ?? true
@@ -228,6 +236,7 @@ public final class Settings {
         roadLimits = store.object(forKey: "roadLimits") as? Bool ?? true
         limitEstimates = store.object(forKey: "limitEstimates") as? Bool ?? true
         signWarning = store.object(forKey: "signWarning") as? Bool ?? true
+        speedSound = store.bool(forKey: "speedSound")
         speedAlert = (store.object(forKey: "speedAlert") as? Int).flatMap { Self.alertSpeeds.contains($0) ? $0 : nil }
         speedMargin = store.string(forKey: "speedMargin").flatMap(SpeedMargin.init(kept:)) ?? .speed(3)
         camerasOnlyOver = store.object(forKey: "camerasOnlyOver") as? Bool ?? true

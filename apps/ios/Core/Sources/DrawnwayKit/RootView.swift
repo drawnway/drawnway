@@ -135,6 +135,8 @@ public struct RootView<Map: View>: View {
     @State private var showsRoutes = false
     @State private var showsSettings = false
     @State private var showsNearby = false
+    @State private var showsAvoided = false
+    @State private var avoiding: SpokenStreet?
     /// What the driver chose at the end of the tour seen from the settings.
     @State private var toured = TourEnd.home
     @State private var top = 0.0
@@ -207,6 +209,8 @@ public struct RootView<Map: View>: View {
         // Opened under another screen it would not be seen. This is called again when that one is gone.
         guard !covered else {
             (looking, showsPlaces, showsRoutes, showsSettings, showsNearby) = (nil, false, false, false, false)
+            (showsAvoided, avoiding) = (false, nil)
+            model.commands.close()
             return
         }
         if model.route != nil || model.arrived != nil { asksToReplace = true } else { takeWaiting() }
@@ -256,6 +260,10 @@ public struct RootView<Map: View>: View {
         }
         .sheet(isPresented: $showsPlaces, onDismiss: openWaiting) { SavedPlacesSheet(model: model) }
         .sheet(isPresented: $showsNearby, onDismiss: openWaiting) { NearbySheet(model: model) }
+        .modifier(
+            CommandSheets(
+                model: model, avoided: $showsAvoided, street: $avoiding, over: openWaiting, carryOut: carryOut)
+        )
         // What was drawn and saved, or is driven, is not to give way to what was asked for before it.
         .onChange(of: model.route?.info.load) { if model.drawer != nil { toured = .home } }
         .onChange(of: model.driving) { _, driving in if driving { toured = .home } }
@@ -311,7 +319,10 @@ public struct RootView<Map: View>: View {
     }
 
     /// Under another screen nothing more can be shown.
-    private var covered: Bool { looking != nil || showsPlaces || showsRoutes || showsSettings || showsNearby }
+    private var covered: Bool {
+        looking != nil || showsPlaces || showsRoutes || showsSettings || showsNearby || showsAvoided
+            || avoiding != nil || model.commands.shown
+    }
 
     private var cardsOver: some View {
         VStack(spacing: 10) {
@@ -376,6 +387,31 @@ public struct RootView<Map: View>: View {
         }
     }
 
+    private func carryOut(_ command: VoiceCommand) {
+        switch command {
+        case .useRoute(let route): Task { await model.use(route) }
+        case .avoidStreet(let name): avoiding = SpokenStreet(name: name)
+        case .plain(let action): carryOut(action)
+        }
+    }
+
+    private func carryOut(_ action: SpokenAction) {
+        switch action {
+        case .pause: model.pause()
+        case .resume: model.resume()
+        case .stop: model.stop()
+        case .mute, .unmute: model.settings.muted = action == .mute
+        case .fuel: showNearby(.fuel)
+        case .parking: showNearby(.parking)
+        case .charging: showNearby(.charging)
+        case .food: showNearby(.food)
+        case .menu: showsSettings = true
+        case .avoidedPlaces: showsAvoided = true
+        case .search: looking = .go
+        case .yes, .no: break
+        }
+    }
+
     private func showNearby(_ target: NearbyTarget?) {
         if let target {
             model.lookNearby(for: target)
@@ -392,6 +428,7 @@ public struct RootView<Map: View>: View {
             Spacer()
             if model.driving {
                 VStack(spacing: 10) {
+                    microphone
                     if !model.freely.on {
                         floating(L("nearby_along"), "magnifyingglass") { showNearby(nil) }
                         if model.mayCloseRoad { RoadClosedButton(model: model).floats() }
@@ -404,11 +441,18 @@ public struct RootView<Map: View>: View {
             } else if !model.driving {
                 VStack(spacing: 10) {
                     // A drawing needs the room, and its panel all that is done to it.
-                    if model.drawer == nil { floating(L("settings_more"), "gearshape.fill") { showsSettings = true } }
+                    if model.drawer == nil {
+                        microphone
+                        floating(L("settings_more"), "gearshape.fill") { showsSettings = true }
+                    }
                     floating(L("where_am_i"), "location.fill") { Task { await model.findMe() } }
                 }
             }
         }
+    }
+
+    private var microphone: some View {
+        floating(L("command_say"), "mic.fill") { Task { await model.commands.listen() } }
     }
 
     private func floating(_ text: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
@@ -447,7 +491,7 @@ public struct RootView<Map: View>: View {
 
     @ViewBuilder private var now: some View {
         if model.driving {
-            DrivePanel(model: model)
+            DrivePanel(model: model) { showsSettings = true }
         } else if let drawer = model.drawer {
             DrawPanel(model: model, drawer: drawer).id(drawer.id)
         } else if let marker = model.marker {
@@ -496,6 +540,50 @@ public struct RootView<Map: View>: View {
         ["gpx", "kml", "kmz", "tcx", "geojson", "itn"].compactMap { UTType(filenameExtension: $0) } + [
             .json, .xml, .data,
         ]
+    }
+}
+
+/// A street the driver named aloud, to be looked for.
+struct SpokenStreet: Identifiable {
+    let name: String
+    var id: String { name }
+}
+
+/// The command that is listened for, and the screens that only a command opens over the map.
+private struct CommandSheets: ViewModifier {
+    let model: DriveModel
+    @Binding var avoided: Bool
+    @Binding var street: SpokenStreet?
+    /// Called when one of those screens is gone.
+    let over: () -> Void
+    let carryOut: (VoiceCommand) -> Void
+    @State private var addsStreet = false
+
+    func body(content: Content) -> some View {
+        @Bindable var commands = model.commands
+        content
+            // Only when it is gone: a screen does not open over one that closes.
+            .sheet(isPresented: $commands.shown, onDismiss: done) { CommandSheet(commands: commands) }
+            .sheet(item: $street, onDismiss: over) { StreetSheet(model: model, named: $0.name) }
+            .sheet(isPresented: $avoided, onDismiss: over) {
+                NavigationStack {
+                    AvoidedPage(model: model) {
+                        addsStreet = true
+                    } mark: {
+                        model.mark($0)
+                        if model.marker != nil { avoided = false }
+                    }
+                    .toolbar { Button(L("close")) { avoided = false } }
+                }
+                .sheet(isPresented: $addsStreet) { StreetSheet(model: model) }
+                .problems(model, covered: addsStreet)
+            }
+    }
+
+    private func done() {
+        // Also when it was swiped away.
+        model.commands.close()
+        if let command = model.commands.taken() { carryOut(command) } else { over() }
     }
 }
 

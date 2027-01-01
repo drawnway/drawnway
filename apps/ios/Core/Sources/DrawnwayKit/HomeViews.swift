@@ -18,9 +18,11 @@ struct HomePanel: View {
             if let kept = model.unfinished { unfinished(kept) }
             Button(action: whereTo) { Label(L("search_where"), systemImage: "magnifyingglass") }
                 .buttonStyle(SideButton())
+            if model.trips.parked != nil { ParkedRow(model: model) }
             QuickPlaces(model: model, set: setPlace, showAll: showPlaces).buttonStyle(.plain)
             Button(action: openFile) { Label(L("open_route"), systemImage: "square.and.arrow.down") }
                 .buttonStyle(MainButton())
+            FreeWays(model: model)
             if model.routes.isEmpty {
                 Button(L("sample_trip")) { Task { await model.openSample() } }.buttonStyle(SideButton())
             } else {
@@ -79,6 +81,8 @@ struct RoutePanel: View {
     let model: DriveModel
     let route: OpenRoute
     let addStop: () -> Void
+    let showNearby: (NearbyTarget?) -> Void
+    @State private var joining: DriveModel.Joining?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -93,12 +97,15 @@ struct RoutePanel: View {
             // Closing stays possible while something is calculated. A start would leave it out.
             choices.disabled(model.busy)
         }
+        .sheet(item: $joining) { one in
+            JoinSheet(joining: one, units: model.settings.units) { near in Task { await model.join(one, near: near) } }
+        }
     }
 
     private var choices: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if model.planner.ways.count > 1 { WayPicker(model: model) }
-            if let street = model.planner.way?.avoidedStreet {
+            if model.planner.ways.count > 1 || model.planner.looking { WayPicker(model: model) }
+            if let street = model.planner.way?.avoidedPlace {
                 VStack(alignment: .leading, spacing: 2) {
                     Label(L("blocked_ways_through", street), systemImage: "exclamationmark.triangle.fill")
                         .font(.subheadline.weight(.semibold))
@@ -106,11 +113,17 @@ struct RoutePanel: View {
                 }
                 .accessibilityElement(children: .combine)
             }
+            AvoidedHere(model: model)
             StopList(model: model, add: addStop)
+            CheckCard(model: model)
             HStack(spacing: 12) {
-                Button(L("start")) { Task { await model.go() } }.buttonStyle(MainButton())
+                Button(L("start")) { Task { await model.go() } }.buttonStyle(MainButton()).disabled(!model.mayStart)
                 Button(L("simulate")) { model.simulate() }.buttonStyle(SideButton())
             }
+            if model.nearbyTargets.contains(.destination) {
+                more(L("nearby_destination"), "parkingsign") { showNearby(.destination) }
+            }
+            more(L("nearby_along"), "magnifyingglass") { showNearby(nil) }
             if route.kept != nil {
                 Button {
                     Task { await model.turnAround() }
@@ -120,7 +133,18 @@ struct RoutePanel: View {
                 }
                 .accessibilityAddTraits(route.reversed ? .isSelected : [])
             }
+            if let kept = route.kept, !route.reversed {
+                more(L("plan_change"), "scribble") { Task { await model.change(kept) } }
+            }
+            if model.startsAway {
+                more(L("join_route"), "arrow.triangle.merge") { Task { joining = await model.joining() } }
+            }
+            RouteMapRow(model: model, route: route)
         }
+    }
+
+    private func more(_ text: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Label(text, systemImage: symbol).frame(minHeight: 44) }
     }
 
     private var facts: String {
@@ -128,6 +152,63 @@ struct RoutePanel: View {
         if !route.info.stops.isEmpty { parts.append(counted("stops_on_way", route.info.stops.count)) }
         if route.reversed { parts.append(L("reversed")) }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// Asks whether the route is driven whole or from its nearest point.
+private struct JoinSheet: View {
+    let joining: DriveModel.Joining
+    let units: Units
+    let join: (_ near: Bool) -> Void
+    @State private var near = false
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    choice(L("join_whole"), L("join_whole_detail", Shown.distance(joining.startM, units)), false)
+                    if let skipped = joining.near?.skippedM {
+                        choice(L("join_near"), L("join_near_detail", Shown.distance(skipped, units)), true)
+                    }
+                } header: {
+                    Text(L("join_title"))
+                } footer: {
+                    Text(L("join_from_here"))
+                }
+            }
+            .navigationTitle(L("join_route"))
+            .toolbarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(L("cancel")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L("join_accept")) {
+                        dismiss()
+                        join(near)
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func choice(_ title: String, _ detail: String, _ isNear: Bool) -> some View {
+        Button {
+            near = isNear
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                    Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if near == isNear { Image(systemName: "checkmark").foregroundStyle(.tint) }
+            }
+            .frame(minHeight: 48)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(near == isNear ? .isSelected : [])
     }
 }
 
@@ -160,6 +241,10 @@ struct RoutesSheet: View {
                 }
                 .contextMenu {
                     Button(L("rename"), systemImage: "pencil") { rename(kept) }
+                    Button(L("plan_change"), systemImage: "scribble") {
+                        dismiss()
+                        Task { await model.change(kept) }
+                    }
                     ShareLink(item: SharedRoute(model: model, kept: kept), preview: SharePreview(kept.name)) {
                         Label(L("share_gpx"), systemImage: "square.and.arrow.up")
                     }

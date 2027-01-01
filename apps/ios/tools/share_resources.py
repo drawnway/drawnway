@@ -21,8 +21,12 @@ LANGUAGES = {"en": "values", "pt-BR": "values-pt-rBR", "es": "values-es", "zh-Ha
 # What iOS itself shows when it asks, and the text of each in the Android app.
 ASKED_BY_IOS = {"NSLocationWhenInUseUsageDescription": "permission_location_body"}
 USED = re.compile(r'\b(?:L|counted)\(\s*"([a-z0-9_]+)"')
+CHOSEN = re.compile(r'\b(?:L|counted)\(\s*[^"()]*\?\s*"([a-z0-9_]+)"\s*:\s*"([a-z0-9_]+)"')
+# A name that is not written where it is used. Only those of `LISTED` may be.
+HIDDEN = re.compile(r'(?<!func )\b(?:L|counted)\((?!\s*(?:"|name\b))[^\n]*')
 LISTED = re.compile(r'"((?:terms|privacy)_[a-z0-9_]+)"')
 PLACE = re.compile(r"%(\d+\$)?(0\d+)?([sd])")
+PLACES = re.compile(r"%(?:\d+\$)?(?:0\d+)?(?:lld|@)")
 
 
 def plain(text: str) -> str:
@@ -54,7 +58,9 @@ def texts(folder: str, only_fixed: bool = False) -> tuple[dict[str, str], dict[s
 
 
 def counted(forms: dict[str, str]) -> dict:
-    """A plural as iOS reads it. Every one the app uses has its count first."""
+    """A plural as iOS reads it. With more than its count in it, it gives the text to put the values into."""
+    if any(len(PLACES.findall(text)) > 1 for text in forms.values()):
+        forms = {quantity: text.replace("%", "%%") for quantity, text in forms.items()}
     return {
         "NSStringLocalizedFormatKey": "%#@count@",
         "count": {"NSStringFormatSpecTypeKey": "NSStringPluralRuleType", "NSStringFormatValueTypeKey": "lld", **forms},
@@ -68,7 +74,11 @@ def write(path: pathlib.Path, content: dict) -> None:
 
 def main() -> int:
     code = "\n".join(f.read_text("utf-8") for f in sorted(SOURCES.glob("**/*.swift")))
-    used = set(USED.findall(code)) | set(LISTED.findall(code))
+    used = set(USED.findall(code)) | set(LISTED.findall(code)) | {name for two in CHOSEN.findall(code) for name in two}
+    hidden = [call for call in HIDDEN.findall(code) if not CHOSEN.match(call)]
+    if hidden:
+        print("Write the name of the text in the call: " + "; ".join(hidden), file=sys.stderr)
+        return 1
     if SHARED.exists():
         shutil.rmtree(SHARED)
     fixed, _ = texts(LANGUAGES["en"], only_fixed=True)

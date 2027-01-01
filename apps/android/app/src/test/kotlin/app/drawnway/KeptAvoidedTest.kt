@@ -72,6 +72,18 @@ class KeptAvoidedTest {
     }
 
     @Test
+    fun anEntryGivenTheNumberOfADeletedOneIsNotLifted() {
+        val place = RefusedPlace.Spot(CONCORDE)
+        val (first, second) = List(2) { RefusedEntry(it.toUInt() + 1u, null, true, place, null) }
+        val both = UiState().withRefused(listOf(first, second)).copy(lifted = setOf(1u, 2u))
+
+        val deleted = both.withRefused(listOf(first))
+
+        assertEquals(setOf(1u), deleted.lifted)
+        assertEquals(listOf(second), deleted.withRefused(listOf(first, second)).refusedNow())
+    }
+
+    @Test
     fun theSameStreetIsAvoidedOnce() {
         val rivoli = AvoidedStreet("Rue de Rivoli", listOf(CONCORDE), emptyList())
 

@@ -10,6 +10,8 @@ public struct KeptRoute: Codable, Identifiable, Hashable, Sendable {
     public let turns: Int
     /// The place it was calculated to. Nothing for a route that was brought, or that the driver named.
     var searched: Searched?
+    /// The place the driver walks to, when that is a car park near it.
+    var parksFor: Searched?
 }
 
 /// A place searched for: its name as it was found, and where it is.
@@ -26,10 +28,16 @@ struct Searched: Codable, Hashable, Sendable {
     }
 
     private static let sameWithinM = 1000.0
+
+    var point: Point { Point(lat: lat, lng: lng) }
+}
+
+extension Searched {
+    init(_ place: FoundPlace) { self.init(name: place.name, lat: place.point.lat, lng: place.point.lng) }
 }
 
 enum ShelfError: Error {
-    case nameTaken
+    case nameTaken, gone
 }
 
 /// The routes kept on the phone: each file exactly as it was brought, and a list of what they are.
@@ -60,20 +68,25 @@ actor RouteShelf {
     /// `place` is the one it was searched for, when the route takes over from a kept one.
     /// `sparing` is never let go: a trip may still have to go on with it.
     func keepSearched(
-        _ bytes: Data, name: String, info: RouteInfo, place: Searched? = nil, sparing: UUID?
+        _ bytes: Data, name: String, info: RouteInfo, place: Searched? = nil, parksFor: Searched? = nil,
+        sparing: UUID?
     ) throws -> KeptRoute {
         let searched = place ?? info.geometry.last.map { Searched(name: name, lat: $0.lat, lng: $0.lng) }
-        return try keep(bytes, name: name, info: info, searched: searched, sparing: sparing)
+        return try keep(bytes, name: name, info: info, searched: searched, parksFor: parksFor, sparing: sparing)
     }
 
     private func keep(
-        _ bytes: Data, name: String, info: RouteInfo, searched: Searched?, sparing: UUID?
+        _ bytes: Data, name: String, info: RouteInfo, searched: Searched?, parksFor: Searched? = nil, sparing: UUID?
     ) throws -> KeptRoute {
         var routes = try routes()
-        if let same = routes.first(where: { (try? Data(contentsOf: path($0.id))) == bytes }) { return same }
+        // Two places can share a car park, and the way to it is then the same.
+        let same = routes.first { one in
+            (searched == nil || one.parksFor == parksFor) && (try? Data(contentsOf: path(one.id))) == bytes
+        }
+        if let same { return same }
         let older = routes.filter { one in
             guard let searched, let before = one.searched else { return false }
-            return one.id != sparing && before.isSame(as: searched)
+            return one.id != sparing && before.isSame(as: searched) && one.parksFor == parksFor
         }
         routes.removeAll { older.contains($0) }
         let route = KeptRoute(
@@ -82,7 +95,8 @@ actor RouteShelf {
             keptAt: Date(),
             lengthM: info.lengthM,
             turns: Int(info.turns),
-            searched: searched
+            searched: searched,
+            parksFor: parksFor
         )
         try Self.make(folder)
         try bytes.write(to: path(route.id), options: .atomic)
@@ -90,10 +104,48 @@ actor RouteShelf {
         try write(routes)
         for one in older {
             try? FileManager.default.removeItem(at: path(one.id))
-            forgetLimits(of: one.id)
+            forgetBeside(of: one.id)
         }
         return route
     }
+
+    /// Puts a changed file in the place of a kept one. What was found along the line of before goes.
+    func replace(_ id: UUID, with bytes: Data, name: String, info: RouteInfo) throws -> KeptRoute {
+        var routes = try routes()
+        guard let at = routes.firstIndex(where: { $0.id == id }) else { throw ShelfError.gone }
+        // Whatever fails for want of room fails before the route of before is touched.
+        let fresh = folder.appending(path: "\(id.uuidString).new")
+        defer { try? FileManager.default.removeItem(at: fresh) }
+        try bytes.write(to: fresh)
+        let before = routes
+        routes[at] = KeptRoute(
+            id: id, name: Self.free(name, among: routes.filter { $0.id != id }.map(\.name)), keptAt: routes[at].keptAt,
+            lengthM: info.lengthM, turns: Int(info.turns))
+        try write(routes)
+        do {
+            _ = try FileManager.default.replaceItemAt(path(id), withItemAt: fresh)
+        } catch {
+            try? write(before)
+            throw error
+        }
+        forgetBeside(of: id)
+        return routes[at]
+    }
+
+    // MARK: The drawing under way
+
+    private var draftPath: URL { folder.appending(path: "drawing.json") }
+
+    func keepDraft(_ draft: Draft) throws {
+        try Self.make(folder)
+        try JSONEncoder().encode(draft).write(to: draftPath, options: .atomic)
+    }
+
+    func draft() -> Draft? {
+        (try? Data(contentsOf: draftPath)).flatMap { try? JSONDecoder().decode(Draft.self, from: $0) }
+    }
+
+    func forgetDraft() { try? FileManager.default.removeItem(at: draftPath) }
 
     func rename(_ id: UUID, to name: String) throws {
         var routes = try routes()
@@ -102,6 +154,7 @@ actor RouteShelf {
         guard let at = routes.firstIndex(where: { $0.id == id }) else { return }
         routes[at].name = name
         routes[at].searched = nil
+        routes[at].parksFor = nil
         try write(routes)
     }
 
@@ -109,25 +162,82 @@ actor RouteShelf {
     func delete(_ id: UUID) throws {
         try write(routes().filter { $0.id != id })
         try FileManager.default.removeItem(at: path(id))
-        forgetLimits(of: id)
+        forgetBeside(of: id)
     }
 
     /// What is known of the roads under a route. Driven backwards it has its limits the other way round.
-    func limits(of id: UUID, reversed: Bool) -> Data? { try? Data(contentsOf: limitsPath(id, reversed)) }
+    /// So has the line with the ways around in it.
+    func limits(of id: UUID, reversed: Bool, corrected: Bool = false) -> Data? {
+        try? Data(contentsOf: limitsPath(id, reversed, corrected))
+    }
 
     /// Losing them costs only another question to the service.
-    func keep(limits: Data, of id: UUID, reversed: Bool) {
-        // The route may have been deleted while the service answered.
-        guard FileManager.default.fileExists(atPath: path(id).path) else { return }
-        try? limits.write(to: limitsPath(id, reversed), options: .atomic)
+    func keep(limits: Data, under line: Data, of id: UUID, reversed: Bool, corrected: Bool = false) {
+        guard isStill(line, id, reversed, corrected) else { return }
+        try? limits.write(to: limitsPath(id, reversed, corrected), options: .atomic)
     }
 
-    private func forgetLimits(of id: UUID) {
-        for reversed in [false, true] { try? FileManager.default.removeItem(at: limitsPath(id, reversed)) }
+    /// The route may have been deleted or changed while the service answered about its `line`.
+    private func isStill(_ line: Data, _ id: UUID, _ reversed: Bool, _ corrected: Bool) -> Bool {
+        line == (corrected ? beside(id, reversed: reversed).corrected?.gpx : try? file(of: id))
     }
 
-    private func limitsPath(_ id: UUID, _ reversed: Bool) -> URL {
-        folder.appending(path: "\(id.uuidString)\(reversed ? "-back" : "").limits")
+    /// The banned turns along a route, as the core wrote them.
+    func rules(of id: UUID, reversed: Bool, corrected: Bool) -> String? {
+        try? String(contentsOf: rulesPath(id, reversed, corrected), encoding: .utf8)
+    }
+
+    /// Losing them costs only another question to the service.
+    func keep(rules: String, under line: Data, of id: UUID, reversed: Bool, corrected: Bool) {
+        guard isStill(line, id, reversed, corrected) else { return }
+        try? Data(rules.utf8).write(to: rulesPath(id, reversed, corrected), options: .atomic)
+    }
+
+    /// What was made of a route driven one way. Nothing for what cannot be read: the driver is asked again.
+    func beside(_ id: UUID, reversed: Bool) -> Beside {
+        guard let kept = try? Data(contentsOf: besidePath(id, reversed)) else { return Beside() }
+        return (try? JSONDecoder().decode(Beside.self, from: kept)) ?? Beside()
+    }
+
+    /// Returns whether it was written.
+    @discardableResult
+    func keep(beside: Beside, of id: UUID, reversed: Bool) -> Bool {
+        // The route may have been deleted meanwhile.
+        guard FileManager.default.fileExists(atPath: path(id).path) else { return false }
+        // The roads of another corrected line are not those of this one.
+        if self.beside(id, reversed: reversed).corrected?.gpx != beside.corrected?.gpx {
+            try? FileManager.default.removeItem(at: limitsPath(id, reversed, true))
+            try? FileManager.default.removeItem(at: rulesPath(id, reversed, true))
+        }
+        do {
+            try JSONEncoder().encode(beside).write(to: besidePath(id, reversed), options: .atomic)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private func forgetBeside(of id: UUID) {
+        for reversed in [false, true] {
+            for path in [
+                limitsPath(id, reversed, false), limitsPath(id, reversed, true), besidePath(id, reversed),
+                rulesPath(id, reversed, false), rulesPath(id, reversed, true),
+            ] {
+                try? FileManager.default.removeItem(at: path)
+            }
+        }
+    }
+
+    private func limitsPath(_ id: UUID, _ reversed: Bool, _ corrected: Bool) -> URL {
+        folder.appending(path: "\(id.uuidString)\(reversed ? "-back" : "")\(corrected ? "-fixed" : "").limits")
+    }
+
+    private func rulesPath(_ id: UUID, _ reversed: Bool, _ corrected: Bool) -> URL {
+        folder.appending(path: "\(id.uuidString)\(reversed ? "-back" : "")\(corrected ? "-fixed" : "").rules")
+    }
+
+    private func besidePath(_ id: UUID, _ reversed: Bool) -> URL {
+        folder.appending(path: "\(id.uuidString)\(reversed ? "-back" : "").beside")
     }
 
     /// A name of its own: "Work", then "Work (2)".

@@ -26,13 +26,25 @@ public struct CarOffer: Equatable {
     let kept: UUID?
     let reversed: Bool
     public let name: String
+    /// Where it ends: two places can have one name.
+    let end: Point?
     public let options: [Option]
     public let chosen: Int
     public let length: CarLength
 
     /// The same ways to the same place, whichever of them is chosen.
     public func isSame(as other: CarOffer) -> Bool {
-        kept == other.kept && reversed == other.reversed && name == other.name && options == other.options
+        isSameRoute(as: other) && options == other.options
+    }
+
+    /// Whether a way of the other offer is in this one too. More ways may have come meanwhile.
+    func still(has id: Int, of other: CarOffer) -> Bool {
+        func facts(_ offer: CarOffer) -> String? { offer.options.first { $0.id == id }?.facts }
+        return isSameRoute(as: other) && facts(self) != nil && facts(self) == facts(other)
+    }
+
+    private func isSameRoute(as other: CarOffer) -> Bool {
+        kept == other.kept && reversed == other.reversed && name == other.name && end == other.end
     }
 }
 
@@ -40,7 +52,8 @@ public struct CarTrip: Equatable {
     public let name: String
     /// What to do next, or what keeps that from being told.
     public let step: CarStep
-    public let left: CarLength
+    /// Nothing on a drive with no route.
+    public let left: CarLength?
     public let secondsLeft: Double?
     public let muted: Bool
     public let offersWayBack: Bool
@@ -125,8 +138,9 @@ extension DriveModel {
     /// Starts with the way the car shows as chosen, and only what the car showed: the phone may
     /// have opened something else meanwhile.
     public func carStart(_ id: Int, of offer: CarOffer) async {
+        planner.stopLooking()
         await opened()
-        guard case .offer(let now) = carFace, now.isSame(as: offer) else { return }
+        guard case .offer(let now) = carFace, now.still(has: id, of: offer) else { return }
         await carChoose(id)
         await go()
     }
@@ -135,7 +149,11 @@ extension DriveModel {
     /// A trip the system ended, to go on with.
     public var carUnfinished: Bool { unfinished != nil }
     public func carGoOn() async { await goOn() }
-    public func carStop() { stop() }
+    /// What a recorded drive came to is told in the car too.
+    public func carStop() async {
+        stop()
+        await recorded()
+    }
     public func carClose() async {
         if arrived != nil { return closeArrival() }
         // A way still being read would open the offer again.
@@ -172,21 +190,22 @@ extension DriveModel {
         let units = settings.units
         let ways = planner.ways.map { way in
             var facts = [Shown.duration(way.choice.timeS), Shown.distance(way.choice.lengthM, units)]
-            if let street = way.avoidedStreet { facts.append(L("blocked_ways_through", street)) }
+            if let street = way.avoidedPlace { facts.append(L("blocked_ways_through", street)) }
             return CarOffer.Option(
                 id: way.id, summary: way.reason?.text ?? L("reason_other"), facts: facts.joined(separator: " · "))
         }
         let only = CarOffer.Option(id: 0, summary: route.name, facts: Shown.distance(route.info.lengthM, units))
         return CarOffer(
-            kept: route.kept?.id, reversed: route.reversed, name: route.name, options: ways.isEmpty ? [only] : ways,
+            kept: route.kept?.id, reversed: route.reversed, name: route.name,
+            end: planner.plan?.destination.point ?? route.info.geometry.last, options: ways.isEmpty ? [only] : ways,
             chosen: planner.chosen ?? 0,
             length: CarLength(route.info.lengthM, units))
     }
 
     private var carTrip: CarTrip {
         CarTrip(
-            name: route?.name ?? L("unnamed_route"), step: carStep,
-            left: CarLength(drive?.remainingM ?? route?.info.lengthM ?? 0, settings.units),
+            name: freely.on ? freely.text : route?.name ?? L("unnamed_route"), step: carStep,
+            left: freely.on ? nil : CarLength(drive?.remainingM ?? route?.info.lengthM ?? 0, settings.units),
             secondsLeft: drive?.timeLeftS, muted: settings.muted, offersWayBack: drive?.wayBackOffered == true)
     }
 
@@ -197,6 +216,7 @@ extension DriveModel {
             let away = drive.offRouteByM.map { CarLength($0, settings.units) }
             return CarStep(symbol: "exclamationmark.triangle.fill", text: L("off_route"), away: away)
         }
+        if freely.on { return CarStep(symbol: freely.symbol, text: freely.text, away: nil) }
         guard let next = drive.next else { return CarStep(symbol: "location", text: L("waiting_for_gps"), away: nil) }
         let text = [next.sign.text, next.leadsTo(wayBack: drive.wayBack)].compactMap(\.self)
         return CarStep(
@@ -227,7 +247,7 @@ public struct CarMap<Map: View>: View {
     }
 
     private var scene: MapScene {
-        var scene = MapScene(model: model, night: (model.chosenScheme ?? carScheme) == .dark)
+        var scene = MapScene(model: model, night: (model.chosenScheme ?? carScheme) == .dark, inCar: true)
         // The car puts the next turn beside the map, and says so in its safe area.
         scene.coveredLeading = 1
         return scene

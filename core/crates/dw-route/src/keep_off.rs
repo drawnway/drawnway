@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use crate::avoid_street::END_CLEAR_M;
 use crate::check::{FIX_MARGIN_M, OFF_M, fix_anchors, fix_span};
+use crate::provider::lines_of_answer;
 use crate::refused::{Refused, RefusedEntry, RefusedPlace, RefusedStreet};
 use crate::request::{MAX_EXCLUDED, RouteOptions, way_back_request};
 use crate::{ProblemKind, RouteError, RouteProblem};
@@ -95,6 +96,53 @@ fn off_refused_beyond(body: &str, refused: &Refused, clear_m: f64, street_clear_
         Some(request.to_string())
     };
     changed().unwrap_or_else(|| body.to_owned())
+}
+
+/// The body of a route request again, with the roads its `answer` took past the refused spots left
+/// out too. The service closes only the road nearest a spot, and that can be one carriageway of
+/// an avenue while the route takes the other.
+///
+/// None when the first route of the answer goes past no spot, when nothing would be left out that
+/// is not already, and for a request or an answer that cannot be read. A spot at a place of the
+/// route stays open, as in [`off_refused`].
+#[must_use]
+pub fn off_passed(body: &str, answer: &[u8], refused: &Refused) -> Option<String> {
+    let mut request: Value = serde_json::from_str(body).ok()?;
+    let way = positions(request.get("locations")?);
+    let mut points = request
+        .get("exclude_locations")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut known = positions(&Value::Array(points.clone()));
+    let mut more = Vec::new();
+    for line in lines_of_answer(answer).ok()? {
+        for (spot, point) in refused.passed_on(&line) {
+            let apart = |places: &[LatLng], from: LatLng, by_m: f64| {
+                places
+                    .iter()
+                    .all(|place| place.distance_to(from).get() > by_m)
+            };
+            if apart(&way, spot, END_CLEAR_M)
+                && apart(&way, point, END_CLEAR_M)
+                && apart(&known, point, SAME_POINT_M)
+            {
+                known.push(point);
+                more.push(excluded((point, None)));
+            }
+        }
+        // With a first route that is clear, the others are not worth another question.
+        if more.is_empty() {
+            return None;
+        }
+    }
+    // First, those known to matter: of the last ones not all may fit.
+    more.append(&mut points);
+    more.truncate(MAX_EXCLUDED);
+    request
+        .as_object_mut()?
+        .insert("exclude_locations".to_owned(), Value::Array(more));
+    Some(request.to_string())
 }
 
 /// The body of a route request kept out of whole `zones` as well, however large. Only for an
@@ -401,6 +449,15 @@ pub fn corrections(
     let joined = joined_spans(problems, line.length().get());
     let too_many = joined.len() > MAX_CORRECTIONS;
     let half = Meters::new(HEADING_HALF_M);
+    // Where the line itself goes past a spot: the road nearest the spot can be another one.
+    let passed: Vec<(f64, LatLng)> = problems
+        .iter()
+        .filter(|problem| problem.kind == ProblemKind::RefusedSpot)
+        .map(|problem| {
+            let middle = f64::midpoint(problem.from.get(), problem.to.get());
+            (middle, line.point_at(Meters::new(middle)))
+        })
+        .collect();
     let asked = joined
         .into_iter()
         .take(MAX_CORRECTIONS)
@@ -410,7 +467,17 @@ pub fn corrections(
             let (_, end_at) = fix_span(line, from, to);
             // It may leave the line any way, and joins it the way it runs.
             let joins = line.bearing_around(Meters::new(end_at), half);
-            let body = way_back_request((start, None), (end, joins), options, &[], &[]);
+            let passed: Vec<LatLng> = passed
+                .iter()
+                .filter(|&&(at, _)| at >= from.get() && at <= to.get())
+                .map(|&(_, point)| point)
+                .filter(|point| {
+                    [start, end]
+                        .iter()
+                        .all(|place| place.distance_to(*point).get() > FIX_CLEAR_M)
+                })
+                .collect();
+            let body = way_back_request((start, None), (end, joins), options, &passed, &[]);
             let request = off_refused_beyond(&body, refused, FIX_CLEAR_M, FIX_CLEAR_M);
             let partial = off_refused_beyond(&body, refused, FIX_CLEAR_M, PARTIAL_CLEAR_M);
             Correction {
@@ -695,6 +762,120 @@ mod tests {
             ]])
         );
         assert_eq!(body["costing"], "auto");
+    }
+
+    /// An answer with these routes, the first and its alternates.
+    fn answer(routes: &[&[LatLng]]) -> Vec<u8> {
+        let trip = |points: &&[LatLng]| json!({"trip": {"legs": [{"shape": dw_geo::encode(points, 6).unwrap()}]}});
+        let mut all: Vec<Value> = routes.iter().map(trip).collect();
+        let mut first = all.remove(0);
+        first["alternates"] = Value::Array(all);
+        first.to_string().into_bytes()
+    }
+
+    #[test]
+    fn a_spot_on_an_avenue_closes_the_carriageway_the_route_took_too() {
+        let refused = list(vec![RefusedPlace::Spot(p(0.0, 0.05))]);
+        let body = leg(&refused).to_string();
+        // The other carriageway, some 15 m to the north, and a street 1 km away.
+        let avenue = [p(0.00014, 0.0), p(0.00014, 0.1)];
+        let street = [p(0.01, 0.0), p(0.01, 0.1)];
+
+        let asked = off_passed(&body, &answer(&[&avenue, &street]), &refused).unwrap();
+
+        let request: Value = serde_json::from_str(&asked).unwrap();
+        let points = request["exclude_locations"].as_array().unwrap();
+        let before: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(
+            points[1..],
+            before["exclude_locations"].as_array().unwrap()[..]
+        );
+        assert_eq!(points[0], json!({"lat": 0.00014, "lon": 0.05}));
+        // Asked with that, the same answer leaves nothing more to close.
+        assert_eq!(off_passed(&asked, &answer(&[&avenue]), &refused), None);
+        // A first route that is clear is enough.
+        assert_eq!(
+            off_passed(&body, &answer(&[&street, &avenue]), &refused),
+            None
+        );
+        assert_eq!(off_passed(&body, b"{}", &refused), None);
+    }
+
+    #[test]
+    fn a_spot_at_an_end_of_the_route_is_not_closed_on_the_way_there() {
+        let refused = list(vec![RefusedPlace::Spot(p(0.0, 0.0995))]);
+        let avenue = [p(0.00014, 0.0), p(0.00014, 0.1)];
+
+        assert_eq!(
+            off_passed(&leg(&refused).to_string(), &answer(&[&avenue]), &refused),
+            None
+        );
+        // Nor where the road goes past it a little further out than the spot itself is.
+        let beside = list(vec![RefusedPlace::Spot(p(0.0, 0.0992))]);
+        let before = [p(0.00014, 0.0), p(0.00014, 0.09905), p(0.01, 0.09905)];
+        assert_eq!(
+            off_passed(&leg(&beside).to_string(), &answer(&[&before]), &beside),
+            None
+        );
+    }
+
+    #[test]
+    fn a_road_with_many_bends_is_closed_at_one_point_each_time_it_goes_past_a_spot() {
+        let refused = list(vec![RefusedPlace::Spot(p(0.0, 0.05))]);
+        // A shape point every 5 m or so, past the spot and back on the other side.
+        let east = |step: i32| 0.000_05 * f64::from(step);
+        let there = (0..=2_000).map(|step| p(0.00014, east(step)));
+        let back = (0..=2_000).rev().map(|step| p(-0.0001, east(step)));
+        let avenue: Vec<LatLng> = there.chain(back).collect();
+
+        let asked = off_passed(&leg(&refused).to_string(), &answer(&[&avenue]), &refused).unwrap();
+
+        let request: Value = serde_json::from_str(&asked).unwrap();
+        let points = positions(&request["exclude_locations"]);
+        assert_eq!(points.len(), 2 + 2, "{points:?}");
+        assert!(points[0].distance_to(p(0.00014, 0.05)).get() < 1.0);
+        assert!(points[1].distance_to(p(-0.0001, 0.05)).get() < 1.0);
+    }
+
+    #[test]
+    fn with_a_full_request_the_road_taken_is_still_closed() {
+        let many = (1..=45).map(|step| RefusedPlace::Spot(p(0.02, f64::from(step) * 0.002)));
+        let refused = list(many.chain([RefusedPlace::Spot(p(0.0, 0.05))]).collect());
+        let mut body = leg(&refused);
+        let full: Vec<Value> = (0..MAX_EXCLUDED)
+            .map(|step| json!({"lat": 0.03, "lon": rounded(0.001 * f64::from(u32::try_from(step).unwrap()))}))
+            .collect();
+        body["exclude_locations"] = Value::Array(full);
+        let avenue = [p(0.00014, 0.0), p(0.00014, 0.1)];
+
+        let asked = off_passed(&body.to_string(), &answer(&[&avenue]), &refused).unwrap();
+
+        let request: Value = serde_json::from_str(&asked).unwrap();
+        let points = request["exclude_locations"].as_array().unwrap();
+        assert_eq!(points.len(), MAX_EXCLUDED);
+        assert_eq!(points[0], json!({"lat": 0.00014, "lon": 0.05}));
+        // A third carriageway does not open the second again.
+        let third = [p(-0.00014, 0.0), p(-0.00014, 0.1)];
+        let asked = off_passed(&asked, &answer(&[&third]), &refused).unwrap();
+        let request: Value = serde_json::from_str(&asked).unwrap();
+        let points = request["exclude_locations"].as_array().unwrap();
+        assert_eq!(points.len(), MAX_EXCLUDED);
+        assert_eq!(points[0], json!({"lat": -0.00014, "lon": 0.05}));
+        assert_eq!(points[1], json!({"lat": 0.00014, "lon": 0.05}));
+    }
+
+    #[test]
+    fn a_line_past_a_spot_is_corrected_with_its_own_carriageway_closed() {
+        let line = Polyline::new(vec![p(0.00014, 0.0), p(0.00014, 0.1)]).unwrap();
+        let refused = list(vec![RefusedPlace::Spot(p(0.0, 0.05))]);
+        let found = refused.on_line(&line);
+
+        let asked = corrections(&line, &found, RouteOptions::default(), &refused).asked;
+
+        let request: Value = serde_json::from_str(&asked[0].request).unwrap();
+        let closed = positions(&request["exclude_locations"]);
+        let near = |to: LatLng| closed.iter().any(|point| point.distance_to(to).get() < 1.0);
+        assert!(near(p(0.0, 0.05)) && near(p(0.00014, 0.05)), "{closed:?}");
     }
 
     #[test]

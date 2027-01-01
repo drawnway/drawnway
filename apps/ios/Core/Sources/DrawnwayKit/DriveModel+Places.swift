@@ -21,8 +21,20 @@ extension DriveModel {
     private func routes(of plan: Plan, bestOrder: Bool = false) async -> Outcome {
         let outcome = await calculate(plan, bestOrder: bestOrder)
         // The route on the screen goes through what the driver asked to avoid since it was calculated.
-        if outcome == .failed, unmet, route?.calculated == true { closeRoute() }
+        if outcome == .failed, unmet, planner.plan != nil || route?.calculated == true { closeRoute() }
+        // Those now offered, or those of before when there are no others.
+        if outcome != .left { lookFurther() }
         return outcome
+    }
+
+    /// Looks for more ways than those offered, as far as the driver lets it.
+    func lookFurther() {
+        guard !driving, let further = settings.further else { return planner.stopLooking() }
+        let mine = request
+        planner.lookFurther(further) { [weak self] way in
+            guard let self, mine == request, !driving else { return }
+            await show(way)
+        }
     }
 
     private func calculate(_ plan: Plan, bestOrder: Bool) async -> Outcome {
@@ -71,6 +83,20 @@ extension DriveModel {
         await change { $0.append(Stop(id: UUID(), name: place.name, point: place.point)) }
     }
 
+    func stop(at place: NearbyPlace) async {
+        await addStop(place.found(named: place.shownName))
+    }
+
+    /// The trip ends at a car park, still for the place it was for.
+    func park(at lot: NearbyPlace) async {
+        guard mayPark, let before = plan else { return }
+        let place = before.place
+        var plan = before
+        plan.destination = lot.found(named: lot.name ?? place.name)
+        plan.parksFor = place
+        await routes(of: plan)
+    }
+
     func removeStop(_ id: UUID) async { await change { $0.removeAll { $0.id == id } } }
 
     func moveStop(_ id: UUID, by places: Int) async {
@@ -87,7 +113,7 @@ extension DriveModel {
     // MARK: Places kept and avoided
 
     /// A long press on the map. While driving it means nothing: a finger there only looks around.
-    public func press(_ place: Point) { if !driving, !busy { pressed = place } }
+    public func press(_ place: Point) { if !driving, !busy, marker == nil, drawer == nil { pressed = place } }
 
     /// Whether it was saved.
     @discardableResult
@@ -140,15 +166,46 @@ extension DriveModel {
         }
     }
 
+    func setAvoided(_ entry: RefusedEntry, hours: RefusedHours?) async {
+        if changing({ () throws(AvoidTrouble) in try avoided.set(entry.id, hours: hours) }) {
+            await offerAgain(avoidsMore: true)
+        }
+    }
+
+    /// What is always avoided and matters to the trip being planned.
+    var avoidedHere: [RefusedEntry] {
+        guard let plan, !driving, let route, route.calculated else { return [] }
+        let way = route.info.geometry.prefix(1) + plan.stops.map(\.point) + [plan.destination.point]
+        return avoided.near(
+            Array(way), lifted: plan.lifted,
+            met: planner.way?.avoidedPlaces ?? [])
+    }
+
+    /// Lets a street or a place through on this trip only, or avoids it again. The list stays as it is.
+    func lift(_ entry: RefusedEntry, _ lifts: Bool) async {
+        guard let before = plan, !driving else { return }
+        var plan = before
+        if lifts { plan.lifted.insert(entry.id) } else { plan.lifted.remove(entry.id) }
+        guard plan != before else { return }
+        if !lifts { unmet = true }
+        await routes(of: plan)
+    }
+
     func removeAvoided(_ entry: RefusedEntry) async {
         if changing({ () throws(AvoidTrouble) in try avoided.remove(entry.id) }) {
+            // The next one on the list can be given its number.
+            planner.forgetLift(entry.id)
+            wanted?.lifted.remove(entry.id)
             await offerAgain(avoidsMore: false)
         }
     }
 
-    private func changing(_ change: () throws(AvoidTrouble) -> Void) -> Bool {
+    func changing(_ change: () throws(AvoidTrouble) -> Void) -> Bool {
         do {
             try change()
+            // What was answered for the list as it was is asked again.
+            if correction != .asking { correction = .none }
+            lookAtRoute()
             return true
         } catch {
             problem = error.text
@@ -163,16 +220,19 @@ extension DriveModel {
         edits += 1
         defer { edits -= 1 }
         await opened()
-        guard let plan, !driving else { return }
+        guard var plan, !driving else { return }
+        // One let through can be gone from the list since.
+        plan.lifted.formIntersection(avoided.entries.map(\.id))
         // Until a route without it is shown, whatever else is asked for meanwhile.
         if avoidsMore { unmet = true }
         await routes(of: plan)
     }
 
     func choose(_ way: Way) async {
-        guard !driving, !loading, way.id != planner.chosen else { return }
+        guard !driving, !loading else { return }
+        let shown = way.id == planner.chosen
         planner.choose(way)
-        await show(way)
+        if !shown { await show(way) }
     }
 }
 

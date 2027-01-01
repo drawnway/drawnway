@@ -69,13 +69,8 @@ internal fun RoadPreview(
     ParkingEnd(state.plan)
     KeepOffChips(state.preferences, state.findingRoad, state.plan.stops.size < MAX_STOPS, actions)
     if (state.plan.improving) Working(stringResource(R.string.light_looking))
-    ChoiceList(state.plan, state.preferences.unlitCounts, state.preferences.aKilometer, actions.select)
-    BlockedList(state.plan, state.findingRoad, actions.look, actions.unblock)
-    // What follows is about the line on the map.
     val looked = state.plan.lookedAt
-    val shown = looked?.choice ?: state.plan.chosen
-    CheckOnGoogle(shown?.line.orEmpty(), state.plan.stops.map { it.point })
-    ClosedOnArrival(state.hoursOf(state.plan.destination), shown?.timeS ?: 0.0)
+    // Above the routes: below them all it is out of sight.
     StillEntered(
         state.plan.entered
             .getOrNull(state.plan.selected)
@@ -83,6 +78,12 @@ internal fun RoadPreview(
             ?.takeIf { looked == null }
             .orEmpty(),
     )
+    ChoiceList(state.plan, state.preferences.unlitCounts, state.preferences.aKilometer, actions.select)
+    BlockedList(state.plan, state.findingRoad, actions.look, actions.unblock)
+    // What follows is about the line on the map.
+    val shown = looked?.choice ?: state.plan.chosen
+    CheckOnGoogle(shown?.line.orEmpty(), state.plan.stops.map { it.point })
+    ClosedOnArrival(state.hoursOf(state.plan.destination), shown?.timeS ?: 0.0)
     FloodRow(state.floodsNow)
     val way = shown?.line?.let(state.plan::waypoints)
     AvoidedHereRows(state, way.orEmpty(), emptySet(), actions.lift)

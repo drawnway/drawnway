@@ -339,4 +339,30 @@ class WayBackAskTest {
         reroutes = reroutes,
         stopsLeft = stops,
     )
+
+    @Test
+    fun `only the first way is asked again to keep off a spot as the second has little time`() {
+        val sent = mutableListOf<String>()
+        runTest {
+            val core =
+                WayBackCore(
+                    request = { past -> WayBackRequest("past $past") },
+                    take = { listOf(Point(1.0, 1.0)) },
+                    loops = { 600.0 },
+                    around = { request, ask ->
+                        ask(request)
+                        ask("$request, other carriageway")
+                    },
+                )
+            val wayBack =
+                WayBack(this, StandardTestDispatcher(testScheduler), core) { body ->
+                    sent += body
+                    RoadAnswer(bytes = body.encodeToByteArray())
+                }
+            wayBack.ask()
+            testScheduler.advanceUntilIdle()
+        }
+
+        assertEquals(listOf("past null", "past null, other carriageway", "past 600.0"), sent)
+    }
 }

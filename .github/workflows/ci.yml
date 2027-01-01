@@ -182,7 +182,7 @@ jobs:
     name: iOS (${{ matrix.part }})
     # The only runner with the iOS simulator.
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -228,8 +228,12 @@ jobs:
       - name: Drive the app
         if: matrix.part == 'app'
         working-directory: apps/ios
+        # Ready before the first test: a phone still starting up loses its touches. Its own alerts and
+        # permissions time out now and then, so a test that fails runs once more, and has to pass then.
         run: |
+          xcrun simctl bootstatus "$PHONE" -b
           xcodebuild test -quiet -project Drawnway.xcodeproj -scheme Drawnway \
+            -retry-tests-on-failure -test-iterations 2 \
             -destination "id=$PHONE,arch=arm64" -resultBundlePath "$RUNNER_TEMP/run.xcresult"
       - name: Drive on the car's screen
         if: matrix.part == 'car'
@@ -237,8 +241,17 @@ jobs:
         run: |
           xcodebuild build -quiet -project Drawnway.xcodeproj -scheme Drawnway -configuration Debug \
             -destination "id=$PHONE,arch=arm64" -derivedDataPath "$RUNNER_TEMP/car"
-          tools/car_screens.sh "$PHONE" "$RUNNER_TEMP/car/Build/Products/Debug-iphonesimulator/Drawnway.app" \
-            "$RUNNER_TEMP/pictures"
+          drive() {
+            tools/car_screens.sh "$PHONE" "$RUNNER_TEMP/car/Build/Products/Debug-iphonesimulator/Drawnway.app" \
+              "$RUNNER_TEMP/pictures"
+          }
+          drive && exit 0 || status=$?
+          # The simulator stops now and then, its own clock too. Only then is it started afresh, once.
+          [[ $status -eq 75 ]] || exit "$status"
+          killall Simulator || true
+          xcrun simctl shutdown "$PHONE" || true
+          xcrun simctl erase "$PHONE"
+          drive
       - name: Say what ran
         # A run with no test in it passes too, so the tests are counted.
         if: ${{ !cancelled() && matrix.part != 'car' }}

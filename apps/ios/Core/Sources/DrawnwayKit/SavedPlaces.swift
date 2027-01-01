@@ -148,8 +148,17 @@ final class PrivateFile {
         try bytes.write(to: path, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
+    /// Nothing of it stays, nor what was put aside.
+    func delete() throws {
+        if unread { throw CocoaError(.fileWriteNoPermission) }
+        for file in [path, aside] {
+            do { try FileManager.default.removeItem(at: file) } catch CocoaError.fileNoSuchFile {}
+        }
+    }
+
+    private var aside: URL { path.appendingPathExtension("damaged") }
+
     private func putAside() -> Bool {
-        let aside = path.appendingPathExtension("damaged")
         try? FileManager.default.removeItem(at: aside)
         do {
             try FileManager.default.moveItem(at: path, to: aside)

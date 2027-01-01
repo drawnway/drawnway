@@ -125,6 +125,23 @@ impl DrawnFile {
     }
 }
 
+/// The lines of all routes of an answer, the alternates too.
+pub(crate) fn lines_of_answer(bytes: &[u8]) -> Result<Vec<Polyline>, RouteError> {
+    check_size(bytes)?;
+    let answer: Value =
+        serde_json::from_slice(bytes).map_err(|error| RouteError::Json(Box::new(error)))?;
+    let others = answer.get("alternates").and_then(Value::as_array);
+    std::iter::once(&answer)
+        .chain(others.into_iter().flatten())
+        .map(|one| {
+            let trip = one.get("trip").ok_or(RouteError::UnknownFormat)?;
+            let (file, _) = line_of_trip(trip, None)?;
+            let drawn = file.lines.into_iter().next().ok_or(RouteError::NoLine)?;
+            Ok(drawn.line)
+        })
+        .collect()
+}
+
 /// The line of one route of an answer, its legs joined, and where each of its legs ends.
 pub(crate) fn line_of_trip(
     trip: &Value,

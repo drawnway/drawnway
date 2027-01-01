@@ -8,8 +8,14 @@ struct Way: Identifiable, Equatable {
     let choice: RoadChoice
     let reason: ChoiceReason?
 
-    /// A street the driver avoids that this one still uses.
-    var avoidedStreet: String? { choice.stillAlong.first?.street }
+    /// The spots and areas the driver avoids that this one still goes through.
+    var enters: [String] = []
+    /// The crossings and turns without a traffic light, once they are counted.
+    var unlit: Int?
+
+    /// What the driver avoids that this one still uses.
+    var avoidedPlace: String? { avoidedPlaces.first }
+    var avoidedPlaces: [String] { choice.stillAlong.map(\.street) + enters }
 }
 
 /// A place to pass on the way.
@@ -24,8 +30,15 @@ struct Plan: Equatable {
     /// The core asks the route service for no more.
     static let mostStops = 8
 
-    let destination: FoundPlace
+    var destination: FoundPlace
     var stops: [Stop] = []
+    /// The place the driver walks to, when the trip ends at a car park near it.
+    var parksFor: FoundPlace?
+    /// What the driver lets through this once, by its number in the list of what to avoid.
+    var lifted: Set<UInt32> = []
+
+    /// What the trip is for, wherever the car stays.
+    var place: FoundPlace { parksFor ?? destination }
 
     var takesStops: Bool { stops.count < Self.mostStops }
 }
@@ -39,6 +52,8 @@ final class Planner {
     /// The routes to the place chosen, the most comfortable first.
     private(set) var ways: [Way] = []
     private(set) var chosen: Int?
+    /// More ways are being looked for.
+    private(set) var looking = false
     /// What the routes offered are of.
     private(set) var plan: Plan?
     /// What went wrong with the search.
@@ -46,11 +61,21 @@ final class Planner {
 
     private static let rounds = 3
 
-    @ObservationIgnored private let service: RoadService
-    @ObservationIgnored private let avoided: Avoided
+    @ObservationIgnored let service: RoadService
+    @ObservationIgnored let avoided: Avoided
     @ObservationIgnored private let language: String
     @ObservationIgnored private var lookingUp: Task<Void, Never>?
     @ObservationIgnored private var calculation: Task<String?, Never>?
+    @ObservationIgnored private var furtherLook: Task<Void, Never>?
+    /// What `ways` are made of, in the same order, and what finds more of them.
+    @ObservationIgnored private var routes: [Counted] = []
+    @ObservationIgnored private var more: MoreWays?
+    /// What was looked for to the end.
+    @ObservationIgnored private var looked: Further?
+    /// What was in force when they were calculated.
+    @ObservationIgnored private var keptOff: Set<UInt32> = []
+    /// The driver picked one of them: no other takes its place.
+    @ObservationIgnored private var picked = false
 
     init(service: RoadService, avoided: Avoided, language: String = shownLanguage) {
         self.service = service
@@ -93,20 +118,27 @@ final class Planner {
     /// went wrong.
     @discardableResult
     func routes(of plan: Plan, from here: Point, options: RouteOptions, bestOrder: Bool = false) async -> String? {
-        if plan.destination != self.plan?.destination { clearWays() }
+        if plan.place != self.plan?.place { clearWays() }
         calculation?.cancel()
         let before = calculation
         let mine = Task { () -> String? in
             _ = await before?.value
             guard !Task.isCancelled else { return nil }
             do {
+                let keptOff = inForce(for: plan)
                 let answer = try await ways(
                     from: here, through: plan.stops, to: plan.destination.point, name: plan.destination.name,
-                    options: options, bestOrder: bestOrder)
+                    options: options, lifting: plan.lifted, bestOrder: bestOrder)
                 try Task.checkCancellation()
-                self.plan = Plan(destination: plan.destination, stops: answer.stops)
-                self.ways = answer.ways
-                chosen = answer.ways.first?.id
+                var ordered = plan
+                ordered.stops = answer.stops
+                self.plan = ordered
+                self.keptOff = keptOff
+                stopLooking()
+                (more, looked) = (answer.more, nil)
+                picked = false
+                chosen = nil
+                offer(answer.routes)
                 return nil
             } catch {
                 // Nobody waits for the answer to a question that was ended.
@@ -121,67 +153,88 @@ final class Planner {
     /// What was found between two points.
     struct Found {
         /// The one to offer first at the front.
-        let ways: [Way]
+        let routes: [Counted]
         /// In the order they are driven.
         let stops: [Stop]
         /// There is no way without going through what the driver avoids.
         var throughAvoided = false
+        /// Finds more of them, when they were asked for as the driver likes them.
+        var more: MoreWays?
+
+        var first: Way? { Planner.ways(of: routes).first }
     }
 
     /// The routes between two points. `heading` is for a driver on the move. With `evenThrough`, a way
     /// through what the driver avoids is better than none.
     func ways(
         from: Point, heading: Double? = nil, through stops: [Stop] = [], to: Point, name: String,
-        options: RouteOptions, bestOrder: Bool = false, evenThrough: Bool = false
+        options: RouteOptions, lifting lifted: Set<UInt32> = [], bestOrder: Bool = false, evenThrough: Bool = false
     ) async throws -> Found {
         let all = [from] + stops.map(\.point) + [to]
-        let spots = spotsToAvoid(own: [], kept: avoided.spots, way: all)
-        var streets = avoided.streets(near: all)
+        let held = avoided.inForce(lifting: lifted)
+        let spots = spotsToAvoid(own: [], kept: held.spots, way: all)
+        var streets = held.streets(near: all)
         var asked = ""
-        var best: (choices: [RoadChoice], stops: [Stop])?
-        func read(_ answer: Data) async throws -> (choices: [RoadChoice], stops: [Stop]) {
+        var best: (routes: [Counted], stops: [Stop])?
+        let entries = held.entries
+        func read(_ answer: Data) async throws -> (routes: [Counted], stops: [Stop]) {
             let ordered = bestOrder ? try Self.inBestOrder(stops, answer) : stops
             let along = streets
             let choices = try await Task.detached {
                 try roadChoices(
-                    answer: answer, name: name, stops: ordered.map { Place(name: $0.name, position: $0.point) },
-                    streets: along, options: options)
+                    answer: answer, name: name, stops: ordered.map(Self.place), streets: along, options: options,
+                    refused: entries.partsOfStreets)
             }.value
-            return (choices, ordered)
+            var routes: [Counted] = []
+            for choice in choices {
+                routes.append(Counted(choice: choice, enters: await Avoided.entered(by: choice, of: entries)))
+            }
+            return (Self.inOrder(routes, options), ordered)
+        }
+        func written(through stops: [Stop]) throws -> String {
+            held.off(
+                try roadRouteRequest(
+                    from: from, headingDeg: heading, stops: stops.map(\.point), to: to, options: options,
+                    avoided: spots, streets: streets))
+        }
+        func finder(through stops: [Stop]) -> MoreWays? {
+            guard let request = try? written(through: stops) else { return nil }
+            return MoreWays(
+                service: service, request: request, name: name, stops: stops.map(Self.place), streets: streets,
+                entries: entries, options: options)
         }
         // A street is known by points on it. Where a route still runs along one tells what they missed.
         for _ in 0..<Self.rounds {
-            let request = try roadRouteRequest(
-                from: from, headingDeg: heading, stops: stops.map(\.point), to: to, options: options, avoided: spots,
-                streets: streets)
+            let request = try written(through: stops)
             if request == asked { break }
             asked = request
             let answer: Data
             do {
-                answer = try await service.route(request, bestOrder: bestOrder)
+                answer = try await held.route(request, bestOrder: bestOrder, by: service)
             } catch let trouble as RoadProblem
-                where best == nil && (trouble == .noWay || trouble == .noRoad) && !(spots.isEmpty && streets.isEmpty)
+                where best == nil && (trouble == .noWay || trouble == .noRoad)
             {
                 // What the driver avoids is to blame only when there is a way without avoiding it.
                 let bare = try roadRouteRequest(
                     from: from, headingDeg: heading, stops: stops.map(\.point), to: to, options: options, avoided: [],
                     streets: [])
+                guard request != bare else { throw trouble }
                 let through = try await service.route(bare, bestOrder: bestOrder)
                 guard evenThrough else { throw RoadProblem.noWayAround }
                 let found = try await read(through)
-                return Found(ways: Self.ordered(found.choices), stops: found.stops, throughAvoided: true)
+                return Found(routes: found.routes, stops: found.stops, throughAvoided: true)
             } catch let trouble as RoadProblem {
                 guard best != nil else { throw trouble }
                 try Task.checkCancellation()
                 break
             }
-            let (choices, ordered) = try await read(answer)
-            let clear = choices.filter(\.stillAlong.isEmpty)
-            if !clear.isEmpty { return Found(ways: Self.ordered(clear), stops: ordered) }
-            best = (choices, ordered)
+            let (routes, ordered) = try await read(answer)
+            let clear = routes.filter(\.avoids)
+            if !clear.isEmpty { return Found(routes: clear, stops: ordered, more: finder(through: ordered)) }
+            best = (routes, ordered)
             streets = streets.map { street in
                 var street = street
-                for met in choices.flatMap(\.stillAlong)
+                for met in routes.flatMap(\.choice.stillAlong)
                 where met.street == street.name && !street.missed.contains(met.at) {
                     street.missed.append(met.at)
                 }
@@ -190,7 +243,64 @@ final class Planner {
         }
         // No way is clear of them: the driver is told on the route.
         guard let best else { throw RoadProblem.noWay }
-        return Found(ways: Self.ordered(best.choices), stops: best.stops, throughAvoided: true)
+        return Found(
+            routes: best.routes, stops: best.stops, throughAvoided: true, more: finder(through: best.stops))
+    }
+
+    nonisolated private static func place(_ stop: Stop) -> Place { Place(name: stop.name, position: stop.point) }
+
+    /// Counts what is on the routes offered and looks for more of them, while the driver looks at these.
+    /// `changed` is told when another one is the first, and the driver had picked none.
+    func lookFurther(_ further: Further, changed: @escaping @MainActor (Way) async -> Void) {
+        stopLooking()
+        guard let more, !routes.isEmpty, looked != further else { return }
+        let first = routes
+        looking = true
+        furtherLook = Task {
+            do {
+                let counted = try await more.count(first)
+                try Task.checkCancellation()
+                offer(counted)
+                let best = try await more.improved(counted, further)
+                try Task.checkCancellation()
+                let before = chosen
+                offer(best)
+                (looking, looked) = (false, further)
+                if let way, way.id != before { await changed(way) }
+            } catch {
+                // Ended by what the driver did next, which set the rest right.
+                if !Task.isCancelled { looking = false }
+            }
+        }
+    }
+
+    func stopLooking() {
+        furtherLook?.cancel()
+        furtherLook = nil
+        looking = false
+    }
+
+    /// Waits until no more ways are looked for.
+    func lookedFurther() async { await furtherLook?.value }
+
+    /// Puts these on offer. A way that was there keeps its number, and the one the driver picked is kept:
+    /// what is found only adds to the first ones.
+    private func offer(_ found: [Counted]) {
+        var found = found
+        if picked, let way, !found.contains(where: { $0.choice == way.choice }),
+            let mine = routes.first(where: { $0.choice == way.choice })
+        {
+            found = found.prefix(MoreWays.mostShown - 1) + [mine]
+        }
+        var next = (ways.map(\.id).max() ?? -1) + 1
+        let numbers = found.map { route in
+            if chosen != nil, let known = ways.first(where: { $0.choice == route.choice }) { return known.id }
+            defer { next += 1 }
+            return next
+        }
+        routes = found
+        ways = Self.ways(of: found, numbers: numbers)
+        if !picked { chosen = ways.first?.id }
     }
 
     /// The stops as the answer drives them. The list must not say another order than the route.
@@ -199,6 +309,19 @@ final class Planner {
         let order = roadStopOrder(answer: answer, stops: UInt32(stops.count)).map(Int.init)
         guard order.sorted() == Array(stops.indices) else { throw RoadProblem.nothing }
         return order.map { stops[$0] }
+    }
+
+    /// A way around one stretch of a line. Nothing when there is none: then it was asked for once more, to
+    /// leave what the driver avoids at the first chance.
+    func wayAround(_ stretch: RouteCorrection) async throws -> Data? {
+        for request in [stretch.request, stretch.partialRequest].compactMap(\.self) {
+            do {
+                return try await service.route(request)
+            } catch RoadProblem.noWay {
+                continue
+            }
+        }
+        return nil
     }
 
     /// The streets called `name`, the nearest first. Asked around here at first: a name many towns have
@@ -219,16 +342,109 @@ final class Planner {
         return .street(points: points.isEmpty ? [street.point] : points, stretch: nil, oneWay: false)
     }
 
-    func choose(_ way: Way) { chosen = way.id }
+    /// The plain way, whatever the driver likes: it is a line on the map, not a trip.
+    nonisolated static let plain = RouteOptions(
+        style: .shortest, avoidHighways: false, avoidTolls: false, vehicleKind: .car)
+
+    /// The road between two places marked on the map, asked for in both directions: against a street of one
+    /// direction only the way back follows it.
+    func part(from: Point, to: Point, oneWay: Bool) async throws(MarkTrouble) -> MarkedPart {
+        func way(_ from: Point, _ to: Point) async -> Result<Data, RoadProblem> {
+            do {
+                let request = try roadRouteRequest(
+                    from: from, headingDeg: nil, stops: [], to: to, options: Self.plain, avoided: [], streets: [])
+                return .success(try await service.route(request))
+            } catch {
+                return .failure(error as? RoadProblem ?? .nothing)
+            }
+        }
+        let there = await way(from, to)
+        let back = oneWay || Task.isCancelled ? nil : await way(to, from)
+        // Of one direction alone a street against the traffic would be another one, round the block.
+        if Self.isSilent(there) || back.map(Self.isSilent) == true { throw .unreachable }
+        let answers = [there, back].compactMap { try? $0?.get() }
+        guard
+            let place = try? roadPart(
+                there: try? there.get(), back: try? back?.get(), from: from, to: to, oneWay: oneWay)
+        else { throw .notOneRoad }
+        let part = MarkedPart(place: place, name: nil)
+        return MarkedPart(place: place, name: Self.road(under: part.line, in: answers))
+    }
+
+    private static func isSilent(_ answer: Result<Data, RoadProblem>) -> Bool {
+        if case .failure(let trouble) = answer { trouble == .unreachable || trouble == .refused } else { false }
+    }
+
+    /// The name of the one road a line follows, read from the answer it came in.
+    private static func road(under line: [Point], in answers: [Data]) -> String? {
+        guard let first = line.first, let last = line.last else { return nil }
+        let marks = [first, line[line.count / 4], line[line.count / 2], line[line.count * 3 / 4], last]
+        for answer in answers {
+            let choices = try? roadChoices(answer: answer, name: "", stops: [], streets: [], options: plain)
+            // Other ways of the same length may come along.
+            for choice in choices ?? [] where marks.allSatisfy({ isNear($0, choice.line) }) {
+                return choice.mainRoads.count == 1 ? choice.mainRoads.first : nil
+            }
+        }
+        return nil
+    }
+
+    /// Whether a place is on a line, but for what a screen cannot show.
+    private static func isNear(_ place: Point, _ line: [Point]) -> Bool {
+        let metersPerDegree = 111_195.0
+        let east = cos(place.lat * .pi / 180) * metersPerDegree
+        func flat(_ point: Point) -> (x: Double, y: Double) {
+            ((point.lng - place.lng) * east, (point.lat - place.lat) * metersPerDegree)
+        }
+        return zip(line, line.dropFirst()).contains { from, to in
+            let (a, b) = (flat(from), flat(to))
+            let (dx, dy) = (b.x - a.x, b.y - a.y)
+            let square = dx * dx + dy * dy
+            let part = square > 0 ? min(max(-(a.x * dx + a.y * dy) / square, 0), 1) : 0
+            return hypot(a.x + part * dx, a.y + part * dy) <= 15
+        }
+    }
+
+    func choose(_ way: Way) {
+        picked = true
+        chosen = way.id
+    }
 
     func clearWays() {
-        calculation?.cancel()
-        ways = []
-        chosen = nil
+        dropWays()
         plan = nil
     }
 
-    func stopCalculating() { calculation?.cancel() }
+    /// Another route took their place, of the same plan.
+    func dropWays() {
+        calculation?.cancel()
+        stopLooking()
+        routes = []
+        more = nil
+        ways = []
+        chosen = nil
+    }
+
+    /// What was let through for a trip ends with it. Whether there was anything.
+    func endLifts() -> Bool {
+        guard plan?.lifted.isEmpty == false else { return false }
+        plan?.lifted = []
+        return true
+    }
+
+    func forgetLift(_ id: UInt32) { plan?.lifted.remove(id) }
+
+    /// Whether the hours of something on the list began since the routes were calculated.
+    var avoidsMoreNow: Bool { plan.map { !inForce(for: $0).isSubset(of: keptOff) } ?? false }
+
+    private func inForce(for plan: Plan) -> Set<UInt32> {
+        Set(avoided.inForce(lifting: plan.lifted).entries.map(\.id))
+    }
+
+    func stopCalculating() {
+        calculation?.cancel()
+        stopLooking()
+    }
 
     /// Closing the search ends it, and not the routes to what was just picked there.
     func forgetSearch() {
@@ -275,17 +491,20 @@ final class Planner {
         }
     }
 
-    static func ordered(_ choices: [RoadChoice]) -> [Way] {
-        let facts = choices.map { choice in
-            ChoiceFacts(
-                timeS: choice.timeS, lengthM: choice.lengthM, turns: choice.turns, hasHighway: choice.hasHighway,
-                hasToll: choice.hasToll, hasFerry: choice.hasFerry, unlit: nil, bendsM: choice.bendsM, lanes: nil,
-                straight: choice.straight)
-        }
-        let order = comfortOrder(choices: facts).map(Int.init).filter(choices.indices.contains)
-        let reasons = choiceReasons(choices: order.map { facts[$0] })
-        return zip(order, reasons).enumerated().map { place, one in
-            Way(id: place, choice: choices[one.0], reason: one.1)
+    /// The most comfortable first, unless the quickest was asked for: that is how the service gives them.
+    nonisolated private static func inOrder(_ routes: [Counted], _ options: RouteOptions) -> [Counted] {
+        guard options.style != .fastest else { return routes }
+        return comfortOrder(choices: routes.map(\.facts)).map(Int.init).filter(routes.indices.contains)
+            .map { routes[$0] }
+    }
+
+    /// The routes with what each is better in than the others.
+    nonisolated static func ways(of routes: [Counted], numbers: [Int]? = nil) -> [Way] {
+        let reasons = choiceReasons(choices: routes.map(\.facts))
+        return zip(routes, reasons).enumerated().map { place, one in
+            Way(
+                id: numbers?[place] ?? place, choice: one.0.choice, reason: one.1, enters: one.0.enters,
+                unlit: one.0.spots?.count)
         }
     }
 }

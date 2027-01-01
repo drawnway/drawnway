@@ -86,6 +86,8 @@ final class CarScreen: NSObject {
         case .offer:
             if !face.isOffer {
                 map.hideTripPreviews()
+                // A drive that is not of this offer has another name.
+                if !face.isDriving { trip = nil }
                 offered = nil
                 picked = nil
             }
@@ -108,7 +110,7 @@ final class CarScreen: NSObject {
             if before?.isDriving != true, list != nil { closeList() }
             bar(
                 "driving \(now.muted) \(now.offersWayBack)",
-                [button(CarWords.stop) { [weak self] in self?.model.carStop() }],
+                [button(CarWords.stop) { [weak self] in self?.tellAfter { await $0.carStop() } }],
                 [
                     voiceButton(muted: now.muted),
                     now.offersWayBack ? button(CarWords.wayBack) { [weak self] in self?.askWayBack() } : nil,
@@ -236,7 +238,9 @@ final class CarScreen: NSObject {
             session.updateEstimates(estimates(away), for: maneuver)
         }
         map.updateEstimates(
-            CPTravelEstimates(distanceRemaining: now.left.measurement, timeRemaining: now.secondsLeft ?? -1), for: trip)
+            CPTravelEstimates(
+                distanceRemaining: now.left?.measurement ?? Self.unknownLength, timeRemaining: now.secondsLeft ?? -1),
+            for: trip)
     }
 
     private func estimates(_ away: CarLength) -> CPTravelEstimates {
@@ -261,6 +265,8 @@ final class CarScreen: NSObject {
 
     /// Apple gives a sign beside its words 50 points.
     private static let signSide = 44.0
+    /// The car shows dashes for it.
+    private static let unknownLength = Measurement(value: -1, unit: UnitLength.meters)
 
     private func endSession() {
         session?.finishTrip()
@@ -343,7 +349,7 @@ extension CarScreen: CPMapTemplateDelegate {
     }
 
     /// The car's own guidance began: two voices at once help nobody.
-    func mapTemplateDidCancelNavigation(_ map: CPMapTemplate) { model.carStop() }
+    func mapTemplateDidCancelNavigation(_ map: CPMapTemplate) { tellAfter { await $0.carStop() } }
 }
 
 extension CarFace {

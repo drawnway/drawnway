@@ -10,8 +10,18 @@ public struct MapScene: Equatable {
     public var marks: RoadMarks?
     /// The other routes offered to the same place.
     public var others: [[DrawnwayCore.Point]] = []
+    /// The stretches of the route with something wrong.
+    public var problems: [[DrawnwayCore.Point]] = []
     /// The path back to the route, while it is followed.
     public var wayBack: [DrawnwayCore.Point] = []
+    /// While something is marked on the map: what was touched, and the areas avoided, the new one last.
+    public var marking = false
+    public var dots: [DrawnwayCore.Point] = []
+    public var areas: [[DrawnwayCore.Point]] = []
+    /// The route being drawn.
+    public var drawn: DrawnScene?
+    /// The place looked at, and what it is near to.
+    public var pinned: [DrawnwayCore.Point] = []
     public var night = false
     public var northUp = false
     /// Where the phone is can be shown: the driver allowed it.
@@ -26,7 +36,8 @@ public struct MapScene: Equatable {
     public init() {}
 
     /// What is the same on every screen.
-    @MainActor init(model: DriveModel, night: Bool) {
+    /// In the car nobody marks or draws: what the phone does meanwhile is not shown there.
+    @MainActor init(model: DriveModel, night: Bool, inCar: Bool = false) {
         self.night = night
         route = model.route?.info
         drive = model.drive
@@ -35,6 +46,29 @@ public struct MapScene: Equatable {
             others = model.planner.ways.filter { $0.id != model.planner.chosen }.map(\.choice.line)
         }
         if model.drive?.wayBack == true { wayBack = model.wayBack.path }
+        problems = model.problems.map(\.stretch)
+        if let marker = model.marker, !model.driving, !inCar {
+            marking = true
+            dots = marker.marking.dots
+            let outline = marker.marking.outline
+            areas =
+                model.avoided.inForce(lifting: model.plan?.lifted ?? []).areas
+                + (outline.count >= Marking.fewestCorners ? [outline] : [])
+            // Dashed as what is wrong on a route: the part that would be avoided, or the sides so far.
+            problems = [marker.part?.line ?? (marker.marking.kind == .corners ? outline : [])]
+        }
+        pinned = model.pinned
+        // With nothing else on the map, where the car was left.
+        if model.route == nil, inCar || model.marker == nil, !model.driving, let parked = model.trips.parked {
+            dots = [parked]
+        }
+        if let drawer = model.drawer, !model.driving, !inCar {
+            drawn = DrawnScene(drawer)
+            // The open route waits under it.
+            (route, marks) = (nil, nil)
+            (others, problems, pinned) = ([], [], [])
+            dots = drawer.drawing.selected.map { [drawer.drawing.trace.spots[$0].at] } ?? []
+        }
         showsHere = model.locationAllowed
         hereAsked = model.hereAsked
         northUp = model.settings.northUp
@@ -70,8 +104,14 @@ public struct RootView<Map: View>: View {
     @State private var showsPlaces = false
     @State private var showsRoutes = false
     @State private var showsSettings = false
+    @State private var showsNearby = false
+    /// What the driver chose at the end of the tour seen from the settings.
+    @State private var toured = TourEnd.home
     @State private var top = 0.0
+    @State private var tall = 0.0
     @State private var bottom = 0.0
+    /// How tall the panel is with nothing of it out of sight.
+    @State private var whole = 0.0
 
     /// `map` draws a scene. The binding says whether it follows the vehicle: a finger on the map ends it.
     public init(model: DriveModel, @ViewBuilder map: @escaping (MapScene, Binding<Bool>) -> Map) {
@@ -85,20 +125,56 @@ public struct RootView<Map: View>: View {
             .tint(Palette.tint(model.chosenScheme ?? systemScheme))
             .task { await model.start() }
             .onOpenURL { file in
-                if model.settings.hasAgreed { open(file) } else { waiting = file }
+                // Nor does it take the place of a trip or of what is being drawn.
+                if model.settings.hasAgreed, model.settings.toured, model.drawer == nil, !model.driving {
+                    open(file)
+                } else {
+                    waiting = file
+                }
             }
             .onReceive(timeChanges) { _ in model.tellTime() }
     }
 
     @ViewBuilder private var content: some View {
         // Before the yes nothing is asked of any server, and the map asks for its tiles.
-        if model.settings.hasAgreed { main } else { FirstRun(agree: agree) }
+        if !model.settings.hasAgreed {
+            FirstRun { model.settings.agree() }
+        } else if !model.settings.toured {
+            Tour(required: true, done: begin)
+        } else {
+            main
+        }
     }
 
-    private func agree() {
-        model.settings.agree()
-        if let waiting { open(waiting) }
-        waiting = nil
+    /// What was brought meanwhile comes first, and then what the driver chose at the end of the tour.
+    private func begin(_ end: TourEnd) {
+        model.settings.toured = true
+        Task {
+            await model.restoreDrawing()
+            guard waiting == nil, model.drawer == nil else { return openWaiting() }
+            go(on: end)
+        }
+    }
+
+    private func goOn() {
+        // What is being drawn is not hidden under it, nor does it hide what was asked for.
+        guard model.drawer == nil, !model.driving else { return }
+        go(on: toured)
+        toured = .home
+    }
+
+    private func go(on end: TourEnd) {
+        switch end {
+        case .home: break
+        case .openRoute: picking = true
+        case .sample: Task { await model.openSample() }
+        }
+    }
+
+    private func openWaiting() {
+        guard let waiting, model.drawer == nil, !model.driving else { return }
+        open(waiting)
+        self.waiting = nil
     }
 
     private func open(_ file: URL) { Task { await model.open(file: file) } }
@@ -119,14 +195,33 @@ public struct RootView<Map: View>: View {
             map(scene, $following).ignoresSafeArea()
             if beside { cardsBeside } else { cardsOver }
         }
+        .onGeometryChange(for: Double.self) {
+            $0.size.height
+        } action: {
+            tall = $0
+        }
+        .modifier(DrawQuestions(model: model))
         .sheet(isPresented: $showsRoutes) { RoutesSheet(model: model) }
         .sheet(item: $looking, onDismiss: model.planner.forgetSearch) {
             PlacesSheet(model: model, planner: model.planner, purpose: $0)
         }
         .sheet(isPresented: $showsPlaces) { SavedPlacesSheet(model: model) }
+        .sheet(isPresented: $showsNearby) { NearbySheet(model: model) }
+        // What was drawn and saved, or is driven, is not to give way to what was asked for before it.
+        .onChange(of: model.route?.info.load) { if model.drawer != nil { toured = .home } }
+        .onChange(of: model.driving) { _, driving in if driving { toured = .home } }
+        .onChange(of: model.drawer == nil && !model.driving) {
+            if waiting != nil { toured = .home }
+            openWaiting()
+            if !showsSettings { goOn() }
+        }
+        .onChange(of: model.pinned) { _, pinned in if !pinned.isEmpty { following = false } }
+        // Back at the vehicle the place is not looked at any more.
+        .onChange(of: following) { _, back in if back, model.driving { model.nearby.unpin() } }
         .modifier(PressedPlace(model: model))
-        .sheet(isPresented: $showsSettings) {
-            SettingsSheet(model: model, settings: model.settings)
+        // Nothing else opens while the sheet is still closing.
+        .sheet(isPresented: $showsSettings, onDismiss: goOn) {
+            SettingsSheet(model: model, settings: model.settings) { toured = $0 }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: Self.fileTypes) { picked in
             if case .success(let file) = picked { open(file) }
@@ -137,7 +232,7 @@ public struct RootView<Map: View>: View {
         } message: {
             Text(L("lookups_body"))
         }
-        .problems(model, covered: looking != nil || showsPlaces || showsRoutes || showsSettings)
+        .problems(model, covered: looking != nil || showsPlaces || showsRoutes || showsSettings || showsNearby)
         .onChange(of: model.driving, initial: true) { _, driving in
             following = true
             #if os(iOS)
@@ -149,7 +244,8 @@ public struct RootView<Map: View>: View {
     private var cardsOver: some View {
         VStack(spacing: 10) {
             if model.driving { above }
-            Spacer(minLength: 0)
+            // With the largest letters too there is map left to draw on.
+            Spacer(minLength: model.drawer == nil || model.driving ? 0 : tall * 0.2)
             besideMap
             panel
         }
@@ -175,7 +271,7 @@ public struct RootView<Map: View>: View {
     private var above: some View {
         VStack(spacing: 8) {
             TurnCard(
-                drive: model.drive, signalLost: model.signalLost, units: model.settings.units,
+                drive: model.drive, signalLost: model.signalLost, freely: model.freely, units: model.settings.units,
                 sayAgain: model.sayAgain, sayWhatFollows: model.sayWhatFollows)
             if model.drive?.wayBackOffered == true { WayBackOffer(wayBack: model.wayBack) }
             if let drive = model.drive { WarningPill(drive: drive, units: model.settings.units) }
@@ -189,22 +285,49 @@ public struct RootView<Map: View>: View {
 
     private var besideMap: some View {
         VStack(spacing: 10) {
+            if !model.driving, model.drawer == nil, let place = model.trips.parkHere {
+                ParkHereRow(model: model, place: place)
+                    .padding(8).background(.regularMaterial, in: .rect(cornerRadius: 20))
+            }
+            if !model.driving, model.drawer == nil, model.drivenWay != nil {
+                KeepDrivenRow(model: model)
+                    .padding(8).background(.regularMaterial, in: .rect(cornerRadius: 20))
+            }
             if let notice = model.notice {
                 NoticePill(text: notice, lasts: model.driving ? 12 : 5) { model.notice = nil }
             }
+            if model.driving, let pin = model.shownNearby?.pin {
+                PinnedPill(model: model, place: pin) { following = true }
+            }
             onMap
         }
+    }
+
+    private func showNearby(_ target: NearbyTarget?) {
+        if let target {
+            model.lookNearby(for: target)
+        } else if model.shownNearby?.stage != .asking {
+            // A list still on its way is shown again, and not asked for twice.
+            model.offerNearby()
+        }
+        showsNearby = true
     }
 
     private var onMap: some View {
         HStack(alignment: .bottom) {
             MapCredit()
             Spacer()
-            if model.driving, !following {
-                floating(L("follow_again"), "location.north.fill") { following = true }
+            if model.driving {
+                VStack(spacing: 10) {
+                    if !model.freely.on {
+                        floating(L("nearby_along"), "magnifyingglass") { showNearby(nil) }
+                    }
+                    if !following { floating(L("follow_again"), "location.north.fill") { following = true } }
+                }
             } else if !model.driving {
                 VStack(spacing: 10) {
-                    floating(L("settings_more"), "gearshape.fill") { showsSettings = true }
+                    // A drawing needs the room, and its panel all that is done to it.
+                    if model.drawer == nil { floating(L("settings_more"), "gearshape.fill") { showsSettings = true } }
                     floating(L("where_am_i"), "location.fill") { Task { await model.findMe() } }
                 }
             }
@@ -219,10 +342,17 @@ public struct RootView<Map: View>: View {
 
     private var panel: some View {
         // With large letters the panel can be taller than the room there is: then it scrolls.
-        ViewThatFits(in: .vertical) {
-            now
-            ScrollView { now }
+        // One and the same view either way, so what was chosen or opened in it stays.
+        ScrollView {
+            now.onGeometryChange(for: Double.self) {
+                $0.size.height
+            } action: {
+                whole = $0
+            }
         }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxHeight: whole)
+        .layoutPriority(1)
         .overlay {
             if model.busy, !model.driving {
                 ProgressView(model.loading ? L("loading_route") : L("road_finding")).padding().background(
@@ -243,10 +373,19 @@ public struct RootView<Map: View>: View {
     @ViewBuilder private var now: some View {
         if model.driving {
             DrivePanel(model: model)
+        } else if let drawer = model.drawer {
+            DrawPanel(model: model, drawer: drawer).id(drawer.id)
+        } else if let marker = model.marker {
+            MarkingPanel(model: model, marker: marker)
         } else if let totals = model.arrived {
             ArrivalPanel(totals: totals, units: model.settings.units) { model.closeArrival() }
+        } else if let pin = model.shownNearby?.pin {
+            PinnedPanel(model: model, place: pin) {
+                model.nearby.unpin()
+                showsNearby = true
+            }
         } else if let route = model.route {
-            RoutePanel(model: model, route: route) { looking = .stop }
+            RoutePanel(model: model, route: route, addStop: { looking = .stop }, showNearby: showNearby)
         } else {
             HomePanel(
                 model: model, whereTo: { looking = .go }, openFile: { picking = true },
@@ -264,7 +403,9 @@ public struct RootView<Map: View>: View {
     }
 
     private var asksLookups: Bool {
-        model.route != nil && !model.driving && model.settings.lookups == nil && model.problem == nil
+        // With no route it is the drive itself that they serve.
+        (model.freely.on || model.route != nil && model.drawer == nil && !model.driving)
+            && model.settings.lookups == nil && model.problem == nil
     }
 
     /// What the core reads. The phone knows no name for most of them, so they go by the ending.
@@ -306,6 +447,8 @@ private struct PressedPlace: ViewModifier {
             Button(L("place_set_home")) { save(place, .home) }
             Button(L("place_set_work")) { save(place, .work) }
             Button(L("refused_list_never_here"), role: .destructive) { Task { await model.avoid(spot: spot) } }
+            Button(L("refused_list_stretch_here"), role: .destructive) { model.mark(.stretch, at: spot) }
+            Button(L("refused_list_area_here"), role: .destructive) { model.mark(.circle, at: spot) }
             Button(L("cancel"), role: .cancel) {}
         } message: {
             Text($0.text)
@@ -328,6 +471,7 @@ private struct NoticePill: View {
             Label(text, systemImage: "info.circle.fill")
                 .font(.headline)
                 .padding(.horizontal, 16)
+                .padding(.vertical, 10)
                 .frame(minHeight: 44)
                 .foregroundStyle(.white)
                 .background(Palette.navy, in: .rect(cornerRadius: 22))

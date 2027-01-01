@@ -329,8 +329,10 @@ internal class RoadAsk(
         away: List<AvoidedStreet>,
         /** Whether to find out why there is no way, which asks again. */
         explain: Boolean = true,
+        /** Whether nothing the driver avoids is to be kept off. */
+        bare: Boolean = false,
     ): PlanAnswer {
-        val answer = request?.let { asked(way, it) }
+        val answer = request?.let { body -> if (bare) asked(way, body) else offRefused.route(body) { asked(way, it) } }
         val bytes = answer?.bytes
         return when {
             bytes != null -> withContext(compute) { read(bytes, answer.order, way, away) }
@@ -368,7 +370,7 @@ internal class RoadAsk(
         val avoids = avoidsRoads || way.zones.isNotEmpty() || now.preferences.avoidUnpaved
         val bare = way.with(best = false, zones = emptyList())
         return whyNoWay(
-            withoutAvoiding = if (avoids) ({ once(bare, bareRequest(bare), emptyList(), explain = false) }) else null,
+            withoutAvoiding = if (avoids) ({ once(bare, bareRequest(bare), emptyList(), explain = false, bare = true) }) else null,
             further = {
                 val wide = withContext(compute) { requestReachingFurther(request, moving = now.phase == Phase.Driving) }
                 once(way, wide, away, explain = false)

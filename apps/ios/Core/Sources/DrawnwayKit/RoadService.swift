@@ -42,6 +42,10 @@ actor RoadService {
         var askedAt = Date.distantPast
         var nextAt = Date.distantPast
         var refusedUntil = Date.distantPast
+        /// How many times in a row it failed.
+        var failures = 0
+        /// The last question did not leave the phone.
+        var offline = false
     }
 
     private struct Refusal: Decodable {
@@ -49,12 +53,19 @@ actor RoadService {
         enum CodingKeys: String, CodingKey { case code = "error_code" }
     }
 
-    private enum Service {
+    private enum Service: Hashable {
         case search, route
+        /// One of the map services that tell what is on and beside the roads.
+        case roads(Int)
     }
 
     private static let between: TimeInterval = 1.1
     private static let refusedFor: TimeInterval = 60
+    private static let roadServices = [
+        "https://overpass.private.coffee/api/interpreter", "https://overpass.openstreetmap.fr/api/interpreter",
+    ]
+    private static let restedFor: TimeInterval = 5 * 60
+    private static let longestRestDoublings = 6
     private static let mostBytes = 4 * 1024 * 1024
     private static let placesAsked = 40
     /// The languages the place search answers in. Any other gets names as they are written locally.
@@ -95,6 +106,19 @@ actor RoadService {
         return try await answer(.search, URLRequest(url: url))
     }
 
+    /// The car parks the place search knows around a place.
+    func parking(around place: Point) async throws -> Data {
+        guard var url = URLComponents(string: "https://photon.komoot.io/reverse") else { throw RoadProblem.nothing }
+        let here = [place.lat, place.lng].map { String(format: "%.5f", locale: Locale(identifier: "en_US_POSIX"), $0) }
+        url.queryItems = [
+            URLQueryItem(name: "lat", value: here[0]), URLQueryItem(name: "lon", value: here[1]),
+            URLQueryItem(name: "lang", value: "default"), URLQueryItem(name: "osm_tag", value: "amenity:parking"),
+            URLQueryItem(name: "radius", value: "1"), URLQueryItem(name: "limit", value: String(Self.placesAsked)),
+        ]
+        guard let url = url.url else { throw RoadProblem.nothing }
+        return try await answer(.search, URLRequest(url: url))
+    }
+
     /// The streets of a name, all over, the ones near first.
     func streets(_ name: String, near: Point?) async throws -> Data {
         try await streets(name, near: near, limit: 20, more: [])
@@ -125,12 +149,56 @@ actor RoadService {
     }
 
     /// Calculates a route from a request the core wrote. The stops can be put in the order that makes the trip shortest.
+    /// It is for a car that leaves now: a street that is closed at this hour is gone around.
     func route(_ body: String, bestOrder: Bool = false) async throws -> Data {
-        try await router(bestOrder ? "optimized_route" : "route", body)
+        let leaving = requestLeavingAt(request: body, localTime: LocalTime.minute.string(from: Date()))
+        return try await router(bestOrder ? "optimized_route" : "route", leaving)
     }
 
     /// The roads under a line, with what is known of them.
     func match(_ body: String) async throws -> Data { try await router("trace_attributes", body) }
+
+    /// Asks a map service what is on the roads of a route: one question for the whole of it. One that fails,
+    /// or whose answer `reading` makes nothing of, is rested, longer each time, and the next one is asked.
+    func roads<Found: Sendable>(
+        _ query: String, reading: @Sendable (Data) async -> Found?
+    ) async throws -> Found {
+        var form = URLComponents()
+        form.queryItems = [URLQueryItem(name: "data", value: query)]
+        let body = form.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B") ?? ""
+        for (at, address) in Self.roadServices.enumerated() {
+            guard let url = URL(string: address) else { continue }
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.httpBody = Data(body.utf8)
+            request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            let lane = Service.roads(at)
+            guard Date() >= lanes[lane, default: Lane()].refusedUntil else { continue }
+            let asked = lanes[lane, default: Lane()].askedAt
+            do {
+                // One that is down may say so in an answer that looks good.
+                if let found = await reading(try await answer(lane, request, within: 40)) {
+                    lanes[lane, default: Lane()].failures = 0
+                    return found
+                }
+                try Task.checkCancellation()
+            } catch let trouble as RoadProblem {
+                // Another question found it down while this one waited, and this one was not sent.
+                if trouble == .refused, lanes[lane, default: Lane()].askedAt == asked { continue }
+                // With no network it is not the service that failed.
+                if lanes[lane, default: Lane()].offline { throw trouble }
+            }
+            let failures = lanes[lane, default: Lane()].failures
+            let rest = Self.restedFor * Double(1 << min(failures, Self.longestRestDoublings))
+            lanes[lane, default: Lane()].refusedUntil = Date().addingTimeInterval(rest)
+            lanes[lane, default: Lane()].failures = failures + 1
+        }
+        throw RoadProblem.unreachable
+    }
+
+    private static let offline: Set<URLError.Code> = [
+        .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff,
+    ]
 
     private func router(_ question: String, _ body: String) async throws -> Data {
         guard let url = URL(string: "https://valhalla1.openstreetmap.de/\(question)") else { throw RoadProblem.nothing }
@@ -141,7 +209,9 @@ actor RoadService {
         return try await answer(.route, request)
     }
 
-    private func answer(_ service: Service, _ request: URLRequest) async throws -> Data {
+    private func answer(
+        _ service: Service, _ request: URLRequest, within seconds: TimeInterval = 12
+    ) async throws -> Data {
         var lane = lanes[service] ?? Lane()
         let now = Date()
         if now < lane.refusedUntil { throw RoadProblem.refused }
@@ -160,13 +230,16 @@ actor RoadService {
         lanes[service, default: Lane()].askedAt = Date()
 
         var request = request
-        request.timeoutInterval = 12
+        request.timeoutInterval = seconds
         request.setValue(Self.agent, forHTTPHeaderField: "User-Agent")
         let (body, status): (Data, Int)
         do {
             (body, status) = try await ask(request)
+            lanes[service, default: Lane()].offline = false
         } catch {
             try Task.checkCancellation()
+            lanes[service, default: Lane()].offline =
+                (error as? URLError).map { Self.offline.contains($0.code) } ?? false
             throw RoadProblem.unreachable
         }
         switch status {
@@ -202,7 +275,7 @@ actor RoadService {
     private static let session: URLSession = {
         let settings = URLSessionConfiguration.ephemeral
         // For the whole answer: one that only trickles in would hold back the next question.
-        settings.timeoutIntervalForResource = 25
+        settings.timeoutIntervalForResource = 45
         return URLSession(configuration: settings)
     }()
 }

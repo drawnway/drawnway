@@ -46,6 +46,8 @@ final class WayBack {
     /// What the driver avoids.
     @ObservationIgnored private let off: () -> KeptOff
     @ObservationIgnored private let avoided: () -> [RefusedEntry]
+    /// Keeps a request off the areas and parts of streets as well.
+    @ObservationIgnored private let keepOff: (String) -> String
     /// What was told of already on this way back.
     @ObservationIgnored private var entered: [String] = []
     /// The driver tapped, before the request under way or during it: they are told how it ends.
@@ -57,7 +59,7 @@ final class WayBack {
 
     init(
         core: Core, service: RoadService, now: @escaping () -> UInt64, options: @escaping () -> RouteOptions,
-        off: @escaping () -> KeptOff, avoided: @escaping () -> [RefusedEntry]
+        off: @escaping () -> KeptOff, avoided: @escaping () -> [RefusedEntry], keepOff: @escaping (String) -> String
     ) {
         self.core = core
         self.service = service
@@ -65,6 +67,7 @@ final class WayBack {
         self.options = options
         self.off = off
         self.avoided = avoided
+        self.keepOff = keepOff
     }
 
     func ask() { start(tapped: true) }
@@ -157,9 +160,10 @@ final class WayBack {
     }
 
     /// The line itself can run along a street the driver avoids, or they stand on one: then the way is through it.
+    /// One more question at most keeps it off a spot: the driver is off the line meanwhile.
     private func firstAnswer(_ body: String) async throws -> Data {
         do {
-            return try await service.route(body)
+            return try await InForce(entries: avoided()).route(body, rounds: 2, by: service)
         } catch let trouble as RoadProblem where trouble == .noWay || trouble == .noRoad {
             guard let through = request(past: nil, through: true), through != body else { throw trouble }
             return try await service.route(through)
@@ -172,46 +176,33 @@ final class WayBack {
         let entries = avoided()
         guard !entries.isEmpty else { return [] }
         let streets = off().streets
-        let along = try? await Task.detached {
-            try roadChoices(answer: answer, name: "", stops: [], streets: streets, options: Self.plain)
-                .prefix(1).flatMap(\.stillAlong).map(\.street)
+        let read = try? await Task.detached {
+            let choices = try? roadChoices(
+                answer: answer, name: "", stops: [], streets: streets, options: Planner.plain,
+                refused: entries.partsOfStreets)
+            return (try roadLeg(answer: answer), choices?.first)
         }.value
-        let found = try? await Task.detached {
-            let path = try roadLeg(answer: answer).map { "<trkpt lat=\"\($0.lat)\" lon=\"\($0.lng)\"/>" }.joined()
-            let file = Data("<gpx version=\"1.1\"><trk><trkseg>\(path)</trkseg></trk></gpx>".utf8)
-            return try routeCheckKept(bytes: file, reversed: false, limits: nil, refused: entries).problems
-        }.value
+        guard let (path, choice) = read else { return [] }
+        // The line of the choice is a simpler one, and can pass beside a place the path goes through.
+        var found = choice?.stillAlong.map(\.street) ?? []
+        if let choice { found += await Avoided.entered(by: choice, of: entries) }
+        found += await Avoided.entered(by: path, of: entries)
         var names: [String] = []
-        for street in along ?? [] where !names.contains(street) { names.append(street) }
-        for problem in found ?? [] where problem.refused != nil {
-            let name = entries.first { $0.id == problem.refused }?.name ?? problem.road ?? Self.unnamed(problem.kind)
-            if !names.contains(name) { names.append(name) }
+        for name in found where !names.contains(name) {
+            names.append(name)
         }
         return names
     }
 
-    /// Only what the answer says of its roads is read with it.
-    private nonisolated static let plain = RouteOptions(
-        style: .comfortable, avoidHighways: false, avoidTolls: false, vehicleKind: .car, avoidFerries: false,
-        avoidUnpaved: false)
-
-    private static func unnamed(_ kind: ProblemKind) -> String {
-        switch kind {
-        case .refusedStreet: L("avoided_unnamed_street")
-        case .refusedArea: L("avoided_unnamed_area")
-        default: L("avoided_unnamed_spot")
-        }
-    }
-
     /// What to ask with. Nothing when the driver is not off a route.
     private func request(past: Double?, through: Bool = false) -> String? {
+        // A street with no point keeps nothing off. It asks for the names of the roads, by which it is told.
+        func named(_ name: String) -> AvoidedStreet { AvoidedStreet(name: name, points: [], missed: []) }
         var off = off()
-        if through {
-            // A street with no point keeps nothing off. It asks for the names, by which it is told.
-            off = KeptOff(
-                points: [], streets: off.streets.map { AvoidedStreet(name: $0.name, points: [], missed: []) })
-        }
-        return try? core.wayBackRequest(options: options(), off: off, pastM: past)
+        if through { off = KeptOff(points: [], streets: off.streets.map { named($0.name) }) }
+        off.streets += avoided().partsOfStreets.compactMap(\.name).map(named)
+        let request = try? core.wayBackRequest(options: options(), off: off, pastM: past)
+        return through ? request : request.map(keepOff)
     }
 
     /// A way that goes round the block to come to the line from behind is asked for once more, to

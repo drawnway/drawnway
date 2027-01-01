@@ -30,7 +30,7 @@
     <string name="howto_none">Nothing found. Try another word.</string>
     <string name="howto_go">Open %1$s</string>
     <string name="howto_draw">Draw a route on the map</string>
-    <string name="howto_draw_text">1. Tap \"%1$s\". Move the map until the cross is on the street and tap \"%2$s\". Do it again at each turn you want.\n2. The line follows the streets. Turn on \"%3$s\" for a straight line where the map has no street.\n3. Tap a point to move or remove it. \"%4$s\" keeps a leg as it is, and \"%5$s\" shows choices for it.\n4. Save. The route goes to your list.</string>
+    <string name="howto_draw_text">1. Tap \"%1$s\". Move the map until the cross is on the street and tap \"%2$s\". Do it again at each turn you want.\n2. The line follows the streets. Where the map has no street, turn on \"%3$s\" and draw the line with your finger.\n3. Tap a point to move or remove it. \"%4$s\" keeps a leg as it is, and \"%5$s\" shows choices for it.\n4. Save. The route goes to your list.</string>
     <string name="howto_check">Find a problem in a route before driving</string>
     <string name="howto_check_text">1. Open the route. The app compares it with the map: wrong way, turn not allowed, no road, a place you avoid.\n2. When it finds something, it asks. \"%1$s\" changes only that part. \"%2$s\" leaves your line as it came.\n3. Where cars may not go, the part has to change before you start, if there is another way.\nThe map can be out of date: the signs on the road decide.</string>
     <string name="howto_loop">Make a round trip for fun</string>

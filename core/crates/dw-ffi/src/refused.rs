@@ -338,6 +338,21 @@ pub fn keep_off_refused(body: &str, refused: Vec<RefusedEntry>) -> Result<String
     Ok(dw_route::off_refused(body, &list_of(refused)?))
 }
 
+/// The body of a route request again, with the roads its `answer` took past the refused spots left
+/// out too: the service closes only the road nearest a spot, which can be the other carriageway
+/// of an avenue. None when there is nothing more to leave out.
+///
+/// # Errors
+/// [`RefusedError`] when the list is not one the core gave.
+#[uniffi::export]
+pub fn keep_off_passed(
+    body: &str,
+    answer: &[u8],
+    refused: Vec<RefusedEntry>,
+) -> Result<Option<String>, RefusedError> {
+    Ok(dw_route::off_passed(body, answer, &list_of(refused)?))
+}
+
 /// The requests that correct a route: one for each stretch with one of the `problems`.
 ///
 /// # Errors

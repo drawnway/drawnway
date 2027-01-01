@@ -58,9 +58,9 @@ struct CarFaceTests {
             return
         }
         #expect(moving.step.text != L("waiting_for_gps") && moving.step.away != nil)
-        #expect(moving.left.amount < 400)
+        #expect(try #require(moving.left).amount < 400)
 
-        model.carStop()
+        await model.carStop()
         #expect(!model.driving)
         await model.carClose()
         #expect(model.carFace == .home)
@@ -78,7 +78,7 @@ struct CarFaceTests {
         }
         #expect(model.drive?.offRoute == true)
         #expect(trip.step.text == L("off_route"))
-        model.carStop()
+        await model.carStop()
     }
 
     @Test func theWayTheCarShowsIsTheOneDriven() async throws {
@@ -130,7 +130,7 @@ struct CarFaceTests {
         await model.carStart(offer.chosen, of: offer)
         await opening.value
         #expect(model.driving)
-        model.carStop()
+        await model.carStop()
     }
 
     @Test func aRouteTurnedAroundOnThePhoneIsNotStartedFromTheCar() async throws {
@@ -145,6 +145,18 @@ struct CarFaceTests {
         await model.carStart(offer.chosen, of: offer)
         await turning.value
         #expect(!model.driving && model.route?.reversed == true)
+    }
+
+    @Test func aWayToAnotherPlaceOfTheSameNameIsNotTheOneOffered() {
+        func offer(_ end: Point, more: Int = 0) -> CarOffer {
+            CarOffer(
+                kept: nil, reversed: false, name: "Museum", end: end,
+                options: (0...more).map { .init(id: $0, summary: "", facts: "5 min") }, chosen: 0,
+                length: CarLength(2000, .metric))
+        }
+        let (here, elsewhere) = (Point(lat: 48.87, lng: 2.35), Point(lat: 49.2, lng: 2.35))
+        #expect(offer(here, more: 1).still(has: 0, of: offer(here)))
+        #expect(!offer(elsewhere).still(has: 0, of: offer(here)))
     }
 
     @Test func aClosedOfferStaysClosedWhenAWayWasStillBeingRead() async throws {
@@ -184,7 +196,7 @@ struct CarFaceTests {
         await model.carWayBack()
         #expect(model.carProblem() == L("way_back_none"))
         #expect(model.carProblem() == nil)
-        model.carStop()
+        await model.carStop()
     }
 
     @Test func aProblemIsToldOnce() async throws {

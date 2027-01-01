@@ -2,6 +2,7 @@ package app.drawnway
 
 import android.util.Log
 import app.drawnway.core.CoreException
+import app.drawnway.core.Point
 import app.drawnway.core.roadLegWays
 import app.drawnway.core.roadLegWaysRequest
 import app.drawnway.core.spotsToAvoid
@@ -10,8 +11,12 @@ import app.drawnway.nav.RoadService
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 
 private const val TAG = "LegWays"
+
+/** About a meter. */
+private const val SAME_POINT_DEG = 1e-5
 
 /** The ways to drive one leg of a drawing. They are of the leg [leg] and of no other. */
 internal data class LegWays(
@@ -46,11 +51,16 @@ internal fun Drawing.withWays(
 ): Drawing {
     val asked = ways?.takeIf { it.leg == id } ?: return this
     if (found == null) return copy(ways = asked.copy(ways = emptyList(), failed = true))
-    val line = trace.legs.firstNotNullOfOrNull { leg -> (leg as? DrawnLeg.Road)?.takeIf { it.id == id }?.line }
-    // One way alone is the one already drawn, or the only one there is.
-    val offered = found.takeIf { it.size > 1 }.orEmpty()
-    return copy(ways = asked.copy(ways = offered, chosen = offered.indexOfFirst { it.line == line }.takeIf { it >= 0 }))
+    val line = trace.legs.firstNotNullOfOrNull { leg -> (leg as? DrawnLeg.Road)?.takeIf { it.id == id }?.line }.orEmpty()
+    // One way alone is most often the one already drawn.
+    val offered = if (found.size == 1 && found.first().line.isSameAs(line)) emptyList() else found
+    return copy(ways = asked.copy(ways = offered, chosen = offered.indexOfFirst { it.line.isSameAs(line) }.takeIf { it >= 0 }))
 }
+
+/** A line read back from its file differs in the last digits. */
+private fun List<Point>.isSameAs(other: List<Point>): Boolean =
+    size == other.size &&
+        zip(other).all { (one, its) -> abs(one.lat - its.lat) < SAME_POINT_DEG && abs(one.lng - its.lng) < SAME_POINT_DEG }
 
 /** Runs the leg at [index] along the way [choice]. No other leg is touched, and it can be undone. */
 internal fun Drawing.takingWay(
@@ -78,14 +88,14 @@ internal fun legWays(
             val avoided = spotsToAvoid(emptyList(), refused.spots().map { it.point }, way)
             val away = streetsNear(refused.wholeStreets(), emptyList(), way)
             val request = roadLegWaysRequest(leg.from, leg.to, now.preferences.routeOptions, avoided, away)
-            val answer = service.route(offRefused.off(request))
+            val answer = offRefused.route(offRefused.off(request)) { service.route(it) }
             val found = withContext(compute) { answer.bytes?.let { roadLegWays(it.direct()) } }
             // No way around what is refused is an answer too.
             found.orEmpty().map { SolvedLeg(it.line, it.timeS) }.takeIf { found != null || answer.problem.isAnswer() }
         } catch (e: CoreException) {
             // The class only: the message can hold the points asked about.
-            Log.w(TAG, "A leg has no other ways (${e.javaClass.simpleName})")
-            emptyList()
+            Log.w(TAG, "The ways of a leg could not be read (${e.javaClass.simpleName})")
+            null
         }
     }
 

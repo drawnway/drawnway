@@ -110,6 +110,13 @@ struct WayPicker: View {
     let model: DriveModel
 
     var body: some View {
+        if model.planner.looking {
+            HStack(spacing: 10) {
+                ProgressView()
+                Text(L("light_looking")).font(.footnote).foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+        }
         ScrollView(.horizontal) {
             HStack(spacing: 10) {
                 ForEach(model.planner.ways) { way in
@@ -135,7 +142,11 @@ private struct WayCard: View {
                 Text(way.reason?.text ?? L("reason_other")).font(.subheadline.weight(.semibold))
                 Text(Shown.duration(way.choice.timeS)).font(.title3.bold()).monospacedDigit()
                 Text(facts).font(.footnote).foregroundStyle(.secondary)
-                if let street = way.avoidedStreet {
+                if let unlit = way.unlit {
+                    Text(unlit == 0 ? L("road_all_lit") : counted("road_unlit", unlit))
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if let street = way.avoidedPlace {
                     Label(L("blocked_ways_through", street), systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
                 }

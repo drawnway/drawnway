@@ -98,6 +98,15 @@ struct PlannerTests {
         #expect(model.routes.isEmpty)
     }
 
+    /// Or a street closed on Sundays is driven on a Sunday.
+    @Test func aRouteIsAskedForAtTheTimeOfLeaving() async throws {
+        let services = Services()
+        let asked = #"{"locations":[{"lat":48.85,"lon":2.35},{"lat":48.87,"lon":2.35}],"costing":"auto"}"#
+        _ = try await services.service.route(asked)
+        let body = try #require(await services.asked.first?.httpBody)
+        #expect(String(decoding: body, as: UTF8.self).contains("date_time"))
+    }
+
     @Test func theWayChosenIsTheOneDrivenAndKept() async throws {
         let model = try model(Services())
         try await toTheMuseum(model)

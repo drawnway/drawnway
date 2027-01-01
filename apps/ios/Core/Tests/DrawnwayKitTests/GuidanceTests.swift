@@ -29,8 +29,8 @@ struct GuidanceTests {
         #expect(model.drive?.offRoute == true)
     }
 
-    private func give(_ place: Point, heading: Double) async throws {
-        positions.give(place, speedMps: 10, bearingDeg: heading, at: corner.clock.step())
+    private func give(_ place: Point, heading: Double, speed: Double = 10) async throws {
+        positions.give(place, speedMps: speed, bearingDeg: heading, at: corner.clock.step())
         try await Task.sleep(for: .milliseconds(1))
     }
 
@@ -115,6 +115,91 @@ struct GuidanceTests {
         model.stop()
     }
 
+    /// What was let through for the trip, and the map kept for it, are of the new route too.
+    @Test func theTripStaysTheSameOnARouteCalculatedAgain() async throws {
+        let store = FakeStore()
+        let services = Services()
+        let maps = OfflineMaps(store: store, defaults: UserDefaults(suiteName: UUID().uuidString) ?? .standard)
+        let model = try corner.model(positions: positions, service: services.service, maps: maps)
+        await model.avoid(spot: Point(lat: 48.8527, lng: 2.35))
+        try await toTheMuseum(model)
+        let spot = try #require(model.avoided.entries.first)
+        await model.lift(spot, true)
+        await services.send(Self.again)
+        let first = model.route?.info.load
+        await model.go()
+        let route = try #require(model.route)
+        await model.keepMap(of: route)
+        let parts = maps.kept.map(\.id)
+        #expect(!parts.isEmpty)
+        try await leave(model, to: { model.route?.info.load != first })
+        try await wait(model) { model.route?.info.load != first && !model.wayBack.asking }
+        #expect(model.plan?.lifted == [spot.id])
+        let kept = try #require(model.route?.kept?.id)
+        #expect(kept != route.kept?.id)
+        #expect(maps.kept.map(\.id) == parts && maps.kept.allSatisfy { $0.part.along?.route == kept })
+        model.stop()
+        #expect(model.plan?.lifted.isEmpty == true)
+        // The route goes through it: another is calculated before it is driven again.
+        let (driven, asked) = (model.route?.info.load, await services.asked.count)
+        await model.go()
+        #expect(!model.driving && model.route?.info.load != driven)
+        #expect(await services.asked.count > asked)
+        await model.go()
+        #expect(model.driving)
+        model.stop()
+    }
+
+    /// Arriving ends the trip as Stop does, and with it what was let through.
+    @Test func whatWasLetThroughEndsWithTheArrival() async throws {
+        let model = try corner.model(positions: positions, service: Services().service)
+        await model.avoid(spot: Point(lat: 48.86, lng: 2.35))
+        try await toTheMuseum(model)
+        await model.lift(try #require(model.avoided.entries.first), true)
+        #expect(model.route?.info.geometry.count == 2)
+        await model.go()
+        for step in 0...225 where model.driving {
+            try await give(Point(lat: min(48.85 + Double(step) * 0.00009, 48.87), lng: 2.35), heading: 0)
+        }
+        #expect(model.arrived != nil)
+        await model.go()
+        #expect(!model.driving && model.route?.info.geometry.count == 4)
+    }
+
+    /// The same when what cannot be had is the way to another place.
+    @Test func aRouteOfAnExceptionThatEndedIsNotLeftUnderAnotherSearch() async throws {
+        let services = Services()
+        let model = try corner.model(positions: positions, service: services.service)
+        await model.avoid(spot: Point(lat: 48.86, lng: 2.35))
+        try await toTheMuseum(model)
+        await model.lift(try #require(model.avoided.entries.first), true)
+        await model.go()
+        model.stop()
+        await services.before { _ in throw URLError(.notConnectedToInternet) }
+        var other = try #require(model.plan?.destination)
+        other.point = Point(lat: 48.88, lng: 2.36)
+        await model.routes(to: other)
+        #expect(model.route == nil)
+    }
+
+    /// With no network the route that goes through it is not left there, with a Start that does nothing.
+    @Test func aRouteOfAnExceptionThatEndedIsClosedWhenNoOtherCanBeHad() async throws {
+        let services = Services()
+        let model = try corner.model(positions: positions, service: services.service)
+        await model.avoid(spot: Point(lat: 48.8527, lng: 2.35))
+        try await toTheMuseum(model)
+        await model.lift(try #require(model.avoided.entries.first), true)
+        await services.send(Self.again)
+        let first = model.route?.info.load
+        await model.go()
+        try await leave(model, to: { model.route?.info.load != first })
+        try await wait(model) { model.route?.info.load != first && !model.wayBack.asking }
+        model.stop()
+        await services.before { _ in throw URLError(.notConnectedToInternet) }
+        await model.go()
+        #expect(!model.driving && model.route == nil && model.problem != nil)
+    }
+
     @Test func aStopStillAheadIsKeptWhenTheRouteIsCalculatedAgain() async throws {
         let services = Services()
         let model = try corner.model(positions: positions, service: services.service)
@@ -171,8 +256,14 @@ struct GuidanceTests {
 
     /// A street is told by its name. The service has no way that keeps off the first point, so it is asked again
     /// with nothing to keep off. The second is where the driver stands, which is never kept off.
-    @Test(arguments: [Point(lat: 48.9, lng: 2.4), Point(lat: 48.8509, lng: 2.3530)])
-    func aWayBackAlongAnAvoidedStreetIsTold(_ known: Point) async throws {
+    /// So is a part of one, along which the way back runs in the end.
+    @Test(arguments: [
+        RefusedPlace.street(points: [Point(lat: 48.9, lng: 2.4)], stretch: nil, oneWay: false),
+        .street(points: [Point(lat: 48.8509, lng: 2.3530)], stretch: nil, oneWay: false),
+        .street(
+            points: [], stretch: [Point(lat: 48.8514, lng: 2.3530), Point(lat: 48.8523, lng: 2.3530)], oneWay: false),
+    ])
+    func aWayBackAlongAnAvoidedStreetIsTold(_ place: RefusedPlace) async throws {
         let model = try corner.model(
             positions: positions,
             service: RoadService(between: 0) { request in
@@ -185,11 +276,7 @@ struct GuidanceTests {
                     ? #","maneuvers":[{"street_names":["Side Street"],"begin_shape_index":0,"end_shape_index":1}]"# : ""
                 return (Data(Self.back.replacing("0.4}}]", with: "0.4}\(names)}]").utf8), 200)
             })
-        let street = FoundPlace(
-            name: "Side Street", detail: "", point: known, awayM: nil, isStreet: true,
-            approximate: false)
-        #expect(await model.keepOff(street: street))
-        await model.offerAgain(avoidsMore: true)
+        try model.avoided.add(place, name: "Side Street")
         model.notice = nil
         try await leave(model)
         try await wait(model) { model.drive?.wayBack == true }
@@ -381,6 +468,61 @@ struct GuidanceTests {
         model.stop()
     }
 
+    private func read(_ file: URL) async throws -> RouteInfo {
+        try await Task.detached {
+            try Core(languageTag: "en-US").loadRoute(bytes: Data(contentsOf: file), reversed: false)
+        }.value
+    }
+
+    @Test func twoPlacesWithOneCarParkAreTwoTrips() async throws {
+        let shelf = RouteShelf(folder: corner.folder.appending(path: "parks"))
+        let info = try await read(corner.file())
+        let way = Data("a".utf8)
+        let (museum, theater) = (
+            Searched(name: "Museum", lat: 48.87, lng: 2.35), Searched(name: "Theater", lat: 48.871, lng: 2.35)
+        )
+        let first = try await shelf.keepSearched(way, name: "Garage", info: info, parksFor: museum, sparing: nil)
+        let second = try await shelf.keepSearched(way, name: "Garage", info: info, parksFor: theater, sparing: nil)
+        #expect(second.parksFor == theater)
+        let same = try await shelf.keepSearched(way, name: "Garage", info: info, parksFor: theater, sparing: nil)
+        #expect(same == second)
+        #expect(try await Set(shelf.routes().map(\.id)) == [first.id, second.id])
+    }
+
+    /// The list cannot be written: the route of before is whole, with what was found beside it.
+    @Test func aChangeThatCannotBeKeptLeavesTheRouteAsItWas() async throws {
+        let folder = corner.folder.appending(path: "full")
+        let shelf = RouteShelf(folder: folder)
+        let info = try await read(corner.file())
+        let (old, new) = (Data("a".utf8), Data("b".utf8))
+        let kept = try await shelf.keep(old, name: "Work", info: info)
+        await shelf.keep(limits: old, under: old, of: kept.id, reversed: false)
+        let list = folder.appending(path: "routes.json")
+        // It can be read, and nothing can be put in its place.
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: list.path)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: list.path) }
+        await #expect(throws: (any Error).self) {
+            try await shelf.replace(kept.id, with: new, name: "Work", info: info)
+        }
+        #expect(try await shelf.file(of: kept.id) == old)
+        #expect(await shelf.limits(of: kept.id, reversed: false) == old)
+    }
+
+    @Test func whatIsLateIsNotKeptWithAChangedRoute() async throws {
+        let shelf = RouteShelf(folder: corner.folder.appending(path: "late"))
+        let info = try await read(corner.file())
+        let (old, new) = (Data("a".utf8), Data("b".utf8))
+        let id = try await shelf.keep(old, name: "Work", info: info).id
+        #expect(try await shelf.replace(id, with: new, name: "Work", info: info).id == id)
+        await shelf.keep(limits: old, under: old, of: id, reversed: false)
+        await shelf.keep(rules: "old", under: old, of: id, reversed: false, corrected: false)
+        #expect(await shelf.limits(of: id, reversed: false) == nil)
+        #expect(await shelf.rules(of: id, reversed: false, corrected: false) == nil)
+        await shelf.keep(limits: new, under: new, of: id, reversed: false)
+        #expect(await shelf.limits(of: id, reversed: false) == new)
+        #expect(try await shelf.file(of: id) == new)
+    }
+
     @Test func aRouteCalculatedAgainKeepsItsNumberedName() async throws {
         let shelf = RouteShelf(folder: corner.folder.appending(path: "numbered"))
         let info = try await Task.detached { [corner] in
@@ -436,6 +578,69 @@ struct GuidanceTests {
         try await drive(offline)
         #expect(offline.drive?.roadLimit?.kph == 50)
         offline.stop()
+    }
+
+    /// At 60 km/h, on a street of 50. Each choice changes the warning at once, with the trip under way.
+    @Test func theDriverIsWarnedAboveTheSignOrASpeedOfTheirOwn() async throws {
+        let settings = corner.settings
+        settings.lookups = true
+        let model = try corner.model(settings, positions: positions, service: Self.fiftyEverywhere)
+        try await drive(model)
+        var step = 5
+        func isWarned() async throws -> Bool {
+            for _ in 0..<3 {
+                step += 1
+                try await give(Point(lat: 48.85 + Double(step) * 0.00015, lng: 2.35), heading: 0, speed: 60 / 3.6)
+            }
+            return model.drive?.speeding == true
+        }
+        #expect(try await isWarned())
+        settings.speedMargin = .speed(15)
+        #expect(try await !isWarned())
+        settings.speedMargin = .share(10)
+        #expect(try await isWarned())
+        settings.signWarning = false
+        #expect(try await !isWarned())
+        settings.speedAlert = 50
+        #expect(try await isWarned())
+        model.stop()
+    }
+
+    /// At 54 km/h on a street of 50, both choices allow it.
+    @Test func changingHowTheMarginIsToldStartsNoWarning() async throws {
+        let settings = corner.settings
+        settings.lookups = true
+        settings.speedMargin = .speed(15)
+        let model = try corner.model(settings, positions: positions, service: Self.fiftyEverywhere)
+        try await drive(model)
+        var step = 5
+        func isWarned() async throws -> Bool {
+            step += 1
+            try await give(Point(lat: 48.85 + Double(step) * 0.00015, lng: 2.35), heading: 0, speed: 54 / 3.6)
+            return model.drive?.speeding == true
+        }
+        for _ in 0..<8 { #expect(try await !isWarned()) }
+        settings.speedMargin = .share(10)
+        #expect(try await !isWarned())
+        settings.speedMargin = .speed(15)
+        #expect(try await !isWarned())
+        model.stop()
+    }
+
+    @Test func theSpeedToBeWarnedAboveGoesInRoundStepsAndIsKept() {
+        let settings = corner.settings
+        settings.speedAlert = Settings.firstAlert
+        settings.stepAlert(up: true)
+        #expect(settings.speedAlert == 90)
+        settings.imperial = true
+        settings.stepAlert(up: false)
+        // 50 miles an hour.
+        #expect(settings.speedAlert == 80)
+        for _ in 0..<40 { settings.stepAlert(up: true) }
+        #expect(settings.speedAlert == 200)
+        settings.speedMargin = .share(10)
+        let later = corner.settings
+        #expect(later.speedAlert == 200 && later.speedMargin == .share(10))
     }
 
     /// Every point asked about is on one street, with a limit of 50.

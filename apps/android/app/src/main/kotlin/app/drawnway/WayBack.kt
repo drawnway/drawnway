@@ -36,6 +36,9 @@ private const val TAG = "WayBack"
 /** How long a second request may take, the pause between two requests included. */
 private const val SECOND_ASK_MS = 4_000L
 
+/** The most requests the first way back makes to keep off a spot: the driver is off the line meanwhile. */
+private const val WAY_BACK_ROUNDS = 2
+
 /** What is done when the driver leaves the route. */
 enum class WayBackChoice(
     @StringRes val label: Int,
@@ -117,6 +120,8 @@ internal class WayBackCore(
     val asked: suspend () -> Unit = {},
     /** Tells that it gave nothing. */
     val failed: suspend () -> Unit = {},
+    /** The answer to a request kept off what is refused, asked again when it goes past a spot all the same. */
+    val around: suspend (String, suspend (String) -> RoadAnswer) -> RoadAnswer = { request, ask -> ask(request) },
     /** The refused places the path of an answer enters. */
     val entered: suspend (ByteArray) -> List<Entered> = { emptyList() },
     /** The driver is headed somewhere else for now: a calculated route is not asked for again. */
@@ -138,6 +143,7 @@ internal fun WayBackCore.goingTo(
         takeEither = line.takeEither,
         asked = line.asked,
         failed = line.failed,
+        around = line.around,
         entered = line.entered,
         detouring = detouring,
     )
@@ -206,8 +212,10 @@ internal class WayBack(
      * What is refused can close every way back: the line itself may run along it, when the driver
      * kept the route as it was drawn. Then the way goes through, and what it enters is named.
      */
-    private suspend fun aroundOrThrough(request: WayBackRequest): Pair<RoadAnswer, Boolean> {
-        val around = route(request.around)
+    private suspend fun aroundOrThrough(
+        request: WayBackRequest,
+        around: RoadAnswer,
+    ): Pair<RoadAnswer, Boolean> {
         val closed = around.problem == RoadProblem.NoWay || around.problem == RoadProblem.NoRoad
         return if (closed && request.through != null) route(request.through) to true else around to false
     }
@@ -219,7 +227,7 @@ internal class WayBack(
     private suspend fun withNoLoop(first: WayBackGiven): WayBackGiven? {
         val past = core.loops(first.bytes) ?: return null
         // On its own, as the engine on the phone cannot be stopped: only the wait for it can.
-        val asked = scope.async(main) { core.request(past)?.let { aroundOrThrough(it) } }
+        val asked = scope.async(main) { core.request(past)?.let { aroundOrThrough(it, route(it.around)) } }
         // The driver goes on meanwhile: the first way is worth more than a better one too late.
         val again = withTimeoutOrNull(SECOND_ASK_MS) { asked.await() }
         if (again == null) asked.cancel()
@@ -242,7 +250,7 @@ internal class WayBack(
     private suspend fun pathBack(): WayBackShown {
         // Off the route with nowhere to go back to is a failure too: asked again at once it would be the same.
         val request = core.request(null) ?: return WayBackShown(problem = WayBackProblem.NoWay.takeIf { drive.value?.offRoute == true })
-        val answered = aroundOrThrough(request)
+        val answered = aroundOrThrough(request, core.around(request.around, route))
         val answer = answered.first
         val shown = given(answered)?.let { taken(it) }
         return when {
@@ -353,6 +361,7 @@ internal fun nativeWayBackCore(
         takeEither = { bytes, past -> take { now -> takeEitherWayBack(bytes.direct(), past.direct(), now) } },
         asked = { tell { now -> wayBackAsked(now) } },
         failed = { tell { now -> wayBackFailed(now) } },
+        around = { request, ask -> offRefused.route(request, WAY_BACK_ROUNDS, ask) },
         entered = { bytes -> withContext(compute) { offRefused.enteredBy(bytes, choices()) } },
     )
 }

@@ -17,6 +17,12 @@ public struct OpenRoute: Equatable, Sendable {
     /// Calculated again during the trip, and the kept file is still the one before.
     var replaced = false
 
+    /// The line with the ways around in it, and not the one that was brought.
+    var corrected = false
+
+    /// What the core reads, and whether from its end. A corrected line is written as it is driven.
+    var driven: (file: Data, reversed: Bool) { (file, reversed && !corrected) }
+
     /// The kept route, when it is this very line.
     var sameKept: KeptRoute? { replaced ? nil : kept }
 }
@@ -25,9 +31,12 @@ public struct OpenRoute: Equatable, Sendable {
 /// The decisions are the core's. This hands it positions and carries out what it answers.
 @MainActor @Observable
 public final class DriveModel {
-    public private(set) var route: OpenRoute?
+    public private(set) var route: OpenRoute? {
+        // What was found beside another line is not beside this one.
+        didSet { if route?.info.load != oldValue?.info.load { nearby.close() } }
+    }
     public private(set) var drive: DriveState?
-    public private(set) var marks: RoadMarks?
+    public var marks: RoadMarks?
     /// The trip is a simulation of the open route.
     private(set) var simulated = false
     public private(set) var driving = false
@@ -41,12 +50,16 @@ public final class DriveModel {
     @ObservationIgnored private var opening = 0
     var loading: Bool { opens > 0 }
     var calculating: Bool { wanted != nil }
-    var busy: Bool { loading || calculating || owed || edits > 0 }
+    var busy: Bool { loading || calculating || correction == .asking || owed || edits > 0 || locating }
     /// A street was put on the list, and the routes are still to be calculated again.
     var owed = false
+    /// Where the driver is was asked for, to lead them to the route.
+    var locating = false
     var edits = 0
     /// The route on the screen was calculated before the last thing to avoid was put on the list.
     @ObservationIgnored var unmet = false
+    /// The last calculated route being put in the list.
+    @ObservationIgnored private var keeping: Task<KeptRoute, any Error>?
     private(set) var paused = false
     private(set) var signalLost = false
     private(set) var arrived: TripTotals?
@@ -62,17 +75,61 @@ public final class DriveModel {
     /// The location is refused or only approximate, which only the settings of the phone change.
     var needsSettings = false
 
+    /// What was found wrong on the open route, and what was made of it.
+    var checked: CheckedRoute?
+    var correction = Correction.none
+    /// What the last way around was asked for.
+    @ObservationIgnored var tried: [Told] = []
+    var beside = Beside()
+    /// The look at the open route: first with what the phone has, then with what had to be asked for.
+    @ObservationIgnored var looking: Task<Void, Never>?
+    @ObservationIgnored var checking: Task<Void, Never>?
+    @ObservationIgnored var minutes: Task<Void, Never>?
+    @ObservationIgnored var minute = Duration.seconds(60)
+    /// The files of the roads that close at some hours along the route of a load.
+    @ObservationIgnored var closings: Closings?
+    @ObservationIgnored var turns: TurnRules?
+    /// The question about the turns that is under way.
+    @ObservationIgnored var asking: (load: UInt64, task: Task<Void, Never>)?
+    /// The time of day, by which roads close.
+    @ObservationIgnored var clock: () -> Date = { Date() }
+
     public let settings: Settings
     let planner: Planner
     let saved: SavedPlaces
     let avoided: Avoided
     /// A place pressed on the map, to choose what to do with it.
     var pressed: Point?
+    /// A stretch or an area being marked on the map, to avoid it.
+    var marker: Marker?
+    /// The route being drawn.
+    var drawer: Drawer?
+    /// Whether a drawing of before the app was closed may still be kept, and was not shown again.
+    @ObservationIgnored var draftWaits = true
+    /// The middle of what the cards leave of the map, while something is marked on it.
+    @ObservationIgnored public var middle: Point?
     let wayBack: WayBack
 
-    @ObservationIgnored private let core: Core
-    @ObservationIgnored private let shelf: RouteShelf
+    @ObservationIgnored let core: Core
+    @ObservationIgnored let shelf: RouteShelf
+    @ObservationIgnored let service: RoadService
+    /// The fuel, chargers, car parks and food beside the route.
+    let nearby: Nearby
+    let trips: TripLog
+    /// Whether the drive under way has no route.
+    var freely = Freely.no
+    /// The way of a drive with no route that just ended, until the driver keeps it or not.
+    var drivenWay: Data?
+    @ObservationIgnored var recorder: Task<Void, Never>?
+    /// What may be looked for besides the routes offered, as last told.
+    @ObservationIgnored private var further: Further?
+    /// A recorded drive has to be completed, and something else was on the screen at its end.
+    @ObservationIgnored var recordedWaits = false
+    @ObservationIgnored let surroundings: Surroundings
+    /// Where the trip under way goes.
+    @ObservationIgnored private var goal: Point?
     @ObservationIgnored private let roadside: Roadside
+    @ObservationIgnored let closedRoads: Roadside
     @ObservationIgnored private let limits: RoadLimits
     @ObservationIgnored private var limitsWork: Task<Void, Never>?
     /// The route whose limits are being looked up.
@@ -80,10 +137,12 @@ public final class DriveModel {
     /// The limits the core holds, and of which route.
     @ObservationIgnored private var known: (load: UInt64, limits: Data)?
     @ObservationIgnored let positions: any PositionSource
+    /// Nothing where there is no map library, as in a test.
+    public let maps: OfflineMaps?
     @ObservationIgnored private let voice = VoiceOut()
-    @ObservationIgnored private let now: () -> UInt64
+    @ObservationIgnored let now: () -> UInt64
     /// How long a second of the clock takes: one, except in a test.
-    @ObservationIgnored private let second: Duration
+    @ObservationIgnored let second: Duration
     @ObservationIgnored private var wake: Task<Void, Never>?
     @ObservationIgnored private var rehearsing: Task<Void, Never>?
     @ObservationIgnored private var marking: Task<Void, Never>?
@@ -96,7 +155,8 @@ public final class DriveModel {
     private static let marksAgainS = 60
     private static let marksTries = 45
 
-    public convenience init(settings: Settings) throws {
+    /// `store` is where the map library keeps parts of the map.
+    public convenience init(settings: Settings, store: any MapStore) throws {
         var support = URL.applicationSupportDirectory.appending(path: "Drawnway")
         #if DEBUG
             // A screen test begins with nothing kept by the one before.
@@ -107,7 +167,7 @@ public final class DriveModel {
         let caches = URL.cachesDirectory.appending(path: "roadside")
         try self.init(
             settings: settings, shelf: RouteShelf(folder: support), roadside: Roadside(folder: caches),
-            service: RoadService.recorded ?? RoadService())
+            service: RoadService.recorded ?? RoadService(), maps: OfflineMaps(store: store))
     }
 
     init(
@@ -118,27 +178,40 @@ public final class DriveModel {
         now: @escaping @Sendable () -> UInt64 = TripClock.nowMs,
         second: Duration = .seconds(1),
         positions: (any PositionSource)? = nil,
-        service: RoadService = RoadService()
+        service: RoadService = RoadService(),
+        maps: OfflineMaps? = nil,
+        lists: URL = URL.cachesDirectory.appending(path: "nearby")
     ) throws {
+        self.maps = maps
         self.settings = settings
         self.shelf = shelf
         self.roadside = roadside
+        closedRoads = roadside.closedRoads
         self.now = now
         self.second = second
         self.positions = positions ?? Positions()
         saved = SavedPlaces(folder: shelf.folder)
+        trips = TripLog(folder: shelf.folder)
         let avoided = Avoided(folder: shelf.folder)
         self.avoided = avoided
-        planner = Planner(service: service, avoided: avoided, language: language)
+        self.service = service
+        let planner = Planner(service: service, avoided: avoided, language: language)
+        self.planner = planner
         core = try Core(languageTag: language)
+        surroundings = Surroundings(core: core, marks: roadside, closed: closedRoads, now: now)
         wayBack = WayBack(core: core, service: service, now: now) {
             settings.routeOptions
         } off: {
-            KeptOff(points: avoided.spots, streets: avoided.streets)
+            let held = avoided.inForce(lifting: planner.plan?.lifted ?? [])
+            return KeptOff(points: held.spots, streets: held.streets)
         } avoided: {
-            avoided.entries
+            avoided.inForce(lifting: planner.plan?.lifted ?? []).entries
+        } keepOff: {
+            avoided.inForce(lifting: planner.plan?.lifted ?? []).off($0)
         }
+        nearby = Nearby(core: core, service: service, folder: lists)
         limits = RoadLimits(core: core, service: service, shelf: shelf, now: now)
+        avoided.clock = { [weak self] in self?.clock() ?? Date() }
         wayBack.handOn = { [weak self] in self?.take($0) }
         wayBack.enters = { [weak self] places in
             self?.notice = places.map { L("route_still_enters", $0) }.joined(separator: "\n")
@@ -162,9 +235,14 @@ public final class DriveModel {
         locationAllowed = positions.access == .allowed || positions.access == .approximate
         if !saved.load() { tell(L("saved_places_lost")) }
         if !avoided.load() { tell(L("refused_list_lost")) }
+        // A lost history stops nobody from driving.
+        if !trips.load() { Self.log.error("The trip history could not be read") }
         await refresh()
+        await maps?.load()
         if let trip = settings.underway { unfinished = routes.first { $0.id == trip.route } }
         if unfinished == nil { settings.underway = nil }
+        // Before the yes to the Terms no road is asked for.
+        if settings.hasAgreed { await restoreDrawing() }
     }
 
     /// Opens a file the driver picked or another app handed over.
@@ -188,12 +266,46 @@ public final class DriveModel {
         leaveRequest()
         await inTurn { model in
             do {
-                let bytes = try await model.shelf.file(of: kept.id)
-                await model.load(bytes, name: kept.name, kept: kept, reversed: reversed)
+                let beside = await model.shelf.beside(kept.id, reversed: reversed)
+                if let fixed = model.goodToday(beside), fixed.chosen {
+                    await model.load(
+                        fixed.gpx, name: kept.name, kept: kept, reversed: reversed, corrected: true, beside: beside)
+                } else {
+                    let bytes = try await model.shelf.file(of: kept.id)
+                    await model.load(bytes, name: kept.name, kept: kept, reversed: reversed, beside: beside)
+                }
             } catch {
                 model.problem = L("error_library")
             }
         }
+    }
+
+    /// Opens a route that was just drawn. Returns whether it is kept and on the screen.
+    func openDrawn(_ bytes: Data, name: String) async -> Bool {
+        let asked = leaveRequest()
+        let before = route?.info.load
+        await inTurn { await $0.load(bytes, name: name) }
+        // Left for another one meanwhile, the route on the screen is not this one.
+        return asked == request && route?.kept != nil && route?.info.load != before
+    }
+
+    /// Puts a route that was changed in the place of the kept one, and opens it. Returns whether it is kept.
+    func openChanged(_ bytes: Data, name: String, insteadOf id: UUID) async -> Bool {
+        let asked = leaveRequest()
+        var changed: KeptRoute?
+        await inTurn { model in
+            guard let info = try? await Task.detached(operation: { try routeInfo(bytes: bytes) }).value else { return }
+            changed = try? await model.shelf.replace(id, with: bytes, name: name, info: info)
+            guard changed != nil else { return }
+            // What was kept for the line of before is not for this one.
+            await model.maps?.forget(id)
+            model.nearby.forget(id)
+            if model.unfinished?.id == id { model.letUnfinishedGo() }
+            await model.refresh()
+        }
+        guard let changed else { return false }
+        if asked == request { await open(changed) }
+        return true
     }
 
     /// The route on the screen turned around, or back to how it was drawn.
@@ -213,6 +325,7 @@ public final class DriveModel {
     func leaveRequest() -> Int {
         request += 1
         wanted = nil
+        if correction == .asking { correction = .none }
         planner.stopCalculating()
         return request
     }
@@ -256,10 +369,10 @@ public final class DriveModel {
 
     private func load(
         _ bytes: Data, name: String, kept: KeptRoute? = nil, reversed: Bool = false, keeps: Bool = true,
-        calculated: Bool = false
+        calculated: Bool = false, corrected: Bool = false, beside: Beside = Beside()
     ) async {
         do {
-            let info = try await Self.load(core, bytes, reversed: reversed)
+            let info = try await Self.load(core, bytes, reversed: reversed && !corrected)
             // Closed meanwhile, or another one was opened. The core goes back to what is on the screen.
             guard opening == request else { return await loadAgain() }
             let called = info.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -270,13 +383,28 @@ public final class DriveModel {
                 if entry == nil { problem = L("error_route_not_kept") }
                 await refresh()
             }
+            var beside = beside
+            if kept == nil, let entry {
+                // The same file again is the route that was kept, with what was made of it.
+                beside = await shelf.beside(entry.id, reversed: false)
+                if let fixed = goodToday(beside), fixed.chosen {
+                    return await load(fixed.gpx, name: entry.name, kept: entry, corrected: true, beside: beside)
+                }
+            }
+            guard opening == request else { return await loadAgain() }
             arrived = nil
+            // With the route and never before it: what is beside one is not of another.
+            self.beside = beside
+            checked = nil
+            correction = .none
             if !calculated { planner.clearWays() }
             route = OpenRoute(
                 kept: entry, name: entry?.name ?? title, reversed: reversed, info: info, file: bytes,
-                calculated: calculated)
+                calculated: calculated, corrected: corrected)
             findMarks(info.load)
             findLimits()
+            lookAtRoute()
+            lookEachMinute()
         } catch let error as CoreError {
             problem = error.text
         } catch {
@@ -295,6 +423,14 @@ public final class DriveModel {
         unmet = false
         marks = nil
         arrived = nil
+        checking?.cancel()
+        stopAsking()
+        if recordedWaits { Task { await showRecorded() } }
+        minutes?.cancel()
+        closings = nil
+        checked = nil
+        beside = Beside()
+        correction = .none
     }
 
     /// Whether the name could be used.
@@ -316,6 +452,8 @@ public final class DriveModel {
     func delete(_ kept: KeptRoute) async {
         do {
             try await shelf.delete(kept.id)
+            await maps?.forget(kept.id)
+            nearby.forget(kept.id)
             if route?.kept?.id == kept.id { closeRoute() }
             if unfinished?.id == kept.id { letUnfinishedGo() }
         } catch {
@@ -330,7 +468,7 @@ public final class DriveModel {
         return try await Task.detached { try routeAsGpx(bytes: bytes) }.value
     }
 
-    private func refresh() async {
+    func refresh() async {
         do {
             routes = try await shelf.routes()
         } catch {
@@ -353,18 +491,36 @@ public final class DriveModel {
     func go(takingUp: Bool = false) async {
         // A stop or a street to avoid on its way would be left out.
         guard !driving, !busy, let asked = route?.info.load else { return }
+        // It goes through what was let through for the trip before, and only for that one, or through what is
+        // avoided since an hour that came after it was calculated.
+        if !takingUp, plan != nil, unmet || planner.avoidsMoreNow { return await offerAgain(avoidsMore: true) }
+        // What the driver starts with is not changed any more.
+        planner.stopLooking()
+        // A trip that goes on was let go when it began.
+        if !takingUp { guard await stillGood(asked) else { return } }
+        guard takingUp || mayStart else {
+            problem = forbidden.text
+            return
+        }
         guard await mayLocate(), route?.info.load == asked else { return }
+        // A street may have closed while the question was open.
+        if !takingUp { guard await stillGood(asked) else { return } }
         await keepWay()
         // Only the route the driver pressed Start on.
         guard let route, route.info.load == asked else { return }
         // The question can stay open long enough for something else to happen.
         guard !driving, !busy else { return }
+        guard takingUp || mayStart else {
+            problem = forbidden.text
+            return
+        }
         do {
+            stopMarking()
             let first = takingUp ? try core.takeUpTrip(nowMs: now()) : try core.startTrip(nowMs: now())
             begin(first, simulated: false)
             unfinished = nil
             settings.underway = route.kept.map { Underway(route: $0.id, reversed: route.reversed) }
-            positions.start { [weak self] in self?.took($0) }
+            followPositions()
             // It may have been opened with no network.
             findLimits()
         } catch {
@@ -372,11 +528,24 @@ public final class DriveModel {
         }
     }
 
+    /// Holds the line the driver starts with against what the phone knows now. A line that went around what
+    /// was closed on another day gives way to the one that was brought, and is started by another tap.
+    private func stillGood(_ asked: UInt64) async -> Bool {
+        if let route, route.corrected, fixed == nil, let kept = route.kept {
+            await open(kept, reversed: route.reversed)
+            return false
+        }
+        lookAtRoute()
+        await seen()
+        return !driving && !busy && route?.info.load == asked
+    }
+
     /// A calculated route about to be driven is kept, to go on with it if the system closes the app.
     private func keepWay() async {
         guard let route, route.calculated, route.kept == nil else { return }
-        let entry = try? await shelf.keepSearched(
-            route.file, name: route.name, info: route.info, sparing: settings.underway?.route)
+        let entry = try? await keepSearched(
+            route.file, name: route.name, info: route.info, place: nil,
+            parksFor: planner.plan?.parksFor.map(Searched.init), sparing: settings.underway?.route)
         guard let entry else {
             problem = L("error_route_not_kept")
             return
@@ -385,6 +554,26 @@ public final class DriveModel {
         self.route?.kept = entry
         await keepLimits()
         await refresh()
+    }
+
+    /// The map that was kept for a route whose place this one takes is now of this one.
+    private func keepSearched(
+        _ bytes: Data, name: String, info: RouteInfo, place: Searched?, parksFor: Searched?, sparing: UUID?
+    ) async throws -> KeptRoute {
+        // One at a time: the map goes from route to route, and would be lost on one already replaced.
+        let last = keeping
+        let task = Task {
+            _ = await last?.result
+            let before = try await shelf.routes().map(\.id)
+            let entry = try await shelf.keepSearched(
+                bytes, name: name, info: info, place: place, parksFor: parksFor, sparing: sparing)
+            let gone = Set(before).subtracting(try await shelf.routes().map(\.id))
+            for id in gone { nearby.forget(id) }
+            if !gone.isEmpty { await maps?.handOver(from: gone, to: entry.id) }
+            return entry
+        }
+        keeping = task
+        return try await task.value
     }
 
     /// The driver left a calculated route: another one is put under the trip, to the same place.
@@ -399,13 +588,13 @@ public final class DriveModel {
                 .map { Stop(id: UUID(), name: "", point: $0) }
             let found = try await planner.ways(
                 from: here, heading: core.offRouteHeading(), through: stops, to: end, name: before.name,
-                options: settings.routeOptions, evenThrough: true)
+                options: settings.routeOptions, lifting: plan?.lifted ?? [], evenThrough: true)
             // Stopped, and perhaps started again: that trip did not ask.
-            guard !Task.isCancelled, let way = found.ways.first else { return .noWay }
+            guard !Task.isCancelled, let way = found.first else { return .noWay }
             var done = false
             await queued { done = await $0.follow(way, insteadOf: before) }
             if done, found.throughAvoided {
-                notice = way.avoidedStreet.map { L("blocked_ways_through", $0) } ?? L("blocked_ways")
+                notice = way.avoidedPlace.map { L("blocked_ways_through", $0) } ?? L("blocked_ways")
             }
             return done ? nil : .noWay
         } catch let trouble as RoadProblem {
@@ -423,10 +612,14 @@ public final class DriveModel {
             await loadAgain()
             return false
         }
-        planner.clearWays()
+        planner.dropWays()
         route = OpenRoute(
             kept: before.kept, name: before.name, reversed: false, info: info, file: way.choice.gpx,
             calculated: before.kept == nil, replaced: before.kept != nil)
+        // What was found and made of the line before is not of this one.
+        beside = Beside()
+        correction = .none
+        lookAtRoute()
         take(update)
         findMarks(info.load)
         await keepRerouted(way.choice.gpx, info)
@@ -438,7 +631,9 @@ public final class DriveModel {
     /// name to stays as it is.
     private func keepRerouted(_ bytes: Data, _ info: RouteInfo) async {
         guard let route, let place = route.kept?.searched else { return }
-        guard let entry = try? await shelf.keepSearched(bytes, name: route.name, info: info, place: place, sparing: nil)
+        guard
+            let entry = try? await keepSearched(
+                bytes, name: route.name, info: info, place: place, parksFor: route.kept?.parksFor, sparing: nil)
         else {
             return
         }
@@ -455,8 +650,9 @@ public final class DriveModel {
     private func loadAgain() async {
         guard let route else { return }
         do {
-            let info = try await Self.load(core, route.file, reversed: route.reversed)
+            let info = try await Self.load(core, route.file, reversed: route.driven.reversed)
             self.route?.info = info
+            lookAtRoute()
             findMarks(info.load)
             findLimits()
         } catch {
@@ -522,8 +718,13 @@ public final class DriveModel {
 
     func stop() {
         guard driving else { return }
+        let (lastSeen, free) = (drive?.position, freely)
+        let seen = free.on ? core.drivenSoFar() : []
         take(core.stopTrip(nowMs: now()))
+        record(core.tripTotals(), lastSeen: lastSeen)
         end()
+        if free.on { endFreely(free, seen: seen) }
+        if recordedWaits { Task { await showRecorded() } }
     }
 
     func pause() { take(core.pauseTrip(nowMs: now())) }
@@ -532,7 +733,30 @@ public final class DriveModel {
     func sayWhatFollows() { take(core.sayWhatFollows(nowMs: now())) }
     func closeArrival() { arrived = nil }
 
-    private func begin(_ update: Update, simulated: Bool) {
+    /// A simulation drives nobody, and leaves no car.
+    private func record(_ totals: TripTotals?, lastSeen: Point?) {
+        guard !simulated, let totals else { return }
+        let name: String? = if case .recording(let name) = freely { name } else { route?.name }
+        do {
+            try trips.ended(totals, on: name, to: goal, lastSeen: lastSeen)
+        } catch {
+            // The trip itself is not affected: only its line in the history is missing.
+            Self.log.error("A trip was not written in the history")
+        }
+    }
+
+    /// The place a route was searched for. Where a line that was drawn or brought ends says nothing of it.
+    private static func place(of route: OpenRoute) -> Point? {
+        guard !route.reversed else { return nil }
+        return route.kept?.parksFor?.point ?? route.kept?.searched?.point
+    }
+
+    func begin(_ update: Update, simulated: Bool) {
+        trips.leaveOffer()
+        planner.stopLooking()
+        drivenWay = nil
+        goal = freely.on ? nil : plan?.place.point ?? route.flatMap(Self.place)
+        nearby.close()
         arrived = nil
         signalLost = false
         drive = nil
@@ -551,8 +775,16 @@ public final class DriveModel {
     }
 
     private func end() {
+        nearby.close()
         // A simulation is not the trip that was left unfinished.
-        if !simulated { settings.underway = nil }
+        if !simulated, !freely.on { settings.underway = nil }
+        // The route can go through it: it is calculated anew if it is driven again.
+        if !simulated, planner.endLifts() { unmet = true }
+        if freely.on {
+            surroundings.end()
+            marks = nil
+            freely = .no
+        }
         driving = false
         drive = nil
         paused = false
@@ -566,11 +798,20 @@ public final class DriveModel {
     private func took(_ fix: LocationFix) {
         guard driving else { return }
         take(core.location(fix: fix, nowMs: now()))
+        lookAround()
     }
+
+    func followPositions() { positions.start { [weak self] in self?.took($0) } }
 
     private func applySettings() {
         for update in settings.apply(to: core, nowMs: now()) { take(update) }
         findLimits()
+        lookAtRoute()
+        // Also when the yes comes with the routes already shown, or is taken back.
+        if settings.further != further {
+            further = settings.further
+            lookFurther()
+        }
     }
 
     /// Carries out an answer of the core.
@@ -593,8 +834,10 @@ public final class DriveModel {
             case .recovered: Self.log.error("The core failed on an input and started over")
             case .arrived:
                 arrived = core.tripTotals()
-                // There is nothing left to offer a route to.
-                planner.clearWays()
+                record(arrived, lastSeen: drive?.position)
+                // There is nothing left to offer a route to. The plan stays: driven again, the route may have to be
+                // calculated anew, for what was let through or for the hours of what is avoided.
+                planner.dropWays()
                 // What is left to say is said: the voice does not need the trip.
                 end()
                 return
@@ -633,19 +876,45 @@ public final class DriveModel {
         limitsWork?.cancel()
         limiting = load
         limitsWork = Task { [weak self, limits] in
-            let found = await limits.find(load, kept: route.sameKept, reversed: route.reversed)
+            let found = await limits.find(
+                load, kept: route.sameKept, reversed: route.reversed, corrected: route.corrected)
             guard let self, !Task.isCancelled else { return }
             limiting = nil
             guard let found else { return }
             known = (load, found)
             await keepLimits()
+            lookAtRoute()
         }
     }
 
     /// Kept with the route, which may have become a kept one only after they were found.
     private func keepLimits() async {
         guard let known, let route, known.load == route.info.load, let id = route.sameKept?.id else { return }
-        await shelf.keep(limits: known.limits, of: id, reversed: route.reversed)
+        await shelf.keep(
+            limits: known.limits, under: route.file, of: id, reversed: route.reversed, corrected: route.corrected)
+    }
+
+    /// What is known of the roads under the route of a load.
+    func knownLimits(of load: UInt64) -> Data? { known?.load == load ? known?.limits : nil }
+
+    /// The limits the phone has for the open route, before anything is asked for.
+    func keptLimits() async -> Data? {
+        guard let route else { return nil }
+        if let known = knownLimits(of: route.info.load) { return known }
+        guard let id = route.sameKept?.id else { return nil }
+        return await shelf.limits(of: id, reversed: route.reversed, corrected: route.corrected)
+    }
+
+    /// Returns whether it could be kept.
+    @discardableResult
+    func keepBeside() async -> Bool {
+        guard let route, let id = route.kept?.id else { return false }
+        return await shelf.keep(beside: beside, of: id, reversed: route.reversed)
+    }
+
+    /// The core says these before they are reached.
+    func warn(_ load: UInt64, _ stretches: [WarnedStretch]) {
+        core.setWarnedStretches(load: load, stretches: stretches, nowMs: now())
     }
 
     private func findMarks(_ load: UInt64) {

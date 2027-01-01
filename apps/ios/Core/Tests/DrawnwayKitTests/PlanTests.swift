@@ -1,12 +1,15 @@
 import DrawnwayCore
 import Foundation
 import Testing
+import os
 
 @testable import DrawnwayKit
 
 /// A town with a High Street straight to the museum, and a way around it.
 actor Town {
-    enum Roads { case aroundWhenTold, aroundWhenToldTwice, onlyHighStreet, closedWhenTold, none }
+    enum Roads {
+        case aroundWhenTold, aroundWhenToldTwice, onlyHighStreet, closedWhenTold, none, twoStreets, twoCarriageways
+    }
 
     private(set) var routes: [(path: String, body: String)] = []
     private let roads: Roads
@@ -16,14 +19,18 @@ actor Town {
     nonisolated var service: RoadService { RoadService(between: 0) { await self.answer($0) } }
     var last: String { routes.last?.body ?? "" }
 
-    private func answer(_ request: URLRequest) -> (Data, Int) {
+    func answer(_ request: URLRequest) -> (Data, Int) {
         guard request.httpMethod == "POST" else { return (Data(Self.street.utf8), 200) }
         let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
         routes.append((request.url?.lastPathComponent ?? "", body))
-        let told = body.contains("exclude_locations")
+        let told = body.contains("exclude_locations") || body.contains("exclude_polygons")
         let noWay = (Data(#"{"error_code":442}"#.utf8), 400)
         switch roads {
         case .none: return noWay
+        // Only a point on the far carriageway closes it, and then there is the way around.
+        case .twoCarriageways:
+            return (Data((body.contains("2.350200") || body.contains("2.3502}") ? Self.around : Self.far).utf8), 200)
+        case .twoStreets: return (Data(Self.both.utf8), 200)
         case .closedWhenTold: return told ? noWay : (Data(Self.straight.utf8), 200)
         case .onlyHighStreet: return (Data(Self.straight.utf8), 200)
         case .aroundWhenTold: return (Data((told ? Self.around : Self.straight).utf8), 200)
@@ -40,6 +47,14 @@ actor Town {
     private static let straight = trip([(48.85, 2.35), (48.87, 2.35)], on: "High Street", time: 300)
     private static let around = trip(
         [(48.85, 2.35), (48.85, 2.36), (48.87, 2.36), (48.87, 2.35)], on: "Side Street", time: 420)
+
+    /// The High Street some 15 m to the east, where the cars that go north drive.
+    private static let far = trip([(48.85, 2.3502), (48.87, 2.3502)], on: "High Street", time: 300)
+
+    /// The plain way is the High Street, and the service offers a street beside it first.
+    private static let both =
+        trip([(48.85, 2.352), (48.86, 2.353), (48.87, 2.352)], on: "Side Street", time: 290).dropLast()
+        + #","alternates":[\#(straight)]}"#
 
     private static func trip(_ line: [(Double, Double)], on street: String, time: Int) -> String {
         """
@@ -138,6 +153,19 @@ struct PlanTests {
         #expect(await town.routes.count <= 3)
     }
 
+    /// The router keeps off some points of it, and can use the rest.
+    @Test(arguments: ["High Street", nil])
+    func thePartOfAStreetARouteUsesIsTold(_ name: String?) async throws {
+        let model = try model(Town(.onlyHighStreet).service)
+        let part = [Point(lat: 48.858, lng: 2.35), Point(lat: 48.862, lng: 2.35)]
+        try model.avoided.add(.street(points: [], stretch: part, oneWay: false), name: name)
+        await model.routes(to: museum)
+        #expect(model.planner.way?.enters == [name ?? L("avoided_unnamed_street")])
+        // It is near the way also when the route found does not use it, to be let through.
+        let way = [Point(lat: 48.85, lng: 2.35), museum.point]
+        #expect(model.avoided.near(way, lifted: [], met: []).count == 1)
+    }
+
     @Test(arguments: [(Town.Roads.closedWhenTold, "error_no_road_around"), (.none, "error_no_road")])
     func theListIsBlamedOnlyWhenItIsToBlame(_ roads: Town.Roads, _ text: String) async throws {
         let model = try model(Town(roads).service)
@@ -164,6 +192,122 @@ struct PlanTests {
         #expect(again.problem == L("refused_list_already"))
     }
 
+    /// Friday 1 January 2027, at this hour where the phone is.
+    private func friday(_ hour: Int) -> Date {
+        var parts = DateComponents(year: 2027, month: 1, day: 1, hour: hour)
+        parts.timeZone = .current
+        return Calendar(identifier: .gregorian).date(from: parts) ?? .distantPast
+    }
+
+    @Test(arguments: [(12, 2), (23, 4), (4, 2)])
+    func aStreetIsAvoidedOnlyInItsHours(_ hour: Int, _ points: Int) async throws {
+        let model = try model(Town().service)
+        try await avoidHighStreet(model)
+        // From ten on Friday night to five on Saturday.
+        let hours = RefusedHours(days: 1 << 4, from: 1320, until: 300)
+        await model.setAvoided(model.avoided.entries[0], hours: hours)
+        let at = friday(hour)
+        model.clock = { at }
+        await model.routes(to: museum)
+        #expect(model.route?.info.geometry.count == points)
+        let again = try self.model(Town().service)
+        await again.start()
+        #expect(again.avoided.entries.map(\.hours) == [hours])
+    }
+
+    @Test func aStreetWhoseHoursBeganSinceIsGoneAroundBeforeTheTripStarts() async throws {
+        let model = try model(Town().service)
+        try await avoidHighStreet(model)
+        await model.setAvoided(model.avoided.entries[0], hours: RefusedHours(days: 1 << 4, from: 1320, until: 300))
+        let (noon, night) = (friday(12), friday(23))
+        model.clock = { noon }
+        await model.routes(to: museum)
+        #expect(model.route?.info.geometry.count == 2)
+        model.clock = { night }
+        await model.go()
+        #expect(!model.driving && model.route?.info.geometry.count == 4)
+        await model.go()
+        #expect(model.driving)
+        model.stop()
+    }
+
+    /// The route stays open after the arrival, and can be driven again.
+    @Test func aStreetWhoseHoursBeganDuringTheTripIsGoneAroundOnTheNext() async throws {
+        let positions = NoPositions()
+        positions.place = Point(lat: 48.85, lng: 2.35)
+        let model = try corner.model(positions: positions, service: Town().service)
+        try await avoidHighStreet(model)
+        await model.setAvoided(model.avoided.entries[0], hours: RefusedHours(days: 1 << 4, from: 1320, until: 300))
+        let (noon, night) = (friday(12), friday(23))
+        model.clock = { noon }
+        await model.routes(to: museum)
+        await model.go()
+        for step in 0...225 where model.driving {
+            let at = Point(lat: min(48.85 + Double(step) * 0.00009, 48.87), lng: 2.35)
+            positions.give(at, speedMps: 10, bearingDeg: 0, at: corner.clock.step())
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        #expect(model.arrived != nil && model.planner.ways.isEmpty)
+        model.clock = { night }
+        await model.go()
+        #expect(!model.driving && model.route?.info.geometry.count == 4)
+    }
+
+    /// The core gives the number of a street taken off the list to the next one.
+    @Test func whatIsAddedAfterALiftedStreetWasDeletedIsAvoided() async throws {
+        let model = try model(Town().service)
+        try await avoidHighStreet(model)
+        await model.routes(to: museum)
+        let street = try #require(model.avoidedHere.first)
+        await model.lift(street, true)
+        await model.removeAvoided(street)
+        try await avoidHighStreet(model)
+        #expect(model.avoided.entries.map(\.id) == [street.id])
+        #expect(model.route?.info.geometry.count == 4)
+    }
+
+    /// The line on the map is made simpler, and leaves out a bend of a few meters.
+    @Test func aSpotIsFoundOnTheRoadAndNotOnTheLineOfTheMap() async throws {
+        let road = [(48.85, 2.35), (48.85995, 2.35), (48.86, 2.350123), (48.86005, 2.35), (48.87, 2.35)]
+        let answer = """
+            {"trip":{"legs":[{"shape":"\(Services.shape(road))","summary":{"time":300,"length":2.2}}],
+            "summary":{"time":300,"length":2.2}}}
+            """
+        let options = RouteOptions(style: .shortest, avoidHighways: false, avoidTolls: false, vehicleKind: .car)
+        let choice = try #require(
+            try roadChoices(answer: Data(answer.utf8), name: "", stops: [], streets: [], options: options).first)
+        #expect(choice.line.count == 2)
+        let model = try model(Town().service)
+        // 18 m from the bend, and 27 m from the line.
+        await model.avoid(spot: Point(lat: 48.86, lng: 2.350369))
+        #expect(await Avoided.entered(by: choice, of: model.avoided.entries).count == 1)
+    }
+
+    @Test func aStreetIsLetThroughOnOneTripOnly() async throws {
+        let model = try model(Town().service)
+        try await avoidHighStreet(model)
+        await model.routes(to: museum)
+        let street = try #require(model.avoidedHere.first)
+        await model.lift(street, true)
+        #expect(model.route?.info.geometry.count == 2)
+        #expect(model.planner.way?.avoidedPlace == nil)
+        // It stays in sight, to be avoided again.
+        #expect(model.avoidedHere == [street] && model.avoided.entries.map(\.enabled) == [true])
+        await model.lift(street, false)
+        #expect(model.route?.info.geometry.count == 4)
+        await model.lift(street, true)
+        model.closeRoute()
+        await model.routes(to: museum)
+        #expect(model.route?.info.geometry.count == 4)
+    }
+
+    @Test func whatIsFarFromTheTripIsNotNamedOnIt() async throws {
+        let model = try model(Town().service)
+        await model.avoid(spot: Point(lat: 40.0, lng: -3.0))
+        await model.routes(to: museum)
+        #expect(model.avoidedHere.isEmpty)
+    }
+
     @Test func aSpotIsAvoidedToo() async throws {
         let town = Town()
         let model = try model(town.service)
@@ -171,6 +315,16 @@ struct PlanTests {
         await model.routes(to: museum)
         #expect(await town.last.contains("48.86"))
         #expect(model.route?.info.geometry.count == 4)
+    }
+
+    @Test func aSpotOnAnAvenueIsKeptOffOnBothCarriageways() async throws {
+        let town = Town(.twoCarriageways)
+        let model = try model(town.service)
+        await model.avoid(spot: Point(lat: 48.86, lng: 2.35))
+        await model.routes(to: museum)
+        #expect(await town.routes.count == 2)
+        #expect(model.route?.info.geometry.count == 4)
+        #expect(model.planner.way?.avoidedPlaces == [])
     }
 
     // MARK: Stops
@@ -387,5 +541,145 @@ struct PlanTests {
         #expect(model.problem == L("saved_places_lost"))
         #expect(!model.save(museum))
         #expect(model.saved.all.isEmpty)
+    }
+
+    // MARK: Marked on the map
+
+    private func marking(
+        _ kind: Marking.Kind, _ service: RoadService, _ places: [(Double, Double)]
+    ) async throws -> DriveModel {
+        let model = try model(service)
+        model.mark(kind)
+        for (lat, lng) in places { model.touch(Point(lat: lat, lng: lng)) }
+        await model.marker?.ended()
+        return model
+    }
+
+    @Test func aStretchMarkedOnTheMapIsKeptWithTheNameOfItsRoad() async throws {
+        let town = Town()
+        let model = try await marking(.stretch, town.service, [(48.85, 2.35), (48.87, 2.35)])
+        // The router answers with names only when it is asked for the turns.
+        #expect(await town.last.contains("\"directions_type\":\"maneuvers\""))
+        #expect(model.marker?.part?.line.count ?? 0 > 1)
+        await model.keepMarked()
+        #expect(model.marker == nil && model.notice == L("refused_list_saved"))
+        let entry = try #require(model.avoided.entries.first)
+        guard case .street(_, .some, false) = entry.place else {
+            Issue.record("not a stretch: \(entry)")
+            return
+        }
+        #expect(entry.title == "High Street")
+    }
+
+    @Test func aRouteIsAskedOffAMarkedStretch() async throws {
+        let town = Town()
+        let model = try await marking(.stretch, town.service, [(48.855, 2.35), (48.865, 2.35)])
+        await model.keepMarked()
+        await model.routes(to: museum)
+        #expect(await town.last.contains("exclude_locations"))
+        #expect(model.planner.ways.map(\.choice.timeS) == [420])
+    }
+
+    @Test func aThirdTouchBeginsAnotherStretchAndTheOneOfBeforeIsNotKept() async throws {
+        let model = try await marking(.stretch, Town().service, [(48.85, 2.35), (48.87, 2.35)])
+        #expect(model.marker?.marked != nil)
+        model.touch(Point(lat: 48.88, lng: 2.35))
+        #expect(model.marker?.marked == nil && model.marker?.marking.points.count == 1)
+        #expect(model.marker?.news == L("refused_list_tap_end"))
+    }
+
+    @Test func nobodyAnswersForAStretchAndItCanBeAskedAgain() async throws {
+        let silent = RoadService(between: 0) { _ in throw URLError(.notConnectedToInternet) }
+        let model = try await marking(.stretch, silent, [(48.85, 2.35), (48.87, 2.35)])
+        #expect(model.marker?.trouble == .unreachable && model.marker?.marked == nil)
+    }
+
+    /// Of one direction alone it could be another street, round the block.
+    @Test func aStretchIsNotKeptWhenOnlyOneDirectionWasAnswered() async throws {
+        let count = OSAllocatedUnfairLock(initialState: 0)
+        let town = Town()
+        let service = RoadService(between: 0) { request in
+            if count.withLock({
+                $0 += 1
+                return $0
+            }) > 1 {
+                throw URLError(.timedOut)
+            }
+            return await town.answer(request)
+        }
+        let model = try await marking(.stretch, service, [(48.85, 2.35), (48.87, 2.35)])
+        #expect(model.marker?.trouble == .unreachable && model.marker?.marked == nil)
+    }
+
+    @Test func aStretchTakesTheNameOfItsOwnRoadOnly() async throws {
+        let model = try await marking(
+            .stretch, Town(.twoStreets).service, [(48.85, 2.35), (48.87, 2.35)])
+        #expect(model.marker?.part?.name == "High Street")
+    }
+
+    @Test func noRoadJoinsTheTwoPlaces() async throws {
+        let model = try await marking(.stretch, Town(.none).service, [(48.85, 2.35), (48.87, 2.35)])
+        #expect(model.marker?.trouble == .notOneRoad)
+    }
+
+    @Test func aRouteIsAskedOffACircleAndGoesAroundIt() async throws {
+        let town = Town(.aroundWhenTold)
+        let model = try await marking(.circle, town.service, [(48.86, 2.35)])
+        await model.keepMarked()
+        #expect(model.avoided.inForce().areas.first?.count == 24)
+        await model.routes(to: museum)
+        #expect(await town.last.contains("exclude_polygons"))
+    }
+
+    @Test func aRouteThatStillEntersAnAreaSaysSo() async throws {
+        let model = try await marking(.circle, Town(.onlyHighStreet).service, [(48.86, 2.35)])
+        await model.keepMarked()
+        await model.routes(to: museum)
+        #expect(model.planner.way?.avoidedPlace == L("avoided_unnamed_area"))
+    }
+
+    @Test func noWayAroundAnAreaIsSaid() async throws {
+        let town = Town(.closedWhenTold)
+        let model = try await marking(.circle, town.service, [(48.86, 2.35)])
+        await model.keepMarked()
+        await model.routes(to: museum)
+        #expect(model.problem == L("error_no_road_around"))
+    }
+
+    @Test(arguments: [
+        ([(48.85, 2.35), (48.86, 2.36), (48.86, 2.35), (48.85, 2.36)], MarkTrouble.crosses, false),
+        ([(48.85, 2.35), (48.86, 2.36)], nil, false),
+        ([(48.85, 2.35), (48.851, 2.35), (48.851, 2.351)], nil, true),
+        ([(48.0, 2.0), (48.3, 2.0), (48.3, 2.3)], .onlyTold, true),
+        ([(40.0, 2.0), (48.3, 2.0), (48.3, 12.3)], .tooLarge, false),
+    ]) func theCornersAreAnAreaOrItIsSaidWhyNot(
+        _ corners: [(Double, Double)], _ trouble: MarkTrouble?, _ kept: Bool
+    ) async throws {
+        let model = try await marking(.corners, Town().service, corners)
+        #expect(model.marker?.trouble == trouble)
+        #expect((model.marker?.marked != nil) == kept)
+    }
+
+    @Test func aTouchMarksNothingWhenNothingIsMarked() throws {
+        let model = try model(Town().service)
+        model.touch(Point(lat: 48.86, lng: 2.35))
+        #expect(model.marker == nil && model.avoided.entries.isEmpty)
+    }
+
+    @Test func theListSaysWhenItHasNoRoomForAnotherArea() async throws {
+        let model = try model(Town().service)
+        for at in 0..<20 {
+            model.mark(.circle, at: Point(lat: 40 + Double(at), lng: 2.35))
+            await model.keepMarked()
+        }
+        model.mark(.circle)
+        #expect(model.marker == nil)
+        #expect(model.problem == L("refused_list_full_areas", 20))
+    }
+
+    @Test func aCircleAcrossTheDateLineGoesOnFromTheOtherSide() {
+        let outline = Marking(.circle, at: Point(lat: 0, lng: 180)).outline
+        #expect(outline.allSatisfy { abs($0.lng) <= 180 && abs($0.lng) > 179.9 })
+        #expect(outline.contains { $0.lng < 0 } && outline.contains { $0.lng > 0 })
     }
 }

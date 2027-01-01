@@ -14,8 +14,10 @@ struct RoadLimits: Sendable {
 
     /// Gives the core the limits of the route of a `load`, and returns what to keep of them. Nothing
     /// when they could not be had.
-    func find(_ load: UInt64, kept route: KeptRoute?, reversed: Bool) async -> Data? {
-        if let route, let old = await shelf.limits(of: route.id, reversed: reversed), await restored(load, old) {
+    func find(_ load: UInt64, kept route: KeptRoute?, reversed: Bool, corrected: Bool) async -> Data? {
+        if let route, let old = await shelf.limits(of: route.id, reversed: reversed, corrected: corrected),
+            await restored(load, old)
+        {
             return old
         }
         guard let answer = await answer(load), !Task.isCancelled else { return nil }

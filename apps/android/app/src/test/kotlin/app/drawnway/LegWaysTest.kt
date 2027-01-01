@@ -44,7 +44,16 @@ class LegWaysTest {
 
     @Test
     fun oneWayAloneIsNoChoice() {
-        assertEquals(emptyList<SolvedLeg>(), asked.withWays(middle, listOf(quick)).waysAt(1)?.ways)
+        // As it comes back from its file.
+        val again = quick.copy(line = quick.line.map { Point(it.lat, it.lng + 1e-9) })
+        assertEquals(emptyList<SolvedLeg>(), asked.withWays(middle, listOf(again)).waysAt(1)?.ways)
+    }
+
+    @Test
+    fun theOnlyWayIsOfferedWhenItIsNotTheOneDrawn() {
+        val offered = asked.withWays(middle, listOf(scenic)).waysAt(1)
+        assertEquals(listOf(scenic), offered?.ways)
+        assertNull(offered?.chosen)
     }
 
     @Test

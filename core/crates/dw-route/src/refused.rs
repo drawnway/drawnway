@@ -7,7 +7,7 @@
 
 use std::fmt::Write as _;
 
-use dw_geo::{LatLng, Meters, Polygon, PolygonError, Polyline, SegmentIndex};
+use dw_geo::{LatLng, Meters, Polygon, PolygonError, Polyline, Projection, SegmentIndex};
 use thiserror::Error;
 
 use crate::avoid_street::{MAX_AVOIDED_STREETS, SAME_STREET_M, same_name};
@@ -377,6 +377,28 @@ impl Refused {
             problems.extend(problems_of(line, entry, ProblemKind::RefusedArea, inside));
         }
         in_route_order(problems)
+    }
+
+    /// The refused spots a line goes past, each with the point of the line nearest to it, once
+    /// for each time it does.
+    pub(crate) fn passed_on(&self, line: &Polyline) -> Vec<(LatLng, LatLng)> {
+        let away = |hit: &Projection| hit.lateral.get().abs();
+        let index = SegmentIndex::build(line);
+        let mut passed = Vec::new();
+        for entry in self.enabled() {
+            let RefusedPlace::Spot(spot) = entry.place else {
+                continue;
+            };
+            let hits = index.within(line, spot, Meters::new(SPOT_REACH_M));
+            for (from, to) in passes(&index, line, spot) {
+                let nearest = hits
+                    .iter()
+                    .filter(|hit| (from..=to).contains(&hit.along.get()))
+                    .min_by(|a, b| away(a).total_cmp(&away(b)));
+                passed.extend(nearest.map(|hit| (spot, line.point_at(hit.along))));
+            }
+        }
+        passed
     }
 
     /// Where a calculated route runs along a refused part of a street. The whole streets are told

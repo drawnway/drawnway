@@ -65,7 +65,8 @@ struct Corner {
     @MainActor func model(
         _ settings: Settings? = nil, positions: (any PositionSource)? = nil,
         service: RoadService = RoadService { _ in throw URLError(.notConnectedToInternet) },
-        roads: @escaping @Sendable (URL) async throws -> Data? = { _ in Data() }
+        roads: @escaping @Sendable (URL) async throws -> Data? = { _ in Data() },
+        maps: OfflineMaps? = nil
     ) throws -> DriveModel {
         try DriveModel(
             settings: settings ?? self.settings,
@@ -75,7 +76,9 @@ struct Corner {
             now: { [clock] in clock.nowMs },
             second: .milliseconds(1),
             positions: positions ?? NoPositions(),
-            service: service
+            service: service,
+            maps: maps,
+            lists: folder.appending(path: "lists")
         )
     }
 }

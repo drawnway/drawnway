@@ -14,6 +14,11 @@ func counted(_ name: String, _ count: Int) -> String {
     String(format: Bundle.module.localizedString(forKey: name, value: nil, table: nil), locale: .current, count)
 }
 
+/// The same for a text with more in it: the count chooses the words, and the values go where the words put them.
+func counted(_ name: String, _ count: Int, with values: any CVarArg...) -> String {
+    String(format: counted(name, count), locale: .current, arguments: values)
+}
+
 /// The language the texts are shown in, for the core to speak the same one.
 public var shownLanguage: String { Bundle.module.preferredLocalizations.first ?? "en" }
 

@@ -112,8 +112,16 @@ private fun RefusedEntry.wholeStreet(): AvoidedStreet? =
         ?.let { AvoidedStreet(name.orEmpty(), it.points, emptyList()) }
 
 /** The state with this list, and what is read of it to ask for a route. */
-internal fun UiState.withRefused(entries: List<RefusedEntry>): UiState =
-    copy(refused = entries, keptAvoided = entries.spots(), keptStreets = entries.wholeStreets())
+internal fun UiState.withRefused(entries: List<RefusedEntry>): UiState {
+    // The next entry can be given the number of one taken off the list, and is not lifted by it.
+    val gone = refused.map { it.id }.toSet() - entries.map { it.id }.toSet()
+    return copy(
+        refused = entries,
+        lifted = lifted - gone,
+        keptAvoided = entries.spots(),
+        keptStreets = entries.wholeStreets(),
+    )
+}
 
 /** The entries in force: switched on, within their hours, and not lifted for this trip, with the roads found closed on it. */
 internal fun UiState.refusedNow(): List<RefusedEntry> =

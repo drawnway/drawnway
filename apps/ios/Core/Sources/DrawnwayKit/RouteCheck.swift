@@ -452,7 +452,8 @@ extension DriveModel {
             correction = .none
             if let id = route.kept?.id {
                 // What an earlier correction of the same line went around it still does.
-                let before = route.corrected && around?.id == id ? around?.problems ?? [] : []
+                let before =
+                    route.corrected && around?.id == id && around?.reversed == backwards ? around?.problems ?? [] : []
                 let stays = made.noWayAround + made.notAsked
                 around = WentAround(
                     id: id, reversed: backwards, problems: before + yes.filter { !stays.contains($0) })

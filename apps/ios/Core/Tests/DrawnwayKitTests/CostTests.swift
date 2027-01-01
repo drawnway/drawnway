@@ -78,11 +78,11 @@ struct CostTests {
     @Test func theTripsOfAMonthAreSummedWithTheirCost() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
-        func trip(_ month: Int, _ day: Int, perKm: Int64?) throws -> TripEntry {
+        func trip(_ month: Int, _ day: Int, perKm: Int64?, in money: String = "EUR") throws -> TripEntry {
             let at = try #require(calendar.date(from: DateComponents(year: 2026, month: month, day: day)))
             return TripEntry(
                 id: UUID(), endedAt: at, distanceM: 10_000, durationS: 600, arrived: true, name: nil,
-                costPerKmMicros: perKm)
+                costPerKmMicros: perKm, currency: money)
         }
         let trips = [
             try trip(7, 20, perKm: 500_000), try trip(7, 1, perKm: nil), try trip(6, 30, perKm: nil),
@@ -90,7 +90,14 @@ struct CostTests {
         ]
         let months = TripMonth.of(trips, calendar: calendar)
         #expect(months.map(\.trips) == [2, 1, 1])
-        #expect(months.map(\.cost) == [5, nil, 10])
+        #expect(
+            months.map(\.costs) == [
+                [Spent(amount: 5, currency: "EUR")], [], [Spent(amount: 10, currency: "EUR")],
+            ])
+        // Two moneys make no sum.
+        let abroad = [trips[0], try trip(7, 2, perKm: 100_000, in: "BRL"), trips[0]]
+        #expect(
+            TripEntry.costs(of: abroad) == [Spent(amount: 10, currency: "EUR"), Spent(amount: 1, currency: "BRL")])
         #expect(months.first?.meters == 20_000)
     }
 
@@ -107,7 +114,8 @@ struct CostTests {
         }
         model.stop()
         #expect(model.trips.trips.first?.costPerKmMicros == 500_000)
-        #expect(TripLog.table(model.trips.trips).hasPrefix("ended,distance_km,duration_min,arrived,route,cost\n"))
+        #expect(
+            TripLog.table(model.trips.trips).hasPrefix("ended,distance_km,duration_min,arrived,route,cost,currency\n"))
     }
 
     /// Two booths on the way, one of them with a price.
@@ -133,6 +141,9 @@ struct CostTests {
         model.paid(TollSum(amount: 3, currency: "EUR"), at: second.at)
         await model.rules.ended()
         #expect(model.tolls?.priced == 2 && model.tolls?.plazas.last?.own == true)
+        // The tolls alone are not what the route costs.
+        settings.costPerKmMicros = nil
+        #expect(model.cost?.sums.count == 1 && model.wholeCost == nil)
         // Kept for the next time.
         let store = UserDefaults(suiteName: corner.folder.lastPathComponent) ?? .standard
         #expect(Settings(store: store).paidTolls.all.count == 1)
@@ -171,6 +182,28 @@ struct CostTests {
         #expect(model.comparing?.rows.map(\.measure) == [.length])
     }
 
+    @Test func whatWasLookedUpForOneComparisonIsNotOfTheNext() async throws {
+        let held = Gate()
+        await held.close()
+        let settings = corner.settings
+        (settings.unlitCounts, settings.lookups) = (false, true)
+        let service = RoadService(between: 0) { _ in
+            await held.pass()
+            return (Data(Self.booths.utf8), 200)
+        }
+        let model = try corner.model(settings, service: service)
+        await model.open(file: try corner.file("near", meters: 1000))
+        await model.open(file: try corner.file("far", meters: 2000))
+        await model.compare(model.routes[0], with: model.routes[1])
+        let late = Task { await model.lookUpCompared() }
+        try await held.waited(1)
+        await model.endComparing()
+        await model.compare(model.routes[0], with: model.routes[1])
+        await held.open()
+        await late.value
+        #expect(model.comparing?.asked == .no && model.comparing?.rows.map(\.measure) == [.length])
+    }
+
     @Test func theTollsOfOneRouteAreNotToldOfAnother() async throws {
         let held = Gate()
         await held.close()
@@ -206,6 +239,12 @@ struct CostTests {
         await model.rules.ended()
         await model.rules.ended()
         #expect(model.tolls?.priced == 2)
+        // The price set last is the one that stays.
+        for price in [4.0, 5, 6, 7] {
+            model.paid(TollSum(amount: price, currency: "EUR"), at: Point(lat: 48.862, lng: 2.35))
+        }
+        await model.rules.ended()
+        #expect(model.tolls?.plazas.last?.price?.amount == 7)
     }
 
     @Test func aCostWorkedOutIsKeptWhole() {

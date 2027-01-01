@@ -31,7 +31,7 @@ struct ElectricTests {
         return settings
     }
 
-    private func model(_ settings: Settings, held: Gate? = nil) throws -> DriveModel {
+    private func model(_ settings: Settings, held: Gate? = nil, heights: String? = nil) throws -> DriveModel {
         try corner.model(
             settings, positions: positions,
             service: RoadService(between: 0) { [asked] request in
@@ -42,6 +42,7 @@ struct ElectricTests {
                 switch question {
                 case "interpreter": return (Data(Self.charger.utf8), 200)
                 case "route": return (Data(Self.way.utf8), 200)
+                case "height": return heights.map { (Data($0.utf8), 200) } ?? (Data(), 500)
                 default: return (Data(), 500)
                 }
             })
@@ -199,6 +200,70 @@ struct ElectricTests {
         #expect(model.electric.live?.next?.place.name == "Blue Plug")
         model.electric.go()
         #expect(model.electric.target?.name == "Blue Plug" && !model.electric.none)
+    }
+
+    @Test func aChargerGivenUpStaysSoWithAnotherMeter() async throws {
+        let model = try model(settings())
+        try await drive(model)
+        model.electric.go()
+        await model.electric.ended()
+        model.electric.taken()
+        #expect(model.electric.none)
+        // Another reserve makes another meter.
+        model.settings.electricCar.reservePercent = 5
+        for at in stride(from: 210.0, through: 260, by: 10) {
+            positions.give(Point(lat: 48.85 + at / 111_195, lng: 2.35), at: corner.clock.step())
+            try await Task.sleep(for: .milliseconds(1))
+            await model.electric.ended()
+        }
+        #expect(model.electric.live != nil && model.electric.live?.next == nil)
+        model.stop()
+    }
+
+    /// The driver says what the car shows while the chargers are asked for.
+    @Test func anAnswerOnItsWayDoesNotUndoWhatTheDriverSaid() async throws {
+        let held = Gate()
+        let model = try model(settings(kwh: 4), held: held)
+        try await drive(model)
+        await held.close()
+        model.electric.go()
+        try await held.waited(1)
+        await held.open()
+        for percent in [70, 60, 50, 40] {
+            model.electric.set(percent)
+            await Task.yield()
+        }
+        await model.electric.ended()
+        #expect(model.electric.live?.nowPercent == 40 && model.electric.percent == 40)
+        #expect(model.electric.target?.name == "Blue Plug")
+        model.stop()
+    }
+
+    @Test func hillsCountedAfterLeavingAreOfTheTripToo() async throws {
+        let held = Gate()
+        await held.close()
+        let model = try model(
+            settings(kwh: 20), held: held, heights: #"{"range_height":[[0,0],[1000,200],[2000,400]]}"#)
+        await model.open(file: try corner.file(meters: 2000))
+        model.electric.countHills()
+        try await held.waited(1)
+        await model.go()
+        func go(on meters: ClosedRange<Double>) async throws {
+            for at in stride(from: meters.lowerBound, through: meters.upperBound, by: 10) {
+                positions.give(Point(lat: 48.85 + at / 111_195, lng: 2.35), at: corner.clock.step())
+                try await Task.sleep(for: .milliseconds(1))
+            }
+        }
+        try await go(on: 0...200)
+        let (flat, now) = (model.electric.live?.arrivePercent, model.electric.live?.nowPercent)
+        await held.open()
+        await model.electric.ended()
+        try await go(on: 210...260)
+        #expect(model.electric.countsHills)
+        #expect((model.electric.live?.arrivePercent ?? 100) < (flat ?? 0) - 1)
+        // What was used until then still is.
+        #expect((model.electric.live?.nowPercent ?? 100) < (now ?? 0))
+        model.stop()
     }
 
     @Test func whatIsAskedOfOneRouteIsNotToldOfTheNext() async throws {

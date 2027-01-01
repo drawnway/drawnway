@@ -145,7 +145,7 @@ struct PlanForm: View {
                 try model.planned.add(
                     PlannedDrive(
                         id: UUID(), title: target.title, goal: target.goal, time: time, arrives: arrives,
-                        driveS: driveS))
+                        driveS: driveS), told: allowed)
             } catch {
                 trouble = error
                 return

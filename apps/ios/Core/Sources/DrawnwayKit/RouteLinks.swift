@@ -31,13 +31,15 @@ extension DriveModel {
     /// Opens a route link, which is then checked like any other file.
     func open(link: URL) async {
         let text = link.absoluteString
+        let asked = leaveRequest()
         do {
             let shared = try await Task.detached { try readRouteLink(link: text) }.value
+            // The driver went on to something else.
+            guard asked == request else { return }
             await open(bytes: shared.gpx, name: shared.name ?? L("unnamed_route"))
-        } catch let error as RouteLinkError {
-            problem = RouteLinks.text(of: error)
         } catch {
-            problem = L("error_link_unreadable")
+            guard asked == request else { return }
+            problem = (error as? RouteLinkError).map(RouteLinks.text(of:)) ?? L("error_link_unreadable")
         }
     }
 

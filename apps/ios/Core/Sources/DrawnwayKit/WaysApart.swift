@@ -103,8 +103,9 @@ extension MoreWays {
         guard let zones = try await zones(on: routes, among: places) else { return (routes, .unknown) }
         await met.add(zones, on: routes)
         let clear = Self.outside(zones, routes)
-        if !clear.isEmpty { return (clear, nil) }
-        guard zones.contains(where: \.avoidable) else { return (routes, .endsInside) }
+        // One the trip begins or ends in is entered by every way, and says nothing of the others.
+        let endsInside: ZoneTrouble? = zones.contains { !$0.avoidable } ? .endsInside : nil
+        if !clear.isEmpty { return (clear, endsInside) }
         var files = routes.map(\.choice.gpx)
         for round in 0..<(asking ? Self.roundsApart : 0) {
             let (asked, entered) = (files, met.zonePlaces)
@@ -118,7 +119,7 @@ extension MoreWays {
             if let zones = try await self.zones(on: other.clear, among: places) {
                 await met.add(zones, on: other.clear)
                 let clear = Self.outside(zones, other.clear)
-                if !clear.isEmpty { return (clear, nil) }
+                if !clear.isEmpty { return (clear, endsInside) }
             }
         }
         met.inZone = true
@@ -137,8 +138,9 @@ extension MoreWays {
         }
     }
 
+    /// Those that enter none of the zones that can be gone around.
     private static func outside(_ zones: [EmissionZone], _ routes: [Counted]) -> [Counted] {
-        let inside = Set(zones.flatMap(\.routes))
+        let inside = Set(zones.filter(\.avoidable).flatMap(\.routes))
         return routes.enumerated().filter { !inside.contains(UInt32($0.offset)) }.map(\.element)
     }
 

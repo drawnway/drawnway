@@ -90,8 +90,10 @@ struct Corner {
 final class NoReminders: Reminding {
     var opened: (UUID) -> Void = { _ in }
     private(set) var pending: [UUID: TimeInterval] = [:]
+    var allowed = true
 
-    func ask() async -> Bool { true }
+    func ask() async -> Bool { allowed }
+    func isAllowed() async -> Bool { allowed }
     func set(_ plan: PlannedDrive, now: Date) { pending[plan.id] = plan.noticeIn(from: now) }
     func cancel(_ id: UUID) { pending[id] = nil }
 }

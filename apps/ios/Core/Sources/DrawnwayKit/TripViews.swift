@@ -78,7 +78,7 @@ struct TripsPage: View {
             }
             let over = trips.reduce(0) { $0 + ($1.overLimitS ?? 0) }
             if over >= 1 { Text(L("trip_over_speed", Shown.duration(over))) }
-            if let cost = TripEntry.cost(of: trips) { Text(L("trip_cost_total", Costs.shown(cost))) }
+            if let cost = Spent.written(TripEntry.costs(of: trips)) { Text(L("trip_cost_total", cost)) }
         }
     }
 
@@ -90,7 +90,7 @@ struct TripsPage: View {
     private func summed(_ month: TripMonth) -> String {
         [
             counted("trips_total", month.trips, with: month.trips, Shown.distance(month.meters, units)),
-            Shown.duration(month.seconds), month.cost.map { L("trip_cost_total", Costs.shown($0)) },
+            Shown.duration(month.seconds), Spent.written(month.costs).map { L("trip_cost_total", $0) },
         ]
         .compactMap(\.self).joined(separator: " · ")
     }
@@ -104,7 +104,7 @@ struct TripsPage: View {
 
     private func detail(_ trip: TripEntry) -> String {
         let day = trip.name == nil ? "" : "\(day(trip)) · "
-        let cost = trip.cost.map { " · \(Costs.shown($0))" } ?? ""
+        let cost = trip.spent.map { " · \(Costs.shown($0.amount, in: $0.currency))" } ?? ""
         return "\(day)\(Shown.distance(trip.distanceM, units)) · \(Shown.duration(trip.durationS))\(cost)"
     }
 }

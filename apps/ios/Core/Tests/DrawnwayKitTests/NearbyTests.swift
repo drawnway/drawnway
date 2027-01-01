@@ -115,6 +115,20 @@ struct NearbyTests {
         #expect(await look(model, for: .charging)?.count == 2)
     }
 
+    @Test func aListOfChargersFollowsTheCar() async throws {
+        listed.state.withLock { $0.places = #"{"amenity":"charging_station","socket:chademo":"1"}"# }
+        let model = try model()
+        model.settings.electricCar.on = true
+        model.settings.electricCar.plugs = [.chademo]
+        await model.open(file: try corner.file())
+        model.lookNearby(for: .charging)
+        model.settings.electricCar.plugs = [.ccs2]
+        while model.nearby.needs != model.settings.electricCar.needs { try await Task.sleep(for: .milliseconds(1)) }
+        await model.nearby.ended()
+        guard case .found(let found) = model.nearby.stage else { throw CancellationError() }
+        #expect(found.places.isEmpty)
+    }
+
     @Test func aListIsNeverOfAnotherRoute() async throws {
         let model = try model()
         await model.open(file: try corner.file())

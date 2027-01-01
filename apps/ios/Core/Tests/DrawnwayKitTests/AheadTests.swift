@@ -20,6 +20,8 @@ private final class Sky: Sendable {
         var floods = ""
     }
     let state = OSAllocatedUnfairLock(initialState: State())
+    /// Holds the answers about ways and the weather.
+    let held = Gate()
 
     func count(_ part: String) -> Int {
         state.withLock { $0.asked.count { $0.absoluteString.contains(part) } }
@@ -32,6 +34,7 @@ private final class Sky: Sendable {
                 return state
             }
             let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+            if ["route", "forecast"].contains(request.url?.lastPathComponent) { await held.pass() }
             if request.url?.lastPathComponent == "route" { state.withLock { $0.bodies.append(body) } }
             switch request.url?.lastPathComponent {
             case "forecast": return (now.forecast ?? Self.forecast(now.code, for: body), 200)
@@ -160,7 +163,40 @@ struct AheadTests {
         #expect(PartAhead(route, seconds: nil, remainingM: 0).line.isEmpty)
     }
 
+    @Test func whoTakesTheirYesBackTellsNoMorePlaces() async throws {
+        // In Brazil, where an agency warns.
+        let way = FloodWay(
+            line: [Point(lat: -23.55, lng: -46.64), Point(lat: -23.57, lng: -46.64)], seconds: 300, lengthM: 2_200)
+        let finder = FloodFinder(
+            weather: RouteWeather(service: sky.service),
+            files: FloodFiles(folder: corner.folder, fetch: sky.files))
+        await sky.held.close()
+        let looking = Task { await finder.on([way], places: true) }
+        try await sky.held.waited(1)
+        looking.cancel()
+        await sky.held.open()
+        #expect(await looking.value == nil && sky.count("avisos") == 0)
+        _ = await finder.on([way], places: true)
+        #expect(sky.count("avisos") == 1)
+    }
+
     // MARK: Floods
+
+    @Test func aFileOfFloodsThatCannotBeReadIsAskedForAgain() async throws {
+        let model = try model(settings())
+        let good = sky.state.withLock { state in
+            state.code = 65
+            defer { state.floods = "{" }
+            return state.floods
+        }
+        await model.open(file: try corner.file(meters: 2000))
+        try await until { sky.state.withLock { $0.asked.contains { $0.path().contains("/flood/city") } } }
+        model.closeRoute()
+        sky.state.withLock { $0.floods = good }
+        await model.open(file: try corner.file("longer", meters: 2100))
+        try await until { model.weatherWatch.shown != nil }
+        #expect(model.weatherWatch.shown?.floods.sources.map(\.name) == ["City"])
+    }
 
     @Test func whatFloodsIsShownOnlyInHeavyRain() async throws {
         let model = try model(settings())
@@ -254,6 +290,24 @@ struct AheadTests {
         {"elements":[{"type":"way","id":1,"tags":{"boundary":"low_emission_zone","name":"Centre"},"geometry":[
         \((square + square.prefix(1)).map { "{\"lat\":\($0.0),\"lon\":\($0.1)}" }.joined(separator: ","))]}]}
         """
+
+    /// Who lives in one zone still keeps out of the next.
+    @Test func aZoneTheTripBeginsInDoesNotHideAnother() async throws {
+        let home = [(48.849, 2.345), (48.849, 2.365), (48.851, 2.365), (48.851, 2.345), (48.849, 2.345)]
+        let ring = home.map { "{\"lat\":\($0.0),\"lon\":\($0.1)}" }.joined(separator: ",")
+        sky.state.withLock {
+            $0.map = Self.zone.replacing(
+                "{\"elements\":[",
+                with: "{\"elements\":[{\"type\":\"way\",\"id\":2,\"tags\":{\"boundary\":\"low_emission_zone\","
+                    + "\"name\":\"Home\"},\"geometry\":[\(ring)]},")
+        }
+        let settings = settings(weather: false)
+        settings.avoidLowEmission = true
+        let model = try model(settings)
+        try await toTheMuseum(model)
+        #expect(model.planner.zoneTrouble == .endsInside && model.planner.ways.count == 1)
+        #expect(model.planner.way?.choice.line.contains { $0.lng > 2.355 } == true)
+    }
 
     @Test func aWayThroughAZoneIsNotOfferedToWhoAvoidsThem() async throws {
         sky.state.withLock { $0.map = Self.zone }
@@ -454,6 +508,29 @@ struct AheadTests {
         await model.closeRoadAhead()
         #expect(model.route?.info.load != first)
         #expect(model.notice == L("closed_around"))
+        model.stop()
+    }
+
+    @Test func aRoadClosedOnOneTripIsNotOfTheNext() async throws {
+        let settings = corner.settings
+        let model = try model(settings)
+        try await toTheMuseum(model)
+        await model.go()
+        for step in 0..<10 { try await give(Double(step) * 10) }
+        let load = model.route?.info.load
+        await sky.held.close()
+        let late = Task { await model.closeRoadAhead() }
+        try await sky.held.waited(1)
+        // Kept before the answer comes: the system can close the app meanwhile.
+        #expect(model.avoided.closed.count == 1 && settings.underway?.closed == model.avoided.closed)
+        model.stop()
+        await model.go()
+        for step in 0..<10 { try await give(Double(step) * 10) }
+        #expect(model.driving && !model.closing && model.avoided.closed.isEmpty)
+        await sky.held.open()
+        await late.value
+        #expect(model.avoided.closed.isEmpty && settings.underway?.closed.isEmpty != false)
+        #expect(model.problem == nil && model.notice == nil && model.route?.info.load == load)
         model.stop()
     }
 

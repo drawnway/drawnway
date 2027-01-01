@@ -226,6 +226,33 @@ struct RoutesTests {
         #expect(model.route == nil && model.problem != nil)
     }
 
+    @Test func aRouteOpenedAfterALinkIsTheOneThatStays() async throws {
+        let model = try corner.model()
+        await model.open(file: try corner.file("To work"))
+        let shared = try #require(await model.link(to: model.routes[0], asCode: false))
+        let link = try #require(URL(string: shared.link))
+        await model.open(file: try corner.file("other", meters: 900))
+        let other = try #require(model.routes.first { $0.name == "other" })
+        // The link is read off the main thread, and the driver picks a route meanwhile.
+        let late = Task { await model.open(link: link) }
+        await Task.yield()
+        await model.open(other)
+        await late.value
+        #expect(model.route?.name == "other")
+    }
+
+    @Test func aFileWithMoreLinesThanAreReadSaysSo() async throws {
+        let model = try corner.model()
+        let lines = (0...50).map { at in
+            "<trk><name>\(at)</name><trkseg><trkpt lat=\"\(at)\" lon=\"0\"/><trkpt lat=\"\(at)\" lon=\"0.01\"/></trkseg></trk>"
+        }
+        let file = corner.folder.appending(path: "many.gpx")
+        try FileManager.default.createDirectory(at: corner.folder, withIntermediateDirectories: true)
+        try Data("<gpx version=\"1.1\">\(lines.joined())</gpx>".utf8).write(to: file)
+        await model.bring([file])
+        #expect(model.brought == RoutesBrought(added: 50, known: 0, refused: 1, failed: ["many.gpx"]))
+    }
+
     @Test func aFileIsNoLink() throws {
         #expect(!RouteLinks.isOne(URL(filePath: "/route")))
         #expect(!RouteLinks.isOne(try #require(URL(string: "drawnway://else"))))
@@ -327,6 +354,26 @@ struct PlannedTests {
         #expect(reminders.pending == [later.id: 6600])
         // What was told once is not told at each start.
         #expect(again.all.count == 2)
+    }
+
+    /// Allowed when the time of the notice has come already, and not yet the time to leave.
+    @Test func aPlanNobodyCouldTellOfIsToldOnceItIsAllowed() async throws {
+        let plans = plans()
+        let (silent, heard) = (plan(in: 300), plan(in: 400))
+        reminders.allowed = false
+        try plans.add(silent, told: false)
+        try plans.add(heard)
+        reminders.cancel(silent.id)
+        reminders.cancel(heard.id)
+        await plans.remindAgain()
+        #expect(reminders.pending.isEmpty)
+        reminders.allowed = true
+        await plans.remindAgain()
+        #expect(Array(reminders.pending.keys) == [silent.id])
+        // And only once.
+        reminders.cancel(silent.id)
+        await plans.remindAgain()
+        #expect(reminders.pending.isEmpty)
     }
 
     @Test func withNoLocationTheTimeIsTypedAndNothingIsSaid() async throws {

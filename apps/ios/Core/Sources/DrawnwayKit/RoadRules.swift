@@ -26,6 +26,8 @@ final class RoadRules {
     private var passes: (load: UInt64, line: [Point], answer: Data, tolls: Tolls)?
     private(set) var asked = Asked.no
     @ObservationIgnored private var tap: Task<Void, Never>?
+    /// The prices worked out again.
+    @ObservationIgnored private var pricing: Task<Void, Never>?
     /// The route whose rules the core holds, and the one they are being looked for.
     @ObservationIgnored private var known: UInt64?
     /// The answer about that route while it is not kept: a calculated route is kept only when it is driven.
@@ -71,6 +73,7 @@ final class RoadRules {
     func ended() async {
         await work?.value
         await tap?.value
+        await pricing?.value
     }
 
     // MARK: Tolls
@@ -107,17 +110,19 @@ final class RoadRules {
     /// The prices again, after the driver set one right.
     func price(_ load: UInt64) {
         let own = paid()
-        if let found, found.load == load {
-            work = Task { [weak self] in _ = await self?.take(load, found.answer) }
-        }
-        if let passes, passes.load == load {
-            tap = Task { [weak self] in
-                let tolls = await Task.detached {
-                    try? tollsAlong(line: passes.line, answer: passes.answer, own: own)
-                }.value
-                guard let self, !Task.isCancelled, let tolls else { return }
-                self.passes = (load, passes.line, passes.answer, tolls)
-            }
+        let (found, passes, before) = (found, passes, pricing)
+        before?.cancel()
+        pricing = Task { [weak self] in
+            // One after the other: the prices set last are the ones the core is to end with.
+            await before?.value
+            guard !Task.isCancelled else { return }
+            if let found, found.load == load { _ = await self?.take(load, found.answer) }
+            guard !Task.isCancelled, let passes, passes.load == load else { return }
+            let tolls = await Task.detached {
+                try? tollsAlong(line: passes.line, answer: passes.answer, own: own)
+            }.value
+            guard let self, !Task.isCancelled, let tolls, self.passes?.load == load else { return }
+            self.passes = (load, passes.line, passes.answer, tolls)
         }
     }
 

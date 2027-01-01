@@ -70,6 +70,10 @@ final class ElectricDrive {
     /// It owns this, and a question under way does not keep it.
     @ObservationIgnored private weak var model: DriveModel?
     @ObservationIgnored private var meter: TripCharge?
+    /// Taken or broken on this trip, for a meter made anew.
+    @ObservationIgnored private var givenUp: [Point] = []
+    /// How often the charge was told: an answer from before the last one is of an older charge.
+    @ObservationIgnored private var tellings = 0
     @ObservationIgnored private var seen: ElectricCar?
     @ObservationIgnored private var built: (load: UInt64, car: ElectricCar)?
     @ObservationIgnored private var building: Task<Void, Never>?
@@ -135,6 +139,7 @@ final class ElectricDrive {
         guard let car, car != seen else { return }
         seen = car
         replan()
+        model?.chargersWantedChanged()
     }
 
     /// Another route is on the screen.
@@ -178,15 +183,33 @@ final class ElectricDrive {
             guard let found else { return }
             heights = (route.load, found)
             replan()
+            // The driver may have left while the answer was on its way.
+            if model.driving, let now = model.route?.info, now.load == built?.load, let car {
+                build(now, car)
+            }
         }
     }
 
     /// The chargers known of the route, for a meter made before they were.
     private func tellMeter() async {
         guard let meter, let chargers, chargers.load == built?.load, let needs = car?.needs else { return }
-        let live = await Task.detached { try? meter.chargers(answer: chargers.answer, needs: needs) }.value
+        let live = await self.live(meter, chargers.answer, needs)
         guard let live, meter === self.meter, model?.driving == true else { return }
         publish(live)
+    }
+
+    /// The charge with these chargers known. Asked again when it was told of meanwhile, as set right by the driver.
+    private func live(_ meter: TripCharge, _ answer: Data, _ needs: ChargerNeeds) async -> LiveCharge? {
+        var warn = false
+        while true {
+            let before = tellings
+            let found = await Task.detached { try? meter.chargers(answer: answer, needs: needs) }.value
+            guard var found else { return nil }
+            // The meter warns once.
+            warn = warn || found.warn
+            found.warn = warn
+            if before == tellings || meter !== self.meter || Task.isCancelled { return found }
+        }
     }
 
     private func chargers(beside route: RouteInfo) async -> Data? {
@@ -226,6 +249,8 @@ final class ElectricDrive {
     private func build(_ route: RouteInfo, _ car: ElectricCar) {
         // The charge counted so far goes on into the new meter.
         let soFar = live?.nowPercent
+        // Who waits for the way to a charger still does.
+        let goesOn = asking && built?.load == route.load
         built = (route.load, car)
         dropMeter()
         asking = false
@@ -246,11 +271,22 @@ final class ElectricDrive {
             guard let self, !Task.isCancelled else { return }
             if made == nil { Self.log.error("The charge of the trip cannot be told") }
             meter = made
+            leaveOutGivenUp()
             if ground.chargers == nil { await tellMeter() }
+            if goesOn, !Task.isCancelled, target == nil { go() }
         }
     }
 
+    private func leaveOutGivenUp() {
+        guard let meter else { return }
+        let told = givenUp.compactMap { try? meter.giveUp(at: $0) }
+        guard var last = told.last else { return }
+        last.warn = told.contains(where: \.warn)
+        publish(last)
+    }
+
     private func publish(_ now: LiveCharge) {
+        tellings += 1
         live = now
         guard let model else { return }
         // A demonstration drives no battery down.
@@ -271,6 +307,7 @@ final class ElectricDrive {
         // What was learned is read from the meter once the driver says what the car shows.
         let kept = left == nil ? nil : meter
         reset()
+        givenUp = []
         (arrivedPercent, meter) = (left, kept)
         replan()
     }
@@ -315,10 +352,8 @@ final class ElectricDrive {
             let answer = await self?.chargers(beside: route)
             guard let self, !Task.isCancelled else { return }
             let (asked, needs) = (meter, car?.needs)
-            let live = await Task.detached { () -> LiveCharge? in
-                guard let answer, let needs else { return nil }
-                return try? asked?.chargers(answer: answer, needs: needs)
-            }.value
+            var live: LiveCharge?
+            if let answer, let needs, let asked { live = await self.live(asked, answer, needs) }
             // The drive ended, or another route came, while the answer was on its way.
             guard !Task.isCancelled, asked === meter else { return }
             (asking, failed) = (false, live == nil)
@@ -337,6 +372,7 @@ final class ElectricDrive {
     /// The charger is taken or broken.
     func taken() {
         guard let target, let live = try? meter?.giveUp(at: target.position) else { return }
+        givenUp.append(target.position)
         publish(live)
         if let next = live.next?.place {
             head(to: next)

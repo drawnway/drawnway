@@ -126,7 +126,8 @@ extension DriveModel {
         // One at a time: the services are asked for little at once.
         let first = await looked(up: two.first)
         let second = await looked(up: two.second)
-        guard var now = comparing, now.first.kept.id == two.first.kept.id, now.second.kept.id == two.second.kept.id
+        // The number tells one comparison of two routes from the next: a route can be changed in between.
+        guard var now = comparing, now.first.info.load == two.first.info.load
         else { return }
         (now.first.looked, now.second.looked) = (first.or(now.first.looked), second.or(now.second.looked))
         now.asked = now.isMissing(crossings: settings.unlitCounts) ? .failed : .no

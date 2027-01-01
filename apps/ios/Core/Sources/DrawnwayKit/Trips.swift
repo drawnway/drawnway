@@ -14,6 +14,8 @@ struct TripEntry: Codable, Identifiable, Equatable, Sendable {
     var overLimitS: Double?
     /// What a kilometer cost on the day of the trip, in millionths.
     var costPerKmMicros: Int64?
+    /// The money of that price. The phone may be set to another country since.
+    var currency: String?
 }
 
 /// What was driven in a stretch of time.
@@ -81,7 +83,8 @@ final class TripLog {
             let entry = TripEntry(
                 id: UUID(), endedAt: date, distanceM: totals.distanceM, durationS: totals.durationS,
                 arrived: totals.arrived, name: name,
-                overLimitS: totals.overLimitS, costPerKmMicros: costPerKm)
+                overLimitS: totals.overLimitS, costPerKmMicros: costPerKm,
+                currency: costPerKm.flatMap { _ in Costs.currency })
             try write(Array(([entry] + trips).prefix(Self.most)))
         }
         parkHere = nil
@@ -154,9 +157,10 @@ final class TripLog {
                 trip.arrived ? "yes" : "no",
                 field(trip.name ?? ""),
                 trip.cost.map(Costs.plain) ?? "",
+                trip.spent?.currency ?? "",
             ].joined(separator: ",") + "\n"
         }
-        return "ended,distance_km,duration_min,arrived,route,cost\n" + rows.joined()
+        return "ended,distance_km,duration_min,arrived,route,cost,currency\n" + rows.joined()
     }
 
     /// A text as one field: quoted, and never read as a formula by a spreadsheet.

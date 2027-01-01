@@ -75,14 +75,32 @@ struct RouteLine: View {
     }
 }
 
+/// What the panel of the open route opens. It is told when one of them is gone.
+struct RouteSheets: ViewModifier {
+    let model: DriveModel
+    @Binding var showsDetails: Bool
+    @Binding var joining: DriveModel.Joining?
+    let closed: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: $showsDetails, onDismiss: closed) { RouteDetails(model: model) }
+            .sheet(item: $joining, onDismiss: closed) { one in
+                JoinSheet(joining: one, units: model.settings.units) { near in
+                    Task { await model.join(one, near: near) }
+                }
+            }
+    }
+}
+
 /// The open route, before it is driven.
 struct RoutePanel: View {
     let model: DriveModel
     let route: OpenRoute
     let addStop: () -> Void
     let showNearby: (NearbyTarget?) -> Void
-    @State private var joining: DriveModel.Joining?
-    @State private var showsDetails = false
+    let showDetails: () -> Void
+    @Binding var joining: DriveModel.Joining?
     /// A route calculated between the same two ends, to compare this one with.
     @State private var twin: KeptRoute?
 
@@ -103,10 +121,6 @@ struct RoutePanel: View {
             twin = nil
             guard let kept = route.kept, kept.searched == nil else { return }
             twin = await model.calculatedTwin(of: kept)
-        }
-        .sheet(isPresented: $showsDetails) { RouteDetails(model: model) }
-        .sheet(item: $joining) { one in
-            JoinSheet(joining: one, units: model.settings.units) { near in Task { await model.join(one, near: near) } }
         }
     }
 
@@ -157,7 +171,7 @@ struct RoutePanel: View {
             if model.startsAway {
                 more(L("join_route"), "arrow.triangle.merge") { Task { joining = await model.joining() } }
             }
-            more(L("route_details"), "list.bullet.rectangle") { showsDetails = true }
+            more(L("route_details"), "list.bullet.rectangle", showDetails)
             WeatherRows(model: model, route: route.info)
             RouteMapRow(model: model, route: route)
         }

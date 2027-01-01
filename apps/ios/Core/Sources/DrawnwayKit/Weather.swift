@@ -43,6 +43,8 @@ actor RouteWeather {
         guard !questions.isEmpty else { return nil }
         var replies: [WarningReply] = []
         for question in questions {
+            // Nobody waits for it, or the driver took back their yes: no more places are told.
+            guard !Task.isCancelled else { return nil }
             let body = await answer(question.address) { [service] in try await service.warnings(question.address) }
             if let body { replies.append(WarningReply(question: question, bytes: body)) }
         }

@@ -17,6 +17,9 @@ use crate::{ProblemKind, RoadChoice, RouteCheck, RouteProblem, WeekTime};
 
 pub const MAX_REFUSED_SPOTS: usize = 50;
 pub const MAX_REFUSED_AREAS: usize = 20;
+/// The most roads seen closed on one trip. They go along with the list as spots with the highest
+/// numbers there are, and take no room from the spots of the driver.
+const MAX_CLOSED: u32 = 8;
 /// The most points a street is known by, as many as one request can leave out.
 const MAX_STREET_POINTS: usize = 50;
 /// The most points of the line of a part of a street.
@@ -173,6 +176,7 @@ impl Refused {
                 entry.id = last;
             }
             match &entry.place {
+                RefusedPlace::Spot(_) if entry.id > u32::MAX - MAX_CLOSED => {}
                 RefusedPlace::Spot(_) => spots += 1,
                 RefusedPlace::Area(_) => areas += 1,
                 RefusedPlace::Street(street) => {
@@ -812,6 +816,28 @@ mod tests {
             Refused::from_bytes(twice.as_bytes()),
             Err(RefusedError::SameId)
         );
+    }
+
+    #[test]
+    fn the_roads_seen_closed_take_no_room_from_the_spots() {
+        let closed = |number: u32| RefusedEntry {
+            id: u32::MAX - number,
+            ..spot(1.0, 1.0)
+        };
+        let full = || vec![spot(0.0, 0.0); MAX_REFUSED_SPOTS];
+        let with = |closures: u32| {
+            full()
+                .into_iter()
+                .enumerate()
+                .map(|(at, entry)| RefusedEntry {
+                    id: u32::try_from(at).unwrap() + 1,
+                    ..entry
+                })
+                .chain((0..closures).map(closed))
+                .collect()
+        };
+        assert!(Refused::new(with(MAX_CLOSED)).is_ok());
+        assert!(Refused::new(with(MAX_CLOSED + 1)).is_err());
     }
 
     #[test]

@@ -188,7 +188,7 @@ final class MapBox: UIView {
 
     private func point(near finger: CGPoint, of drawn: DrawnScene) -> Int? {
         drawn.points.enumerated()
-            .map { index, point in
+            .map { index, point -> (index: Int, away: CGFloat) in
                 let at = map.convert(point.coordinate, toPointTo: map)
                 return (index: index, away: hypot(at.x - finger.x, at.y - finger.y))
             }

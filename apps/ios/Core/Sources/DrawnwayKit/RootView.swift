@@ -51,7 +51,9 @@ public struct MapScene: Equatable {
             marking = true
             dots = marker.marking.dots
             let outline = marker.marking.outline
-            areas = model.avoided.areas + (outline.count >= Marking.fewestCorners ? [outline] : [])
+            areas =
+                model.avoided.inForce(lifting: model.plan?.lifted ?? []).areas
+                + (outline.count >= Marking.fewestCorners ? [outline] : [])
             // Dashed as what is wrong on a route: the part that would be avoided, or the sides so far.
             problems = [marker.part?.line ?? (marker.marking.kind == .corners ? outline : [])]
         }

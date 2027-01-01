@@ -190,7 +190,7 @@ extension DriveModel {
         if checked?.load != load { checked = nil }
         if settings.lookups != true || asking?.load != load { stopAsking() }
         let (file, reversed) = route.driven
-        let entries = avoided.entries
+        let entries = avoided.inForce().entries
         let asks = settings.lookups == true
         let options = settings.routeOptions
         let at = clock()
@@ -321,7 +321,7 @@ extension DriveModel {
                 let found = checked.flatMap { $0.load == route.info.load ? $0.found : nil }
                 let lacksTurns = !driving && settings.lookups == true && found.map(knowsTurns) == false
                 let changes = found?.changesWithTheHour == true
-                if closes || changes || lacksTurns { lookAtRoute() }
+                if closes || changes || lacksTurns || avoided.changesWithTheHour { lookAtRoute() }
             }
         }
     }
@@ -375,12 +375,13 @@ extension DriveModel {
         correction = .asking
         let (file, reversed) = route.driven
         let backwards = route.reversed
-        let (entries, options) = (avoided.entries, settings.routeOptions)
+        let (entries, options) = (avoided.inForce().entries, settings.routeOptions)
         /// Whether the answer is still waited for, and about the list as it is. What was asked of an older one is asked anew.
         func isWanted() -> Bool {
             guard mine == request else { return false }
-            if entries != avoided.entries { correction = .none }
-            return entries == avoided.entries
+            let isSame = entries == avoided.inForce().entries
+            if !isSame { correction = .none }
+            return isSame
         }
         do {
             let plan = try await Task.detached {

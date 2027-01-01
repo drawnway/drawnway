@@ -39,6 +39,16 @@ final class Avoided {
             })
     }
 
+    /// No hours stand for always.
+    func set(_ id: UInt32, hours: RefusedHours?) throws(AvoidTrouble) {
+        try write(
+            entries.map { entry in
+                var entry = entry
+                if entry.id == id { entry.hours = hours }
+                return entry
+            })
+    }
+
     /// Whether one more fits, asked before the driver marks it.
     func room(forArea: Bool) throws(AvoidTrouble) {
         let count = entries.count { entry in
@@ -74,17 +84,46 @@ final class Avoided {
 
     // MARK: What a route is asked to stay off
 
-    /// A request kept off the parts of streets and the areas as well, as far as the service takes it.
-    func off(_ request: String) -> String {
-        let list = entries.filter(\.enabled)
-        // The answer is checked all the same.
-        return list.isEmpty ? request : (try? keepOffRefused(body: request, refused: list)) ?? request
+    /// Told as the one of the phone, except in a test.
+    @ObservationIgnored var clock: () -> Date = { Date() }
+
+    /// What holds now: switched on, within its hours, and not lifted for the trip.
+    func inForce(lifting lifted: Set<UInt32> = []) -> InForce {
+        let at = clock()
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let now = calendar.dateComponents([.weekday, .hour, .minute], from: at)
+        // The calendar counts from Sunday as one, and the core from Monday as zero.
+        let weekday = UInt8(((now.weekday ?? 1) + 5) % 7)
+        let minute = UInt16((now.hour ?? 0) * 60 + (now.minute ?? 0))
+        return InForce(
+            entries: entries.filter { entry in
+                guard entry.enabled, !lifted.contains(entry.id) else { return false }
+                // Hours the core does not take hold always: better a detour than a street refused.
+                return entry.hours.map { (try? refusedHolds(hours: $0, weekday: weekday, minute: minute)) ?? true }
+                    ?? true
+            })
+    }
+
+    /// Whether the list changes by itself as the time goes by.
+    var changesWithTheHour: Bool { entries.contains { $0.enabled && $0.hours != nil } }
+
+    /// Those a trip by these places may meet, the nearest first, and those already lifted for it.
+    func near(_ way: [Point], lifted: Set<UInt32>, met: [String]) -> [RefusedEntry] {
+        let listed = entries.filter(\.enabled)
+        let away = awayFromWay(groups: listed.map(\.place.points), way: way)
+        return zip(listed, away).compactMap { entry, away -> (entry: RefusedEntry, away: Double)? in
+            let isMet = lifted.contains(entry.id) || met.contains(entry.title)
+            return (isMet ? 0 : away).map { (entry, $0) }
+        }
+        .sorted { $0.away < $1.away }
+        .map(\.entry)
     }
 
     /// The names of the spots and areas a path goes through. A street needs the names of the roads under it.
     nonisolated static func entered(by path: [Point], of entries: [RefusedEntry]) async -> [String] {
         let here = entries.contains { entry in
-            if case .street = entry.place { false } else { entry.enabled }
+            if case .street = entry.place { false } else { true }
         }
         guard path.count > 1, here else { return [] }
         let found = await Task.detached {
@@ -108,16 +147,24 @@ final class Avoided {
         }
     }
 
-    var spots: [Point] {
-        entries.filter(\.enabled).compactMap { if case .spot(let point) = $0.place { point } else { nil } }
+}
+
+/// The part of the list a route is asked to stay off.
+struct InForce {
+    let entries: [RefusedEntry]
+
+    /// A request kept off the parts of streets and the areas as well, as far as the service takes it.
+    func off(_ request: String) -> String {
+        // The answer is checked all the same.
+        entries.isEmpty ? request : (try? keepOffRefused(body: request, refused: entries)) ?? request
     }
 
-    var areas: [[Point]] {
-        entries.filter(\.enabled).compactMap { if case .area(let corners) = $0.place { corners } else { nil } }
-    }
+    var spots: [Point] { entries.compactMap { if case .spot(let point) = $0.place { point } else { nil } } }
+
+    var areas: [[Point]] { entries.compactMap { if case .area(let corners) = $0.place { corners } else { nil } } }
 
     var streets: [AvoidedStreet] {
-        entries.filter(\.enabled).compactMap { entry in
+        entries.compactMap { entry in
             guard case .street(let points, nil, _) = entry.place else { return nil }
             return AvoidedStreet(name: entry.name ?? "", points: points, missed: [])
         }
@@ -127,6 +174,16 @@ final class Avoided {
     func streets(near way: [Point]) -> [AvoidedStreet] {
         let all = streets
         return zip(all, awayFromWay(groups: all.map(\.points), way: way)).filter { $0.1 != nil }.map(\.0)
+    }
+}
+
+extension RefusedPlace {
+    fileprivate var points: [Point] {
+        switch self {
+        case .spot(let point): [point]
+        case .street(let points, _, _): points
+        case .area(let corners): corners
+        }
     }
 }
 

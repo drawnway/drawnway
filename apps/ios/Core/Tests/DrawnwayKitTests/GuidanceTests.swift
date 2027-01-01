@@ -29,8 +29,8 @@ struct GuidanceTests {
         #expect(model.drive?.offRoute == true)
     }
 
-    private func give(_ place: Point, heading: Double) async throws {
-        positions.give(place, speedMps: 10, bearingDeg: heading, at: corner.clock.step())
+    private func give(_ place: Point, heading: Double, speed: Double = 10) async throws {
+        positions.give(place, speedMps: speed, bearingDeg: heading, at: corner.clock.step())
         try await Task.sleep(for: .milliseconds(1))
     }
 
@@ -436,6 +436,48 @@ struct GuidanceTests {
         try await drive(offline)
         #expect(offline.drive?.roadLimit?.kph == 50)
         offline.stop()
+    }
+
+    /// At 60 km/h, on a street of 50. Each choice changes the warning at once, with the trip under way.
+    @Test func theDriverIsWarnedAboveTheSignOrASpeedOfTheirOwn() async throws {
+        let settings = corner.settings
+        settings.lookups = true
+        let model = try corner.model(settings, positions: positions, service: Self.fiftyEverywhere)
+        try await drive(model)
+        var step = 5
+        func isWarned() async throws -> Bool {
+            for _ in 0..<3 {
+                step += 1
+                try await give(Point(lat: 48.85 + Double(step) * 0.00015, lng: 2.35), heading: 0, speed: 60 / 3.6)
+            }
+            return model.drive?.speeding == true
+        }
+        #expect(try await isWarned())
+        settings.speedMargin = .speed(15)
+        #expect(try await !isWarned())
+        settings.speedMargin = .share(10)
+        #expect(try await isWarned())
+        settings.signWarning = false
+        #expect(try await !isWarned())
+        settings.speedAlert = 50
+        #expect(try await isWarned())
+        model.stop()
+    }
+
+    @Test func theSpeedToBeWarnedAboveGoesInRoundStepsAndIsKept() {
+        let settings = corner.settings
+        settings.speedAlert = Settings.firstAlert
+        settings.stepAlert(up: true)
+        #expect(settings.speedAlert == 90)
+        settings.imperial = true
+        settings.stepAlert(up: false)
+        // 50 miles an hour.
+        #expect(settings.speedAlert == 80)
+        for _ in 0..<40 { settings.stepAlert(up: true) }
+        #expect(settings.speedAlert == 200)
+        settings.speedMargin = .share(10)
+        let later = corner.settings
+        #expect(later.speedAlert == 200 && later.speedMargin == .share(10))
     }
 
     /// Every point asked about is on one street, with a limit of 50.

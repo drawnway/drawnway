@@ -189,20 +189,23 @@ public final class DriveModel {
         let avoided = Avoided(folder: shelf.folder)
         self.avoided = avoided
         self.service = service
-        planner = Planner(service: service, avoided: avoided, language: language)
+        let planner = Planner(service: service, avoided: avoided, language: language)
+        self.planner = planner
         core = try Core(languageTag: language)
         surroundings = Surroundings(core: core, marks: roadside, closed: closedRoads, now: now)
         wayBack = WayBack(core: core, service: service, now: now) {
             settings.routeOptions
         } off: {
-            KeptOff(points: avoided.spots, streets: avoided.streets)
+            let held = avoided.inForce(lifting: planner.plan?.lifted ?? [])
+            return KeptOff(points: held.spots, streets: held.streets)
         } avoided: {
-            avoided.entries
+            avoided.inForce(lifting: planner.plan?.lifted ?? []).entries
         } keepOff: {
-            avoided.off($0)
+            avoided.inForce(lifting: planner.plan?.lifted ?? []).off($0)
         }
         nearby = Nearby(core: core, service: service, folder: lists)
         limits = RoadLimits(core: core, service: service, shelf: shelf, now: now)
+        avoided.clock = { [weak self] in self?.clock() ?? Date() }
         wayBack.handOn = { [weak self] in self?.take($0) }
         wayBack.enters = { [weak self] places in
             self?.notice = places.map { L("route_still_enters", $0) }.joined(separator: "\n")
@@ -546,7 +549,7 @@ public final class DriveModel {
                 .map { Stop(id: UUID(), name: "", point: $0) }
             let found = try await planner.ways(
                 from: here, heading: core.offRouteHeading(), through: stops, to: end, name: before.name,
-                options: settings.routeOptions, evenThrough: true)
+                options: settings.routeOptions, lifting: plan?.lifted ?? [], evenThrough: true)
             // Stopped, and perhaps started again: that trip did not ask.
             guard !Task.isCancelled, let way = found.first else { return .noWay }
             var done = false

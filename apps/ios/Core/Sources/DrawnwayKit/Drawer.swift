@@ -12,12 +12,14 @@ struct Draft: Codable, Sendable {
     let from: UUID?
     /// The way of a drive with stretches that no GPS saw. Nothing in a draft of before this was told.
     let incomplete: Bool?
+    /// The kept route stays, and another is made. Nothing in a draft of before this was told.
+    let copies: Bool?
 
-    init(_ drawing: Drawing, name: String, from: UUID?, incomplete: Bool) async throws {
+    init(_ drawing: Drawing, name: String, from: UUID?, copies: Bool = false, incomplete: Bool) async throws {
         file = try await Task.detached { try plannedRouteFile(plan: drawing.plan(named: name), before: nil) }.value
         let legs = drawing.trace.legs
         (self.name, waiting, self.from) = (name, Set(legs.indices.filter { legs[$0].isWaiting }), from)
-        self.incomplete = incomplete
+        (self.copies, self.incomplete) = (copies, incomplete)
     }
 }
 
@@ -32,6 +34,8 @@ final class Drawer: Identifiable {
         let trace: Trace
         /// Whether what is drawn takes its place. One that was not planned here stays, and another is kept.
         let replaces: Bool
+
+        var copied: Source { Source(id: id, name: name, bytes: bytes, trace: trace, replaces: false) }
     }
 
     enum Question { case name, discard }
@@ -117,7 +121,8 @@ final class Drawer: Identifiable {
         drafting = Task {
             do { try await Task.sleep(for: draftAfter) } catch { return }
             do {
-                let draft = try await Draft(drawing, name: name, from: source?.id, incomplete: incomplete)
+                let draft = try await Draft(
+                    drawing, name: name, from: source?.id, copies: source?.replaces == false, incomplete: incomplete)
                 if !Task.isCancelled { await keep(draft) }
             } catch {
                 Self.log.error("The drawing could not be written as a draft")
@@ -234,6 +239,60 @@ extension DriveModel {
         drawer = makeDrawer(drawing, source: source, name: kept.name)
     }
 
+    /// How a driver who is not at the start of a route comes into it.
+    struct Joining: Identifiable {
+        let id = UUID()
+        fileprivate let drawing: Drawing
+        fileprivate let source: Drawer.Source
+        let from: Point
+        /// How far its start is.
+        let startM: Double
+        /// Its nearest point, when that is neither its start nor its end.
+        let near: RouteJoin?
+    }
+
+    /// Nearer than this the driver is at the start already.
+    private static let atStartM = 300.0
+
+    /// Whether the driver has a way to go before the route starts. A calculated one leaves from the driver.
+    var startsAway: Bool {
+        guard !driving, let route, route.kept != nil, !route.calculated, let start = route.info.geometry.first,
+            let here = locationAllowed ? positions.last : nil
+        else { return false }
+        return here.meters(to: start) > Self.atStartM
+    }
+
+    /// Where the driver can come into the open route from where they are.
+    func joining() async -> Joining? {
+        guard !driving, drawer == nil, let route, let kept = route.kept else { return nil }
+        let asked = leaveRequest()
+        guard await mayLocate(), asked == request else { return nil }
+        let here = await positions.here()
+        guard asked == request else { return nil }
+        guard let here else {
+            problem = L("error_no_position")
+            return nil
+        }
+        guard var (drawing, source) = await reopened(kept) else {
+            problem = L("error_bad_file")
+            return nil
+        }
+        if route.reversed { drawing = drawing.turnedRound }
+        let lines = drawing.trace.lines
+        let near = try? await Task.detached { try routeJoin(legs: lines, from: here) }.value
+        guard asked == request, !driving, let start = drawing.trace.points.first else { return nil }
+        return Joining(drawing: drawing, source: source, from: here, startM: here.meters(to: start), near: near)
+    }
+
+    /// Opens the route as a drawing with the way to it. What is kept is another route: this one stays.
+    func join(_ joining: Joining, near: Bool) async {
+        await restoreDrawing()
+        guard !driving, drawer == nil else { return }
+        var drawing = joining.drawing
+        drawing.leave(from: Spot(at: joining.from), joining: near ? joining.near : nil)
+        drawer = makeDrawer(drawing, source: joining.source.copied, name: joining.source.name)
+    }
+
     /// Shows again what was being drawn when the app was closed under it. During a trip it waits for its turn.
     func restoreDrawing() async {
         // A recorded drive that just ended may be on its way there.
@@ -250,6 +309,7 @@ extension DriveModel {
         }
         var source: Drawer.Source?
         if let kept = routes.first(where: { $0.id == draft.from }) { source = await reopened(kept)?.1 }
+        if draft.copies == true { source = source?.copied }
         guard draftWaits, drawer == nil, !driving else { return }
         draftWaits = false
         drawer = makeDrawer(
@@ -360,12 +420,13 @@ extension Planner {
         from: Point, to: Point, onto: [Point], options: RouteOptions, keepsOff: Bool
     ) async -> LegAnswer {
         let way = [from, to]
+        let held = avoided.inForce()
         do {
             let request = try roadLegRequest(
                 from: from, to: to, options: options,
-                avoided: keepsOff ? spotsToAvoid(own: [], kept: avoided.spots, way: way) : [],
-                streets: keepsOff ? avoided.streets(near: way) : [], onto: onto)
-            let answer = try await service.route(keepsOff ? avoided.off(request) : request)
+                avoided: keepsOff ? spotsToAvoid(own: [], kept: held.spots, way: way) : [],
+                streets: keepsOff ? held.streets(near: way) : [], onto: onto)
+            let answer = try await service.route(keepsOff ? held.off(request) : request)
             let line = try await Task.detached { try roadLeg(answer: answer) }.value
             return line.count > 1 ? .road(line, seconds: roadLegTime(answer: answer)) : .noRoad
         } catch let trouble as RoadProblem {

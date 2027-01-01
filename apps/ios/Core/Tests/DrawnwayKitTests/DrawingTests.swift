@@ -222,6 +222,85 @@ struct DrawerTests {
         #expect(model.route?.info.geometry == line)
     }
 
+    /// A model of a driver at this place, with a route brought from 48.85 north. No road is found for them.
+    private func away(at here: Point, meters: Int = 400) async throws -> DriveModel {
+        let positions = NoPositions()
+        positions.place = here
+        let model = try corner.model(positions: positions)
+        await model.start()
+        await model.open(file: try corner.file(meters: meters))
+        return model
+    }
+
+    @Test(arguments: [false, true])
+    func theWayToARouteIsPutBeforeItAndItsLineStays(_ reversed: Bool) async throws {
+        let here = at(48.84)
+        let model = try await away(at: here)
+        if reversed { await model.turnAround() }
+        let line = try #require(model.route?.info.geometry)
+        let brought = try #require(model.routes.first)
+        #expect(model.startsAway)
+        let joining = try #require(await model.joining())
+        #expect(abs(joining.startM - here.meters(to: line[0])) < 1)
+        await model.join(joining, near: false)
+        let drawer = try #require(model.drawer)
+        await drawer.solved()
+        #expect(drawer.drawing.trace.line == [here] + line)
+        #expect(drawer.drawing.trace.legs.map(\.locked) == [false, true] && drawer.losesWork)
+        await model.saveDrawing(as: drawer.name)
+        // The one that was brought is still there, as it came.
+        #expect(model.routes.count == 2 && Set(model.routes.map(\.name)).count == 2)
+        #expect(!model.startsAway)
+        await model.open(brought, reversed: reversed)
+        #expect(model.route?.info.geometry == line)
+    }
+
+    @Test func aRouteIsJoinedAtItsNearestPoint() async throws {
+        let here = at(48.859, 2.36)
+        let model = try await away(at: here, meters: 2000)
+        let end = model.route?.info.geometry.last
+        let joining = try #require(await model.joining())
+        #expect(abs((joining.near?.skippedM ?? 0) - 1000) < 5)
+        await model.join(joining, near: true)
+        let trace = try #require(model.drawer?.drawing.trace)
+        #expect(trace.points.first == here && trace.points.last == end)
+        #expect(abs(trace.points[1].lat - here.lat) < 0.0001 && trace.legs.count == 2)
+    }
+
+    @Test func aDriverAtTheStartHasNoWayToIt() async throws {
+        #expect(try await !away(at: at(48.851)).startsAway)
+    }
+
+    /// The system can close the app before the longer route is kept.
+    @Test func theRouteJoinedStaysWhenTheDrawingComesBack() async throws {
+        let model = try await away(at: at(48.84))
+        let drawn = try await draw(model)
+        await drawn.solved()
+        await model.saveDrawing(as: "Mine")
+        let mine = try #require(model.routes.first { $0.name == "Mine" })
+        if model.route?.kept != mine { await model.open(mine) }
+        let joining = try #require(await model.joining())
+        await model.join(joining, near: false)
+        let drawer = try #require(model.drawer)
+        await drawer.solved()
+        await drawer.drafted()
+        let again = try corner.model()
+        await again.start()
+        await again.restoreDrawing()
+        #expect(again.drawer?.source?.id == mine.id)
+        await again.saveDrawing(as: "Longer")
+        #expect(Set(again.routes.map(\.name)).isSuperset(of: ["Mine", "Longer"]))
+    }
+
+    @Test func aFullRouteMakesRoomForTheWayToIt() {
+        var drawing = Drawing()
+        for index in 0..<Drawing.mostPoints { drawing.add(at(48.85 + Double(index) * 0.001)) }
+        for leg in 0..<Drawing.mostPoints { drawing.solved(leg, .noRoad) }
+        let line = drawing.trace.line
+        drawing.leave(from: Spot(at: at(48.8)), joining: nil)
+        #expect(drawing.trace.spots.count == Drawing.mostPoints && drawing.trace.line == [at(48.8)] + line)
+    }
+
     @Test func whatIsBeingDrawnComesBackAfterTheAppWasClosed() async throws {
         let model = try model()
         let drawer = try await draw(model)
@@ -314,7 +393,8 @@ struct DrawerTests {
         model.drew(.insert(0, at: at(48.86, 2.36)))
         #expect(drawer.drawing.trace.spots.count == 3 && drawer.drawing.selected == 1)
         await drawer.solved()
-        #expect(drawer.lengthM == drawer.drawing.trace.lengthM && drawer.lengthM > 3000)
+        // The system does not measure the same line to the last millimeter each time.
+        #expect(abs(drawer.lengthM - drawer.drawing.trace.lengthM) < 1 && drawer.lengthM > 3000)
         drawer.edit { $0.toggleStop(1) }
         #expect(DrawnScene(drawer).stops == [at(48.86, 2.36)])
     }

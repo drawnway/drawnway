@@ -62,6 +62,28 @@ struct Trace: Equatable, Sendable {
     }
 }
 
+extension Trace {
+    /// What is left of it from the place where it is joined.
+    fileprivate func from(_ join: RouteJoin) -> Trace? {
+        let index = Int(join.leg)
+        guard legs.indices.contains(index), let first = join.rest.first else { return nil }
+        var leg = legs[index]
+        if case .road = leg.way { leg.way = .road(join.rest) } else { leg.way = .byHand(join.rest) }
+        return Trace(spots: [Spot(at: first)] + spots[(index + 1)...], legs: [leg] + legs[(index + 1)...])
+    }
+
+    /// Makes two legs one when there is no room for one more point. False when every point is a stop.
+    fileprivate mutating func makeRoom(_ most: Int) -> Bool {
+        guard spots.count >= most else { return true }
+        guard let index = spots.indices.dropFirst().dropLast().first(where: { !spots[$0].stop }) else { return false }
+        let lines = lines
+        legs[index - 1].way = .byHand(joined([lines[index - 1], lines[index]]))
+        legs.remove(at: index)
+        spots.remove(at: index)
+        return true
+    }
+}
+
 /// Where one line ends the next begins: the point is there once.
 func joined(_ lines: [[Point]]) -> [Point] {
     lines.reduce(into: []) { whole, line in
@@ -206,6 +228,37 @@ struct Drawing: Equatable, Sendable {
     mutating func toggleStop(_ index: Int) {
         guard trace.spots.indices.contains(index), trace.spots[index].stop || trace.takesStops else { return }
         change(select: selected) { trace, _ in trace.spots[index].stop.toggle() }
+    }
+
+    /// Puts the way by road from `start` before the route: to its first point, or to the place where it is
+    /// joined. What is kept of its line is locked, so it stays as it came.
+    mutating func leave(from start: Spot, joining join: RouteJoin?) {
+        guard var kept = join.map(trace.from) ?? trace, let first = kept.spots.first else { return }
+        for index in kept.legs.indices { kept.legs[index].locked = true }
+        let isThere = first.at == start.at
+        guard !(isThere && join == nil), isThere || kept.makeRoom(Self.mostPoints) else { return }
+        change(select: nil) { trace, leg in
+            trace = kept
+            guard !isThere else { return }
+            var way = leg()
+            way.way = .waiting
+            trace.spots.insert(start, at: 0)
+            trace.legs.insert(way, at: 0)
+        }
+    }
+
+    /// The same line driven from its end to its start. How long its roads take the other way is not known.
+    var turnedRound: Drawing {
+        let legs = trace.legs.reversed().map { leg in
+            var leg = leg
+            switch leg.way {
+            case .road(let line, _): leg.way = .road(line.reversed())
+            case .byHand(let line): leg.way = .byHand(line.reversed())
+            case .straight, .waiting: break
+            }
+            return leg
+        }
+        return Drawing(Trace(spots: trace.spots.reversed(), legs: legs))
     }
 
     /// The route goes back to where it starts.

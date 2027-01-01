@@ -171,6 +171,54 @@ struct PlanTests {
         #expect(again.problem == L("refused_list_already"))
     }
 
+    /// Friday 1 January 2027, at this hour where the phone is.
+    private func friday(_ hour: Int) -> Date {
+        var parts = DateComponents(year: 2027, month: 1, day: 1, hour: hour)
+        parts.timeZone = .current
+        return Calendar(identifier: .gregorian).date(from: parts) ?? .distantPast
+    }
+
+    @Test(arguments: [(12, 2), (23, 4), (4, 2)])
+    func aStreetIsAvoidedOnlyInItsHours(_ hour: Int, _ points: Int) async throws {
+        let model = try model(Town().service)
+        try await avoidHighStreet(model)
+        // From ten on Friday night to five on Saturday.
+        let hours = RefusedHours(days: 1 << 4, from: 1320, until: 300)
+        await model.setAvoided(model.avoided.entries[0], hours: hours)
+        let at = friday(hour)
+        model.clock = { at }
+        await model.routes(to: museum)
+        #expect(model.route?.info.geometry.count == points)
+        let again = try self.model(Town().service)
+        await again.start()
+        #expect(again.avoided.entries.map(\.hours) == [hours])
+    }
+
+    @Test func aStreetIsLetThroughOnOneTripOnly() async throws {
+        let model = try model(Town().service)
+        try await avoidHighStreet(model)
+        await model.routes(to: museum)
+        let street = try #require(model.avoidedHere.first)
+        await model.lift(street, true)
+        #expect(model.route?.info.geometry.count == 2)
+        #expect(model.planner.way?.avoidedPlace == nil)
+        // It stays in sight, to be avoided again.
+        #expect(model.avoidedHere == [street] && model.avoided.entries.map(\.enabled) == [true])
+        await model.lift(street, false)
+        #expect(model.route?.info.geometry.count == 4)
+        await model.lift(street, true)
+        model.closeRoute()
+        await model.routes(to: museum)
+        #expect(model.route?.info.geometry.count == 4)
+    }
+
+    @Test func whatIsFarFromTheTripIsNotNamedOnIt() async throws {
+        let model = try model(Town().service)
+        await model.avoid(spot: Point(lat: 40.0, lng: -3.0))
+        await model.routes(to: museum)
+        #expect(model.avoidedHere.isEmpty)
+    }
+
     @Test func aSpotIsAvoidedToo() async throws {
         let town = Town()
         let model = try model(town.service)
@@ -479,7 +527,7 @@ struct PlanTests {
         let town = Town(.aroundWhenTold)
         let model = try await marking(.circle, town.service, [(48.86, 2.35)])
         await model.keepMarked()
-        #expect(model.avoided.areas.first?.count == 24)
+        #expect(model.avoided.inForce().areas.first?.count == 24)
         await model.routes(to: museum)
         #expect(await town.last.contains("exclude_polygons"))
     }

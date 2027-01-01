@@ -25,6 +25,7 @@ struct SettingsSheet: View {
                     Toggle(L("speedometer"), isOn: $settings.speedometer)
                     Toggle(L("road_limits"), isOn: $settings.roadLimits)
                     if settings.roadLimits { Toggle(L("road_limit_estimates"), isOn: $settings.limitEstimates) }
+                    SpeedWarningRows(settings: settings)
                     ForEach(Warning.allCases, id: \.self) { warning in
                         Toggle(
                             warning.text,
@@ -132,6 +133,38 @@ struct SettingsSheet: View {
 }
 
 /// What has to be read and agreed to before anything else. Nothing is sent before it.
+/// The warning above the limit of the road, or above a speed of the driver's own.
+private struct SpeedWarningRows: View {
+    @Bindable var settings: Settings
+
+    var body: some View {
+        if settings.roadLimits { Toggle(L("sign_warning"), isOn: $settings.signWarning) }
+        Toggle(
+            L("speed_warning"),
+            isOn: Binding {
+                settings.speedAlert != nil
+            } set: {
+                settings.speedAlert = $0 ? Settings.firstAlert : nil
+            })
+        if let kph = settings.speedAlert {
+            let shown = "\(Shown.speed(Double(kph), settings.units)) \(Shown.speedUnit(settings.units))"
+            Stepper(
+                L("speed_warn_above", shown), onIncrement: { settings.stepAlert(up: true) },
+                onDecrement: { settings.stepAlert(up: false) }
+            )
+            .accessibilityValue(shown)
+        }
+        if settings.warnsOfSpeed {
+            Picker(L("speed_margin_title"), selection: $settings.speedMargin) {
+                ForEach(SpeedMargin.all, id: \.self) { Text($0.text(settings.units)) }
+            }
+        }
+        if settings.speedAlert != nil, settings.roadLimits, settings.signWarning {
+            Text(L("speed_warning_sign_first")).font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+}
+
 struct FirstRun: View {
     let agree: () -> Void
 

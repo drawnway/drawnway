@@ -166,6 +166,31 @@ extension DriveModel {
         }
     }
 
+    func setAvoided(_ entry: RefusedEntry, hours: RefusedHours?) async {
+        if changing({ () throws(AvoidTrouble) in try avoided.set(entry.id, hours: hours) }) {
+            await offerAgain(avoidsMore: true)
+        }
+    }
+
+    /// What is always avoided and matters to the trip being planned.
+    var avoidedHere: [RefusedEntry] {
+        guard let plan, !driving, let route, route.calculated else { return [] }
+        let way = route.info.geometry.prefix(1) + plan.stops.map(\.point) + [plan.destination.point]
+        return avoided.near(
+            Array(way), lifted: plan.lifted,
+            met: [planner.way?.avoidedPlace].compactMap(\.self))
+    }
+
+    /// Lets a street or a place through on this trip only, or avoids it again. The list stays as it is.
+    func lift(_ entry: RefusedEntry, _ lifts: Bool) async {
+        guard let before = plan, !driving else { return }
+        var plan = before
+        if lifts { plan.lifted.insert(entry.id) } else { plan.lifted.remove(entry.id) }
+        guard plan != before else { return }
+        if !lifts { unmet = true }
+        await routes(of: plan)
+    }
+
     func removeAvoided(_ entry: RefusedEntry) async {
         if changing({ () throws(AvoidTrouble) in try avoided.remove(entry.id) }) {
             await offerAgain(avoidsMore: false)

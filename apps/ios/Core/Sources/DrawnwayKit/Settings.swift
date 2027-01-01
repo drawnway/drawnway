@@ -74,6 +74,38 @@ enum LeftRoute: String, CaseIterable {
     }
 }
 
+/// How far over a limit the driver may be before the warning.
+enum SpeedMargin: Hashable {
+    case speed(UInt8)
+    case share(UInt8)
+
+    static let all: [SpeedMargin] = [0, 3, 5, 10, 15, 20].map(speed) + [5, 10, 15, 20].map(share)
+
+    fileprivate init?(kept: String) {
+        guard let one = Self.all.first(where: { $0.kept == kept }) else { return nil }
+        self = one
+    }
+
+    fileprivate var kept: String {
+        switch self {
+        case .speed(let kph): "\(kph)"
+        case .share(let percent): "\(percent)%"
+        }
+    }
+
+    var kph: UInt8 { if case .speed(let kph) = self { kph } else { 0 } }
+    var percent: UInt8 { if case .share(let percent) = self { percent } else { 0 } }
+
+    func text(_ units: Units) -> String {
+        switch self {
+        case .speed(0): L("speed_margin_none")
+        case .speed(let kph):
+            L("speed_margin_over", "\(Shown.speed(Double(kph), units)) \(Shown.speedUnit(units))")
+        case .share(let percent): L("speed_margin_over", "\(percent)%")
+        }
+    }
+}
+
 /// Which route a trip follows, and which way.
 struct Underway: Equatable {
     let route: UUID
@@ -113,6 +145,12 @@ public final class Settings {
     var leftRoute: LeftRoute { didSet { keep(leftRoute.rawValue, "leftRoute") } }
     var roadLimits: Bool { didSet { keep(roadLimits, "roadLimits") } }
     var limitEstimates: Bool { didSet { keep(limitEstimates, "limitEstimates") } }
+    /// Whether the driver is warned above the limit on the signs of the road.
+    var signWarning: Bool { didSet { keep(signWarning, "signWarning") } }
+    /// A speed of the driver's own to be warned above, in km/h.
+    var speedAlert: Int? { didSet { keep(speedAlert, "speedAlert") } }
+    /// How far over either of them the warning starts.
+    var speedMargin: SpeedMargin { didSet { keep(speedMargin.kept, "speedMargin") } }
     var camerasOnlyOver: Bool { didSet { keep(camerasOnlyOver, "camerasOnlyOver") } }
     private var silenced: Set<Warning> { didSet { keep(silenced.map(\.rawValue).sorted(), "silenced") } }
     /// Whether the driver was shown what this app does and others do not.
@@ -147,6 +185,9 @@ public final class Settings {
         leftRoute = store.string(forKey: "leftRoute").flatMap(LeftRoute.init) ?? .automatic
         roadLimits = store.object(forKey: "roadLimits") as? Bool ?? true
         limitEstimates = store.object(forKey: "limitEstimates") as? Bool ?? true
+        signWarning = store.object(forKey: "signWarning") as? Bool ?? true
+        speedAlert = (store.object(forKey: "speedAlert") as? Int).flatMap { Self.alertSpeeds.contains($0) ? $0 : nil }
+        speedMargin = store.string(forKey: "speedMargin").flatMap(SpeedMargin.init(kept:)) ?? .speed(3)
         camerasOnlyOver = store.object(forKey: "camerasOnlyOver") as? Bool ?? true
         silenced = Set((store.stringArray(forKey: "silenced") ?? []).compactMap(Warning.init))
         toured = store.bool(forKey: "toured")
@@ -163,6 +204,19 @@ public final class Settings {
     /// Whether the roads under the whole line may be asked for. They are always of use: a line that was
     /// brought can run against the traffic.
     var wantsRoads: Bool { lookups == true }
+
+    static let firstAlert = 80
+    private static let alertSpeeds = 20...200
+    var warnsOfSpeed: Bool { speedAlert != nil || (roadLimits && signWarning) }
+
+    /// The warning speed one step up or down, 10 km/h or 5 mph, on a round number of the driver's units.
+    func stepAlert(up: Bool) {
+        guard let speedAlert else { return }
+        let (unit, step) = imperial ? (1.609344, 5.0) : (1, 10)
+        let shown = (Double(speedAlert) / unit / step).rounded() * step + (up ? step : -step)
+        let most = Self.alertSpeeds
+        self.speedAlert = min(max(Int((shown * unit).rounded()), most.lowerBound), most.upperBound)
+    }
 
     func isOn(_ warning: Warning) -> Bool { !silenced.contains(warning) }
 
@@ -182,6 +236,10 @@ public final class Settings {
             core.setTalk(talk: muted ? .mute : spoken.talk, nowMs: nowMs),
             core.setWayBackMode(mode: leftRoute.mode, nowMs: nowMs),
             core.setRoadLimitShown(on: roadLimits, estimates: limitEstimates, nowMs: nowMs),
+            core.setSignWarning(on: roadLimits && signWarning, nowMs: nowMs),
+            core.setSpeedLimit(kph: speedAlert.map(UInt16.init), nowMs: nowMs),
+            core.setSpeedTolerance(kph: speedMargin.kph, nowMs: nowMs),
+            core.setSpeedTolerancePercent(percent: speedMargin.percent, nowMs: nowMs),
             core.setCamerasOnlyOver(on: camerasOnlyOver, nowMs: nowMs),
             core.setCameraAlerts(on: isOn(.cameras), nowMs: nowMs),
             core.setRedLightAlerts(on: isOn(.redLights), nowMs: nowMs),

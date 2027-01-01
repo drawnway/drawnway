@@ -82,6 +82,7 @@ struct RoutePanel: View {
     let route: OpenRoute
     let addStop: () -> Void
     let showNearby: (NearbyTarget?) -> Void
+    @State private var joining: DriveModel.Joining?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -96,6 +97,9 @@ struct RoutePanel: View {
             // Closing stays possible while something is calculated. A start would leave it out.
             choices.disabled(model.busy)
         }
+        .sheet(item: $joining) { one in
+            JoinSheet(joining: one, units: model.settings.units) { near in Task { await model.join(one, near: near) } }
+        }
     }
 
     private var choices: some View {
@@ -109,6 +113,7 @@ struct RoutePanel: View {
                 }
                 .accessibilityElement(children: .combine)
             }
+            AvoidedHere(model: model)
             StopList(model: model, add: addStop)
             CheckCard(model: model)
             HStack(spacing: 12) {
@@ -131,6 +136,9 @@ struct RoutePanel: View {
             if let kept = route.kept, !route.reversed {
                 more(L("plan_change"), "scribble") { Task { await model.change(kept) } }
             }
+            if model.startsAway {
+                more(L("join_route"), "arrow.triangle.merge") { Task { joining = await model.joining() } }
+            }
             RouteMapRow(model: model, route: route)
         }
     }
@@ -144,6 +152,63 @@ struct RoutePanel: View {
         if !route.info.stops.isEmpty { parts.append(counted("stops_on_way", route.info.stops.count)) }
         if route.reversed { parts.append(L("reversed")) }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// Asks whether the route is driven whole or from its nearest point.
+private struct JoinSheet: View {
+    let joining: DriveModel.Joining
+    let units: Units
+    let join: (_ near: Bool) -> Void
+    @State private var near = false
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    choice(L("join_whole"), L("join_whole_detail", Shown.distance(joining.startM, units)), false)
+                    if let skipped = joining.near?.skippedM {
+                        choice(L("join_near"), L("join_near_detail", Shown.distance(skipped, units)), true)
+                    }
+                } header: {
+                    Text(L("join_title"))
+                } footer: {
+                    Text(L("join_from_here"))
+                }
+            }
+            .navigationTitle(L("join_route"))
+            .toolbarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(L("cancel")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L("join_accept")) {
+                        dismiss()
+                        join(near)
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func choice(_ title: String, _ detail: String, _ isNear: Bool) -> some View {
+        Button {
+            near = isNear
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                    Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if near == isNear { Image(systemName: "checkmark").foregroundStyle(.tint) }
+            }
+            .frame(minHeight: 48)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(near == isNear ? .isSelected : [])
     }
 }
 

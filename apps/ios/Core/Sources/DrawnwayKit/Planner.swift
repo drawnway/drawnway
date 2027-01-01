@@ -33,6 +33,8 @@ struct Plan: Equatable {
     var stops: [Stop] = []
     /// The place the driver walks to, when the trip ends at a car park near it.
     var parksFor: FoundPlace?
+    /// What the driver lets through this once, by its number in the list of what to avoid.
+    var lifted: Set<UInt32> = []
 
     /// What the trip is for, wherever the car stays.
     var place: FoundPlace { parksFor ?? destination }
@@ -122,7 +124,7 @@ final class Planner {
             do {
                 let answer = try await ways(
                     from: here, through: plan.stops, to: plan.destination.point, name: plan.destination.name,
-                    options: options, bestOrder: bestOrder)
+                    options: options, lifting: plan.lifted, bestOrder: bestOrder)
                 try Task.checkCancellation()
                 var ordered = plan
                 ordered.stops = answer.stops
@@ -161,14 +163,15 @@ final class Planner {
     /// through what the driver avoids is better than none.
     func ways(
         from: Point, heading: Double? = nil, through stops: [Stop] = [], to: Point, name: String,
-        options: RouteOptions, bestOrder: Bool = false, evenThrough: Bool = false
+        options: RouteOptions, lifting lifted: Set<UInt32> = [], bestOrder: Bool = false, evenThrough: Bool = false
     ) async throws -> Found {
         let all = [from] + stops.map(\.point) + [to]
-        let spots = spotsToAvoid(own: [], kept: avoided.spots, way: all)
-        var streets = avoided.streets(near: all)
+        let held = avoided.inForce(lifting: lifted)
+        let spots = spotsToAvoid(own: [], kept: held.spots, way: all)
+        var streets = held.streets(near: all)
         var asked = ""
         var best: (routes: [Counted], stops: [Stop])?
-        let entries = avoided.entries
+        let entries = held.entries
         func read(_ answer: Data) async throws -> (routes: [Counted], stops: [Stop]) {
             let ordered = bestOrder ? try Self.inBestOrder(stops, answer) : stops
             let along = streets
@@ -183,7 +186,7 @@ final class Planner {
             return (Self.inOrder(routes, options), ordered)
         }
         func written(through stops: [Stop]) throws -> String {
-            avoided.off(
+            held.off(
                 try roadRouteRequest(
                     from: from, headingDeg: heading, stops: stops.map(\.point), to: to, options: options,
                     avoided: spots, streets: streets))

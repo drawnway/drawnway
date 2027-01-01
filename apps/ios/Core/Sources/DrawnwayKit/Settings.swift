@@ -150,6 +150,9 @@ public final class Settings {
     var hasAgreed: Bool { agreed == Self.termsVersion }
     func agree() { agreed = Self.termsVersion }
 
+    /// Whether the roads under the whole line are of use: for their limits, or to warn of rough ones.
+    var wantsRoads: Bool { lookups == true && (roadLimits || isOn(.rough)) }
+
     func isOn(_ warning: Warning) -> Bool { !silenced.contains(warning) }
 
     func set(_ warning: Warning, on: Bool) {

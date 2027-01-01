@@ -59,7 +59,11 @@ struct WayBackOffer: View {
                         .background(.regularMaterial, in: .capsule)
                 }
                 .buttonStyle(.plain)
+                .accessibilityHint(L("close"))
             }
+        }
+        .onChange(of: wayBack.problem) { _, problem in
+            if let problem { AccessibilityNotification.Announcement(problem.text).post() }
         }
         .onDisappear(perform: wayBack.dismiss)
     }

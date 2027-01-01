@@ -12,20 +12,18 @@ struct RoadLimits: Sendable {
 
     private static let log = Logger(subsystem: "app.drawnway", category: "limits")
 
-    /// Gives the core the limits of the route of a `load`. False when they could not be had.
-    func find(_ load: UInt64, kept route: KeptRoute?, reversed: Bool) async -> Bool {
+    /// Gives the core the limits of the route of a `load`, and returns what to keep of them. Nothing
+    /// when they could not be had.
+    func find(_ load: UInt64, kept route: KeptRoute?, reversed: Bool) async -> Data? {
         if let route, let old = await shelf.limits(of: route.id, reversed: reversed), await restored(load, old) {
-            return true
+            return old
         }
-        guard let answer = await answer(load), !Task.isCancelled else { return false }
+        guard let answer = await answer(load), !Task.isCancelled else { return nil }
         do {
-            let kept = try await Task.detached { try core.takeRoadLimits(load: load, answer: answer, nowMs: now()) }
-                .value
-            if let route { await shelf.keep(limits: kept, of: route.id, reversed: reversed) }
-            return true
+            return try await Task.detached { try core.takeRoadLimits(load: load, answer: answer, nowMs: now()) }.value
         } catch {
             Self.log.error("The limits cannot be read")
-            return false
+            return nil
         }
     }
 

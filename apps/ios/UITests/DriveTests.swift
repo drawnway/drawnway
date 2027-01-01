@@ -143,12 +143,10 @@ final class DriveTests: XCTestCase {
         // Where the recorded way back begins, a street to the south.
         let street = CLLocation(latitude: 48.860255, longitude: 2.2999)
         drive(between(line[5], street))
-        for _ in 0..<8 { drive([street, street]) }
+        // Only a path held by the app is told like this: pointing at the route has other words.
+        drive(Array(repeating: street, count: 9))
+        XCTAssertTrue(sees("back to the route"))
         picture("15-way-back")
-        let guided = NSPredicate(
-            format: "label CONTAINS 'back to the route' OR label CONTAINS 'Rue de l' OR label CONTAINS 'Avenue'")
-        XCTAssertTrue(app.descendants(matching: .any).matching(guided).firstMatch.waitForExistence(timeout: 10))
-        XCTAssertFalse(sees("Off the route"))
     }
 
     /// A folder with recorded answers under the names the app asks for.

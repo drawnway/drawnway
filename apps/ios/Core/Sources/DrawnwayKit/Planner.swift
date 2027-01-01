@@ -60,14 +60,9 @@ final class Planner {
             planner.calculating = true
             defer { planner.calculating = false }
             do {
-                let request = try roadRouteRequest(
-                    from: here, headingDeg: nil, stops: [], to: place.point, options: options, avoided: [], streets: [])
-                let answer = try await planner.service.route(request)
-                let choices = try await Task.detached {
-                    try roadChoices(answer: answer, name: place.name, stops: [], streets: [], options: options)
-                }.value
+                let ways = try await planner.ways(from: here, to: place.point, name: place.name, options: options)
                 try Task.checkCancellation()
-                planner.ways = Self.ordered(choices)
+                planner.ways = ways
                 planner.chosen = planner.ways.first?.id
             } catch let trouble as RoadProblem {
                 planner.problem = trouble.text
@@ -77,6 +72,19 @@ final class Planner {
                 planner.problem = L("error_no_road")
             }
         }
+    }
+
+    /// The routes between two points, the one to offer first at the front. `heading` is for a driver on the move.
+    func ways(
+        from: Point, heading: Double? = nil, to: Point, name: String, options: RouteOptions
+    ) async throws -> [Way] {
+        let request = try roadRouteRequest(
+            from: from, headingDeg: heading, stops: [], to: to, options: options, avoided: [], streets: [])
+        let answer = try await service.route(request)
+        let choices = try await Task.detached {
+            try roadChoices(answer: answer, name: name, stops: [], streets: [], options: options)
+        }.value
+        return Self.ordered(choices)
     }
 
     func choose(_ way: Way) { chosen = way.id }

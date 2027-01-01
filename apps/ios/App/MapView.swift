@@ -372,9 +372,9 @@ final class MapBox: UIView {
 extension MapBox: @preconcurrency MLNMapViewDelegate {
     func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
         addLayers(to: style)
-        addLayers(to: style)
+        drawOthers()
+        drawRoute()
         drawWayBack()
-
         drawVehicle()
     }
 

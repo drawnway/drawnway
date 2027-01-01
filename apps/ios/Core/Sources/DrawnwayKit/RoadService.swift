@@ -155,7 +155,12 @@ actor RoadService {
         return (body, (answer as? HTTPURLResponse)?.statusCode ?? 0)
     }
 
-    private static let session = URLSession(configuration: .ephemeral)
+    private static let session: URLSession = {
+        let settings = URLSessionConfiguration.ephemeral
+        // For the whole answer: one that only trickles in would hold back the next question.
+        settings.timeoutIntervalForResource = 25
+        return URLSession(configuration: settings)
+    }()
 }
 
 extension RoadService {

@@ -187,7 +187,7 @@ public struct RootView<Map: View>: View {
             ScrollView { now }
         }
         .overlay {
-            if model.busy {
+            if model.busy, !model.driving {
                 ProgressView(model.loading ? L("loading_route") : L("road_finding")).padding().background(
                     .regularMaterial, in: .capsule)
             }

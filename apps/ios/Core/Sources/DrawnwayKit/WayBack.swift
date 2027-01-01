@@ -6,13 +6,22 @@ import Foundation
 @MainActor @Observable
 final class WayBack {
     enum Problem {
-        case offline, service, none
+        case offline, service, noWay
+
+        init(_ trouble: RoadProblem) {
+            self =
+                switch trouble {
+                case .unreachable: .offline
+                case .refused, .nothing: .service
+                case .noWay, .noRoad, .tooFar: .noWay
+                }
+        }
 
         var text: String {
             switch self {
             case .offline: L("way_back_offline")
             case .service: L("way_back_service_error")
-            case .none: L("way_back_none")
+            case .noWay: L("way_back_none")
             }
         }
     }
@@ -24,6 +33,10 @@ final class WayBack {
 
     /// Takes what the core answered besides the path.
     @ObservationIgnored var handOn: (Update) -> Void = { _ in }
+    /// Calculates a route again for a driver who left it. Nothing once the trip is on the new one.
+    @ObservationIgnored var calculateAgain: () async -> Problem? = { .noWay }
+    /// Whether the route is one to calculate again: only the core tells. A drawn line never is.
+    @ObservationIgnored var reroutes: () -> Bool = { false }
     @ObservationIgnored private let core: Core
     @ObservationIgnored private let service: RoadService
     @ObservationIgnored private let now: () -> UInt64
@@ -49,6 +62,9 @@ final class WayBack {
 
     func dismiss() { problem = nil }
 
+    /// Ends when nothing is asked any more.
+    func ended() async { await work?.value }
+
     /// The trip is over.
     func end() {
         work?.cancel()
@@ -69,7 +85,7 @@ final class WayBack {
 
     private func answer() async {
         handOn(core.wayBackAsked(nowMs: now()))
-        let found = await pathBack()
+        let found = reroutes() ? await newRoute() : await pathBack()
         // Another trip may have begun: what it shows is not this one's to change.
         guard !Task.isCancelled else { return }
         asking = false
@@ -87,8 +103,13 @@ final class WayBack {
         let problem: Problem?
     }
 
+    private func newRoute() async -> Result<[Point], Nothing> {
+        if let problem = await calculateAgain() { return .failure(Nothing(problem: problem)) }
+        return .success([])
+    }
+
     private func pathBack() async -> Result<[Point], Nothing> {
-        guard let body = request(past: nil) else { return .failure(Nothing(problem: .none)) }
+        guard let body = request(past: nil) else { return .failure(Nothing(problem: .noWay)) }
         do {
             let first = try await service.route(body)
             let better = await withNoLoop(first)
@@ -101,13 +122,13 @@ final class WayBack {
                 }
             handOn(taken.update)
             if !taken.path.isEmpty { return .success(taken.path) }
-            return .failure(Nothing(problem: request(past: nil) == nil ? nil : Problem.none))
+            return .failure(Nothing(problem: request(past: nil) == nil ? nil : .noWay))
         } catch let trouble as RoadProblem {
             // Back on the route, or stopped, while the answer was on its way: nobody waits for it.
             guard request(past: nil) != nil else { return .failure(Nothing(problem: nil)) }
-            return .failure(Nothing(problem: Self.problem(trouble)))
+            return .failure(Nothing(problem: Problem(trouble)))
         } catch {
-            return .failure(Nothing(problem: Problem.none))
+            return .failure(Nothing(problem: .noWay))
         }
     }
 
@@ -132,13 +153,5 @@ final class WayBack {
         }
         guard let second, (try? wayBackSparesALoop(answer: first, other: second)) == true else { return nil }
         return second
-    }
-
-    private static func problem(_ trouble: RoadProblem) -> Problem {
-        switch trouble {
-        case .unreachable: .offline
-        case .refused, .nothing: .service
-        case .noWay, .noRoad, .tooFar: .none
-        }
     }
 }

@@ -170,6 +170,8 @@ extension DriveModel {
 
     /// Follows one line of the file asked about, or all of them joined in order.
     func open(track index: Int?, of question: TrackQuestion) async {
+        takingTrack = true
+        defer { takingTrack = false }
         tracks = nil
         let asked = request
         let bytes = question.bytes

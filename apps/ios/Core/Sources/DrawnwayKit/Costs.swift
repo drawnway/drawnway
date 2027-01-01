@@ -11,7 +11,8 @@ enum Costs {
 
     /// A number as it is typed anywhere, or nothing for what is none.
     static func typed(_ text: String) -> Decimal? {
-        let plain = text.trimmingCharacters(in: .whitespaces).replacing(",", with: ".")
+        let plain = text.trimmingCharacters(in: .whitespaces).withPlainDigits
+            .replacing(",", with: ".").replacing("\u{66B}", with: ".")
         guard plain.count <= mostTyped, plain.wholeMatch(of: /[0-9]*\.?[0-9]*/) != nil,
             plain.contains(where: \.isNumber)
         else { return nil }
@@ -361,5 +362,18 @@ struct TollWords {
         let month = Costs.month(asOf)
         if own { return L("toll_price_own", month ?? "") }
         return month.map { L("toll_price_dated", $0) } ?? L("toll_price_undated")
+    }
+}
+
+extension String {
+    /// The digits of any script as 0 to 9: a keyboard types those of its own language.
+    var withPlainDigits: String {
+        String(
+            map { letter in
+                guard letter.unicodeScalars.first?.properties.numericType == .decimal,
+                    let digit = letter.wholeNumberValue
+                else { return letter }
+                return Character(String(digit))
+            })
     }
 }

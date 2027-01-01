@@ -81,7 +81,7 @@ struct PlanForm: View {
         _time = State(initialValue: at ?? Date(timeIntervalSinceNow: 3600))
     }
 
-    private var minutes: Int? { Int(typed.trimmingCharacters(in: .whitespaces)) }
+    private var minutes: Int? { Int(typed.trimmingCharacters(in: .whitespaces).withPlainDigits) }
 
     /// Nothing when it is still to be typed. Only a time to arrive needs it.
     private var driveS: TimeInterval? {

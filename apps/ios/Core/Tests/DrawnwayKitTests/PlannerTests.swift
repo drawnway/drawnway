@@ -8,19 +8,25 @@ import Testing
 private actor Services {
     private(set) var asked: [URLRequest] = []
     private let places: String
-    private let routes: (String, Int)
+    private var routes: (String, Int)
+    /// Runs before each answer, for what happens while the driver waits.
+    private var meanwhile: (@Sendable (URLRequest) async throws -> Void)?
 
     init(places: String = Services.found, routes: (String, Int) = (Services.twoWays, 200)) {
         self.places = places
         self.routes = routes
     }
 
-    func answer(_ request: URLRequest) -> (Data, Int) {
+    func before(_ meanwhile: (@Sendable (URLRequest) async throws -> Void)?) { self.meanwhile = meanwhile }
+    func send(_ routes: String) { self.routes = (routes, 200) }
+
+    func answer(_ request: URLRequest) async throws -> (Data, Int) {
         asked.append(request)
+        try await meanwhile?(request)
         return request.httpMethod == "POST" ? (Data(routes.0.utf8), routes.1) : (Data(places.utf8), 200)
     }
 
-    nonisolated var service: RoadService { RoadService(between: 0) { await self.answer($0) } }
+    nonisolated var service: RoadService { RoadService(between: 0) { try await self.answer($0) } }
 
     static let found = """
         {"type":"FeatureCollection","features":[{"type":"Feature",
@@ -34,6 +40,12 @@ private actor Services {
         "summary":{"time":300,"length":2.2}},
         "alternates":[{"trip":{"legs":[{"shape":"\(shape([(48.85, 2.35), (48.85, 2.36), (48.87, 2.36), (48.87, 2.35)]))",
         "summary":{"time":420,"length":3.7}}],"summary":{"time":420,"length":3.7}}}]}
+        """
+
+    /// Another city, far from where the first two end.
+    static let elsewhere = """
+        {"trip":{"legs":[{"shape":"\(shape([(48.85, 2.35), (49.2, 2.35)]))","summary":{"time":3000,"length":39}}],
+        "summary":{"time":3000,"length":39}}}
         """
 
     /// A line as the router writes it.
@@ -112,10 +124,111 @@ struct PlannerTests {
     @Test func aRouteOfTheDriverIsNeverReplacedByASearch() async throws {
         let model = try model(Services())
         await model.open(file: try corner.file("Museum"))
+        for way in [0, 1, 0] {
+            try await toTheMuseum(model)
+            await model.choose(model.planner.ways[way])
+            await model.go()
+            model.stop()
+        }
+        #expect(model.routes.map(\.name).sorted() == ["Museum", "Museum (2)"])
+    }
+
+    @Test func aPlaceOfTheSameNameElsewhereIsAnother() async throws {
+        let services = Services()
+        let model = try model(services)
         try await toTheMuseum(model)
         await model.go()
         model.stop()
-        #expect(model.routes.map(\.name).sorted() == ["Museum", "Museum (2)"])
+        await services.send(Services.elsewhere)
+        try await toTheMuseum(model)
+        await model.go()
+        model.stop()
+        #expect(model.routes.count == 2)
+    }
+
+    @Test func aRouteTheDriverNamedIsNotReplaced() async throws {
+        let model = try model(Services())
+        try await toTheMuseum(model)
+        await model.go()
+        model.stop()
+        #expect(await model.rename(try #require(model.routes.first), to: "Sundays"))
+        try await toTheMuseum(model)
+        await model.choose(model.planner.ways[1])
+        await model.go()
+        model.stop()
+        #expect(model.routes.map(\.name).sorted() == ["Museum", "Sundays"])
+    }
+
+    @Test func anErrorIsGoneWithTheNextSearch() async throws {
+        let services = Services()
+        let model = try model(services)
+        await services.before { _ in throw URLError(.notConnectedToInternet) }
+        model.planner.text = "museum"
+        await model.search()
+        #expect(model.planner.problem != nil)
+        await services.before(nil)
+        try await toTheMuseum(model)
+        #expect(model.planner.problem == nil && model.problem == nil)
+        #expect(model.route?.name == "Museum")
+    }
+
+    @Test func whatWasFoundIsShownWhenTheStreetCannotBeAsked() async throws {
+        let services = Services()
+        let model = try model(services)
+        await services.before { request in
+            if request.url?.query()?.contains("12") != true { throw URLError(.timedOut) }
+        }
+        model.planner.text = "Rue de Rivoli, 12"
+        await model.search()
+        #expect(await services.asked.count > 1)
+        #expect(model.planner.found?.isEmpty == false && model.planner.problem == nil)
+    }
+
+    @Test func aFileOpenedWhileTheRoutesAreCalculatedStays() async throws {
+        let services = Services()
+        let model = try model(services)
+        let file = try corner.file("Mine")
+        await services.before { request in
+            if request.httpMethod == "POST" { await model.open(file: file) }
+        }
+        try await toTheMuseum(model)
+        #expect(model.route?.kept != nil)
+        #expect(model.planner.ways.isEmpty && !model.busy && model.problem == nil)
+    }
+
+    @Test func aFileOpenedWhileThePlaceIsFoundStays() async throws {
+        let positions = NoPositions()
+        positions.place = here
+        let model = try corner.model(positions: positions, service: Services().service)
+        let file = try corner.file("Mine")
+        positions.finding = { await model.open(file: file) }
+        try await toTheMuseum(model)
+        #expect(model.route?.kept != nil)
+        #expect(model.planner.ways.isEmpty && !model.busy && model.problem == nil)
+    }
+
+    @Test func startNeverDrivesARouteThatCameMeanwhile() async throws {
+        let positions = NoPositions()
+        let model = try corner.model(positions: positions)
+        await model.open(file: try corner.file("One"))
+        let other = try corner.file("Two", meters: 800)
+        positions.asked = { await model.open(file: other) }
+        await model.go()
+        #expect(!model.driving)
+    }
+
+    /// What the screen tests are answered with has to go on making sense to the core.
+    @Test func theRecordedAnswersOfferSeveralRoutes() async throws {
+        let folder = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../../UITests/Answers")
+        let services = Services(
+            places: try String(contentsOf: folder.appending(path: "places.json"), encoding: .utf8),
+            routes: (try String(contentsOf: folder.appending(path: "route.json"), encoding: .utf8), 200))
+        let model = try model(services, at: Point(lat: 48.8590, lng: 2.2934))
+        model.planner.text = "Musée du Louvre"
+        await model.search()
+        await model.routes(to: try #require(model.planner.found?.first))
+        #expect(model.planner.ways.count > 1)
     }
 
     @Test func theSearchIsToldOnlyRoughlyWhereTheDriverIs() async throws {
@@ -167,7 +280,7 @@ struct PlannerTests {
 
     @Test func questionsAtOnceWaitForEachOther() async throws {
         let services = Services()
-        let service = RoadService(between: 0.1) { await services.answer($0) }
+        let service = RoadService(between: 0.1) { try await services.answer($0) }
         let began = ContinuousClock.now
         async let first = service.route("{}")
         async let second = service.route("{}")

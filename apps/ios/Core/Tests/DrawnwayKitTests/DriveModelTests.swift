@@ -55,11 +55,22 @@ final class NoPositions: PositionSource {
 
     init(_ access: LocationAccess = .allowed) { self.access = access }
 
-    func ask() async -> LocationAccess { access }
+    /// What happens while the question is on the screen.
+    var asked: () async -> Void = {}
+
+    func ask() async -> LocationAccess {
+        await asked()
+        return access
+    }
     func start(_ onFix: @escaping (LocationFix) -> Void) { self.onFix = onFix }
     func stop() { stopped = true }
     var last: Point? { place }
-    func here() async -> Point? { place }
+    /// What happens while the place is being found.
+    var finding: () async -> Void = {}
+    func here() async -> Point? {
+        await finding()
+        return place
+    }
 
     func give(_ place: Point) {
         let now = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1000

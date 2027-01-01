@@ -28,6 +28,8 @@ public final class DriveModel {
     private var opens = 0
     /// Where the phone is, is being found.
     var preparing = false
+    /// Counts what was asked for, to tell whether an answer is still wanted.
+    @ObservationIgnored private(set) var request = 0
     var loading: Bool { opens > 0 }
     var busy: Bool { loading || preparing || planner.calculating }
     private(set) var paused = false
@@ -68,7 +70,9 @@ public final class DriveModel {
     public convenience init(settings: Settings) throws {
         let support = URL.applicationSupportDirectory.appending(path: "Drawnway")
         let caches = URL.cachesDirectory.appending(path: "roadside")
-        try self.init(settings: settings, shelf: RouteShelf(folder: support), roadside: Roadside(folder: caches))
+        try self.init(
+            settings: settings, shelf: RouteShelf(folder: support), roadside: Roadside(folder: caches),
+            service: RoadService.recorded ?? RoadService())
     }
 
     init(
@@ -108,6 +112,7 @@ public final class DriveModel {
 
     /// Opens a file the driver picked or another app handed over.
     public func open(file: URL) async {
+        leaveRequest()
         await inTurn { model in
             do {
                 let bytes = try await Self.read(file)
@@ -121,6 +126,7 @@ public final class DriveModel {
     }
 
     func open(_ kept: KeptRoute, reversed: Bool = false) async {
+        leaveRequest()
         await inTurn { model in
             do {
                 let bytes = try await model.shelf.file(of: kept.id)
@@ -139,7 +145,17 @@ public final class DriveModel {
 
     func openSample() async {
         guard let file = SharedFiles.sample("paris"), let bytes = try? Data(contentsOf: file) else { return }
+        leaveRequest()
         await inTurn { await $0.load(bytes, name: L("sample_trip"), keeps: false) }
+    }
+
+    /// The driver went on to something else: an answer still on its way must not take its place.
+    @discardableResult
+    func leaveRequest() -> Int {
+        request += 1
+        preparing = false
+        planner.stopCalculating()
+        return request
     }
 
     /// Shows one of the calculated routes. It is kept when it is driven, not when it is looked at.
@@ -189,6 +205,7 @@ public final class DriveModel {
 
     func closeRoute() {
         guard !driving else { return }
+        leaveRequest()
         planner.clearWays()
         marking?.cancel()
         route = nil
@@ -241,10 +258,11 @@ public final class DriveModel {
 
     /// Starts following the open route with the position of the phone.
     func go(takingUp: Bool = false) async {
-        guard !driving, !loading, route != nil else { return }
-        guard await mayLocate() else { return }
+        guard !driving, !loading, let asked = route?.info.load else { return }
+        guard await mayLocate(), route?.info.load == asked else { return }
         await keepWay()
-        guard let route else { return }
+        // Only the route the driver pressed Start on.
+        guard let route, route.info.load == asked else { return }
         // The question can stay open long enough for something else to happen.
         guard !driving, !loading else { return }
         do {
@@ -261,8 +279,13 @@ public final class DriveModel {
     /// A calculated route about to be driven is kept, to go on with it if the system closes the app.
     private func keepWay() async {
         guard let route, let way = route.way, route.kept == nil else { return }
-        let entry = try? await shelf.keep(way, name: route.name, info: route.info, searched: true)
-        guard let entry, self.route == route else { return }
+        let entry = try? await shelf.keepSearched(
+            way, name: route.name, info: route.info, sparing: settings.underway?.route)
+        guard let entry else {
+            problem = L("error_route_not_kept")
+            return
+        }
+        guard self.route == route else { return await refresh() }
         self.route?.kept = entry
         await refresh()
     }

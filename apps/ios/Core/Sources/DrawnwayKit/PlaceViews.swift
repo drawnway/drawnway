@@ -32,6 +32,9 @@ struct PlacesSheet: View {
             .autocorrectionDisabled()
             .navigationTitle(L("search_where"))
             .toolbar { Button(L("close")) { dismiss() } }
+            .onChange(of: planner.problem) { _, problem in
+                if let problem { AccessibilityNotification.Announcement(problem).post() }
+            }
             .safeAreaInset(edge: .bottom) {
                 if let problem = planner.problem {
                     Text(problem).padding().frame(maxWidth: .infinity).background(.bar)

@@ -10,16 +10,19 @@ extension DriveModel {
 
     /// Offers the routes to a place, and shows the first. Choosing another or none costs nothing.
     func routes(to place: FoundPlace) async {
-        guard !driving, !loading, await mayLocate() else { return }
+        guard !driving, !loading else { return }
+        let mine = leaveRequest()
+        guard await mayLocate(), mine == request else { return }
         preparing = true
-        defer { preparing = false }
-        guard let here = await positions.here() else {
+        let here = await positions.here()
+        guard mine == request, !driving else { return }
+        preparing = false
+        guard let here else {
             problem = L("error_no_position")
             return
         }
-        guard !driving else { return }
-        closeRoute()
         await planner.routes(from: here, to: place, options: settings.routeOptions)
+        guard mine == request, !driving else { return }
         if let trouble = planner.problem {
             planner.problem = nil
             problem = trouble
@@ -28,7 +31,7 @@ extension DriveModel {
     }
 
     func choose(_ way: Way) async {
-        guard !driving, way.id != planner.chosen else { return }
+        guard !driving, !loading, way.id != planner.chosen else { return }
         planner.choose(way)
         await show(way)
     }

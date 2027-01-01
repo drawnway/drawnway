@@ -34,6 +34,7 @@ final class Planner {
     func search(near here: Point?) async {
         let asked = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !asked.isEmpty else { return }
+        problem = nil
         await alone { planner in
             planner.searching = true
             defer { planner.searching = false }
@@ -54,6 +55,7 @@ final class Planner {
     /// The routes from `here` to a place. Nothing is chosen for good: the first is the one shown.
     func routes(from here: Point, to place: FoundPlace, options: RouteOptions) async {
         clearWays()
+        problem = nil
         await alone { planner in
             planner.calculating = true
             defer { planner.calculating = false }
@@ -85,11 +87,16 @@ final class Planner {
         chosen = nil
     }
 
+    func stopCalculating() {
+        if calculating { work?.cancel() }
+    }
+
     /// Closing the search ends it, and not the routes to what was just picked there.
     func forgetSearch() {
         if searching { work?.cancel() }
         found = nil
         text = ""
+        problem = nil
     }
 
     var way: Way? { ways.first { $0.id == chosen } }
@@ -117,7 +124,13 @@ final class Planner {
         }
         let first = try rankedPlaces(answers: answers, text: text, around: here, here: here)
         if first.allSaid { return first.places }
-        return try await onStreet(text, here) ?? first.places
+        do {
+            return try await onStreet(text, here) ?? first.places
+        } catch let trouble as RoadProblem {
+            // What was found already is worth more than an error.
+            if first.places.isEmpty { throw trouble }
+            return first.places
+        }
     }
 
     /// The address typed on the street it names, for a house the map does not have. It says it is only about there.

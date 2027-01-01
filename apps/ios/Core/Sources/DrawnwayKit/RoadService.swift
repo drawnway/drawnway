@@ -104,7 +104,11 @@ actor RoadService {
         let mine = max(now, lane.nextAt)
         lane.nextAt = mine.addingTimeInterval(between)
         lanes[service] = lane
-        if mine > now { try await Task.sleep(for: .seconds(mine.timeIntervalSince(now))) }
+        if mine > now {
+            try await Task.sleep(for: .seconds(mine.timeIntervalSince(now)))
+            // One before may have been refused meanwhile.
+            if Date() < lanes[service, default: Lane()].refusedUntil { throw RoadProblem.refused }
+        }
 
         var request = request
         request.timeoutInterval = 12
@@ -147,4 +151,20 @@ actor RoadService {
     }
 
     private static let session = URLSession(configuration: .ephemeral)
+}
+
+extension RoadService {
+    /// Answers recorded before, from the folder a screen test names: it must not depend on the
+    /// network, nor ask a free service on every run. Never in the app people install.
+    static var recorded: RoadService? {
+        #if DEBUG
+            guard let folder = ProcessInfo.processInfo.environment["DW_ANSWERS"] else { return nil }
+            return RoadService(between: 0) { request in
+                let name = request.httpMethod == "POST" ? "route.json" : "places.json"
+                return (try Data(contentsOf: URL(filePath: folder).appending(path: name)), 200)
+            }
+        #else
+            return nil
+        #endif
+    }
 }

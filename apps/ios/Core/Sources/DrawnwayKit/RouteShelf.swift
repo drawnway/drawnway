@@ -1,3 +1,4 @@
+import CoreLocation
 import DrawnwayCore
 import Foundation
 
@@ -7,8 +8,24 @@ public struct KeptRoute: Codable, Identifiable, Hashable, Sendable {
     public let keptAt: Date
     public let lengthM: Double
     public let turns: Int
-    /// Calculated to a place searched for, not brought. Absent in lists written before there was a search.
-    public var searched: Bool?
+    /// The place it was calculated to. Nothing for a route that was brought, or that the driver named.
+    var searched: Searched?
+}
+
+/// A place searched for: its name as it was found, and where it is.
+struct Searched: Codable, Hashable, Sendable {
+    let name: String
+    let lat: Double
+    let lng: Double
+
+    /// Two places of one name in two cities are not the same.
+    func isSame(as other: Searched) -> Bool {
+        name == other.name
+            && CLLocation(latitude: lat, longitude: lng)
+                .distance(from: CLLocation(latitude: other.lat, longitude: other.lng)) < Self.sameWithinM
+    }
+
+    private static let sameWithinM = 1000.0
 }
 
 enum ShelfError: Error {
@@ -35,11 +52,26 @@ actor RouteShelf {
     func file(of id: UUID) throws -> Data { try Data(contentsOf: path(id)) }
 
     /// Keeps a file the core has read. The same file brought again is the route already kept.
-    /// A search for a place replaces the one before to the same place: the list holds the last of them.
-    func keep(_ bytes: Data, name: String, info: RouteInfo, searched: Bool = false) throws -> KeptRoute {
+    func keep(_ bytes: Data, name: String, info: RouteInfo) throws -> KeptRoute {
+        try keep(bytes, name: name, info: info, searched: nil, sparing: nil)
+    }
+
+    /// Keeps a route calculated to a place, instead of the one before to the same place.
+    /// `sparing` is never let go: a trip may still have to go on with it.
+    func keepSearched(_ bytes: Data, name: String, info: RouteInfo, sparing: UUID?) throws -> KeptRoute {
+        let searched = info.geometry.last.map { Searched(name: name, lat: $0.lat, lng: $0.lng) }
+        return try keep(bytes, name: name, info: info, searched: searched, sparing: sparing)
+    }
+
+    private func keep(
+        _ bytes: Data, name: String, info: RouteInfo, searched: Searched?, sparing: UUID?
+    ) throws -> KeptRoute {
         var routes = try routes()
         if let same = routes.first(where: { (try? Data(contentsOf: path($0.id))) == bytes }) { return same }
-        let older = searched ? routes.filter { $0.searched == true && $0.name == name } : []
+        let older = routes.filter { one in
+            guard let searched, let before = one.searched else { return false }
+            return one.id != sparing && before.isSame(as: searched)
+        }
         routes.removeAll { older.contains($0) }
         let route = KeptRoute(
             id: UUID(),
@@ -47,7 +79,7 @@ actor RouteShelf {
             keptAt: Date(),
             lengthM: info.lengthM,
             turns: Int(info.turns),
-            searched: searched ? true : nil
+            searched: searched
         )
         try makeFolder()
         try bytes.write(to: path(route.id), options: .atomic)
@@ -63,6 +95,7 @@ actor RouteShelf {
         if taken { throw ShelfError.nameTaken }
         guard let at = routes.firstIndex(where: { $0.id == id }) else { return }
         routes[at].name = name
+        routes[at].searched = nil
         try write(routes)
     }
 

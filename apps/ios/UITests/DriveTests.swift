@@ -72,9 +72,10 @@ final class DriveTests: XCTestCase {
         picture("6b-stopped")
     }
 
-    /// Asks the real public services once. When they do not answer there is nothing to judge here.
+    /// The services answer what they once did, recorded in the folder Answers.
     func testAPlaceIsSearchedForAndItsRoutesOffered() throws {
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 48.8590, longitude: 2.2934))
+        app.launchEnvironment["DW_ANSWERS"] = Bundle(for: Self.self).resourcePath
         launch("en-US", ["-agreed", "4", "-lookups", "ask"])
         tap("Where to?")
         let field = app.searchFields.firstMatch
@@ -82,21 +83,18 @@ final class DriveTests: XCTestCase {
         field.tap()
         field.typeText("Musée du Louvre\n")
         let place = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Louvre'")).firstMatch
-        guard place.waitForExistence(timeout: 30) else { throw XCTSkip("The place search did not answer") }
+        XCTAssertTrue(place.waitForExistence(timeout: 15))
         sleep(1)
         picture("12-places")
         place.tap()
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
         if allow.waitForExistence(timeout: 5) { allow.tap() }
-        let notNow = app.buttons["Not now"]
-        guard notNow.waitForExistence(timeout: 40) else {
-            picture("13-no-route")
-            throw XCTSkip("The route service did not answer")
-        }
-        notNow.tap()
+        tap("Not now")
         sleep(5)
         picture("13-routes-offered")
         XCTAssertTrue(app.buttons["Start"].exists)
+        let ways = app.buttons.matching(NSPredicate(format: "label CONTAINS ' min'"))
+        XCTAssertGreaterThan(ways.count, 1)
     }
 
     /// The phone is in the pocket or shows another app: the trip goes on to its end.

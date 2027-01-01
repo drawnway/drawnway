@@ -1,6 +1,8 @@
 package app.drawnway
 
+import app.drawnway.core.AvoidedStreet
 import app.drawnway.core.DriveState
+import app.drawnway.core.KeptOff
 import app.drawnway.core.Point
 import app.drawnway.core.ProblemKind
 import app.drawnway.nav.RoadAnswer
@@ -28,6 +30,14 @@ class WayBackAskTest {
             shown = wayBack.shown.value
         }
         return shown
+    }
+
+    @Test
+    fun `a street that cannot be kept off is still asked for by its name`() {
+        val here = Point(1.0, 1.0)
+        val off = KeptOff(listOf(here), listOf(AvoidedStreet("High Street", listOf(here), listOf(here)))).byNameOnly()
+
+        assertEquals(KeptOff(emptyList(), listOf(AvoidedStreet("High Street", emptyList(), emptyList()))), off)
     }
 
     @Test

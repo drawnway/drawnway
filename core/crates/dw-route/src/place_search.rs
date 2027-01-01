@@ -12,6 +12,8 @@ use crate::provider::{FoundPlace, MAX_PLACES, found_place, places_in};
 
 /// Two parts of one street or park this near to each other are the same to a driver.
 const SAME_PLACE_M: f64 = 5_000.0;
+/// A station is drawn with a point for each platform and entrance, all with its name.
+const SAME_STATION_M: f64 = 500.0;
 /// Two answers give one place at the very same spot.
 const SAME_SPOT_M: f64 = 1.0;
 /// Shorter words, as "de", say nothing about how a name is spelled.
@@ -387,7 +389,7 @@ fn candidate(feature: &Value, wanted: &Wanted, around: Option<LatLng>) -> Option
         part_of: (!is_stop
             && matches!(
                 kind,
-                "highway" | "leisure" | "landuse" | "natural" | "waterway" | "place"
+                "highway" | "leisure" | "landuse" | "natural" | "waterway" | "place" | "railway"
             ))
         .then(|| kind.to_owned()),
         city: of("city").map(str::to_owned),
@@ -455,13 +457,13 @@ pub fn meant_word(typed: &str, uses: u32, known: &[(String, u32)]) -> Option<Str
         .map(|(word, _)| word.to_owned())
 }
 
-/// Two parts of one street or park, or one place that both answers have.
+/// Two parts of one street, park or station, or one place that both answers have.
 fn same_place(a: &Candidate, b: &Candidate) -> bool {
     let apart = a.place.position.distance_to(b.place.position).get();
-    let near = if a.part_of.is_some() && a.part_of == b.part_of {
-        SAME_PLACE_M
-    } else {
-        SAME_SPOT_M
+    let near = match &a.part_of {
+        Some(kind) if a.part_of == b.part_of && kind == "railway" => SAME_STATION_M,
+        Some(_) if a.part_of == b.part_of => SAME_PLACE_M,
+        _ => SAME_SPOT_M,
     };
     a.place.name == b.place.name
         && (a.city == b.city || a.city.is_none() || b.city.is_none())
@@ -750,6 +752,19 @@ mod tests {
             names(&found, "campinas", here()),
             ["Campinas", "Alameda Campinas"]
         );
+    }
+
+    /// The map has a station, and a point where the trains of each way stop.
+    #[test]
+    fn a_station_and_its_platforms_are_one_place_and_two_stations_of_a_name_are_not() {
+        let station = ("railway", "station");
+        let found = [
+            feature("Museum", "A", station, (-23.5620, -46.6560)),
+            feature("Museum", "A", ("railway", "stop"), (-23.5621, -46.6563)),
+            feature("Museum", "A", ("railway", "stop"), (-23.5619, -46.6557)),
+            feature("Museum", "A", station, (-23.5820, -46.6560)),
+        ];
+        assert_eq!(names(&found, "museum", here()).len(), 2);
     }
 
     #[test]

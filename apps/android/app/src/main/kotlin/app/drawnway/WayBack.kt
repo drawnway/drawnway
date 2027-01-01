@@ -2,6 +2,7 @@ package app.drawnway
 
 import android.util.Log
 import androidx.annotation.StringRes
+import app.drawnway.core.AvoidedStreet
 import app.drawnway.core.Core
 import app.drawnway.core.CoreException
 import app.drawnway.core.DriveState
@@ -278,6 +279,9 @@ internal fun UiState.wayBackChoices(): WayBackChoices {
     return WayBackChoices(preferences.routeOptions, KeptOff(entries.spots().map { it.point }, entries.wholeStreets()))
 }
 
+/** Keeps nothing off. A request with it asks for the names of the roads, by which an avoided street on the way is told. */
+internal fun KeptOff.byNameOnly() = KeptOff(emptyList(), streets.map { AvoidedStreet(it.name, emptyList(), emptyList()) })
+
 internal fun nativeWayBackCore(
     core: () -> Core?,
     thread: CoroutineDispatcher,
@@ -300,7 +304,7 @@ internal fun nativeWayBackCore(
         val now = choices()
         val body = { off: KeptOff -> quietly { core()?.wayBackRequest(now.options, off, past) } }
         body(now.off)?.let { around ->
-            val through = if (offRefused.keepsOff) body(KeptOff(emptyList(), emptyList())) else null
+            val through = if (offRefused.keepsOff) body(now.off.byNameOnly()) else null
             WayBackRequest(offRefused.off(around), through)
         }
     }

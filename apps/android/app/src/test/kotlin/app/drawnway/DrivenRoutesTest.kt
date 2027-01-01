@@ -30,6 +30,7 @@ class DrivenRoutesTest {
     private val app = CoroutineScope(dispatcher + Job())
     private val drafted = mutableListOf<Drawing>()
     private var parts = emptyList<List<Point>>()
+    private var soFar = emptyList<List<Point>>()
     private var trip = 1
 
     @get:Rule
@@ -51,7 +52,7 @@ class DrivenRoutesTest {
         DrivenRoutes(
             state,
             DrivenScopes(app, scope, dispatcher, dispatcher),
-            DrivenCore({ byteArrayOf(1) }, { parts }, { parts }),
+            DrivenCore({ byteArrayOf(1) }, { parts }, { soFar.ifEmpty { parts } }),
             keep = { _, name -> "id".also { kept.add(name) } },
             open = { opened += it },
             complete = { completed += it },
@@ -84,6 +85,27 @@ class DrivenRoutesTest {
         assertEquals(listOf(parts.single()), completed.map { it.trace.line() })
         assertEquals(NAME, completed.single().name)
         assertEquals(0, kept.size)
+    }
+
+    @Test
+    fun `one in more pieces than the core gives is not thrown away`() {
+        soFar = List(41) { listOf(Point(0.1 * it, 0.0), Point(0.1 * it, 0.01)) }
+        ended(DrivenWay.None)
+        scope.runCurrent()
+
+        assertEquals(NAME, completed.single().name)
+        assertEquals(true, completed.single().incomplete)
+        assertEquals(null, state.value.problem)
+    }
+
+    @Test
+    fun `one that hardly moved has nothing to keep`() {
+        soFar = listOf(listOf(Point(0.0, 0.0), Point(0.0, 0.0002)))
+        ended(DrivenWay.None)
+        scope.runCurrent()
+
+        assertEquals(0, completed.size)
+        assertEquals(Problem.NothingRecorded, state.value.problem)
     }
 
     @Test

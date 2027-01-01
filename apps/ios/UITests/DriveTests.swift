@@ -12,6 +12,7 @@ final class DriveTests: XCTestCase {
 
     private func launch(_ language: String, _ more: [String] = []) {
         // A value given here covers the kept one: the driver has agreed to nothing and was not asked yet.
+        app.launchEnvironment["DW_FRESH"] = "1"
         app.launchArguments = ["-AppleLanguages", "(\(language))", "-AppleLocale", language] + more
         app.launch()
     }
@@ -95,6 +96,63 @@ final class DriveTests: XCTestCase {
         XCTAssertTrue(app.buttons["Start"].exists)
         let ways = app.buttons.matching(NSPredicate(format: "label CONTAINS ' min'"))
         XCTAssertGreaterThan(ways.count, 1)
+    }
+
+    /// A place is saved as home and gone to, with a stop on the way, off a street the driver avoids.
+    func testHomeAStopAndAStreetToAvoid() throws {
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 48.8590, longitude: 2.2934))
+        app.launchEnvironment["DW_ANSWERS"] = Bundle(for: Self.self).resourcePath
+        launch("en-US", ["-agreed", "4", "-lookups", "ask"])
+        tap("Home, Tap to set")
+        find("Musée du Louvre", "Louvre")
+        // The place on the button is the one just set.
+        XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 10))
+        picture("16-home-set")
+        tap("Saved places")
+        XCTAssertTrue(sees("Louvre"))
+        picture("17-saved-places")
+        tap("Close")
+
+        tap("More options")
+        let list = app.buttons["Avoided streets and areas"].firstMatch
+        for _ in 0..<6 where !list.isHittable { app.swipeUp() }
+        list.tap()
+        tap("Avoid a street")
+        find("Rue de Rivoli", "Rue de Rivoli")
+        XCTAssertTrue(app.switches["Avoid Rue de Rivoli"].waitForExistence(timeout: 15))
+        picture("18-avoided")
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("Close")
+
+        tap("Home")
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
+        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        tap("Not now")
+        XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 20))
+        sleep(4)
+        picture("19-routes-home")
+        tap("Add a stop")
+        find("Musée du Louvre", "Louvre")
+        XCTAssertTrue(sees("More options for Musée du Louvre"))
+        sleep(3)
+        picture("20-with-a-stop")
+        tap("Close")
+
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["Never take me through here"].waitForExistence(timeout: 5))
+        picture("21-pressed-place")
+    }
+
+    private func find(_ text: String, _ row: String) {
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("\(text)\n")
+        let place = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] %@ AND NOT label BEGINSWITH 'More options'", row)
+        ).firstMatch
+        XCTAssertTrue(place.waitForExistence(timeout: 15))
+        place.tap()
     }
 
     /// The phone is in the pocket or shows another app: the trip goes on to its end.

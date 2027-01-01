@@ -7,11 +7,14 @@ import SwiftUI
 struct MapView: UIViewRepresentable {
     let scene: MapScene
     @Binding var following: Bool
+    /// Takes the place a finger was held on.
+    var pressed: @MainActor (DrawnwayCore.Point) -> Void = { _ in }
 
     func makeUIView(context: Context) -> MapBox { MapBox(night: scene.night) }
 
     func updateUIView(_ box: MapBox, context: Context) {
         box.letGo = { following = false }
+        box.pressed = pressed
         box.show(scene, following: following)
     }
 }
@@ -47,6 +50,7 @@ final class MapBox: UIView {
     private var showsHere = false
     private var wantsHere = false
     var letGo: () -> Void = {}
+    var pressed: @MainActor (DrawnwayCore.Point) -> Void = { _ in }
 
     init(night: Bool) {
         self.night = night
@@ -59,6 +63,7 @@ final class MapBox: UIView {
         map.attributionButton.isHidden = true
         map.maximumZoomLevel = 19
         map.zoomLevel = 2
+        map.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(held)))
         addSubview(map)
         vehicle.isHidden = true
         addSubview(vehicle)
@@ -66,6 +71,12 @@ final class MapBox: UIView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
+
+    @objc private func held(_ press: UILongPressGestureRecognizer) {
+        guard press.state == .began else { return }
+        let place = map.convert(press.location(in: map), toCoordinateFrom: map)
+        pressed(DrawnwayCore.Point(lat: place.latitude, lng: place.longitude))
+    }
 
     override func safeAreaInsetsDidChange() {
         super.safeAreaInsetsDidChange()

@@ -1,0 +1,391 @@
+import DrawnwayCore
+import Foundation
+import Testing
+
+@testable import DrawnwayKit
+
+/// A town with a High Street straight to the museum, and a way around it.
+actor Town {
+    enum Roads { case aroundWhenTold, aroundWhenToldTwice, onlyHighStreet, closedWhenTold, none }
+
+    private(set) var routes: [(path: String, body: String)] = []
+    private let roads: Roads
+
+    init(_ roads: Roads = .aroundWhenTold) { self.roads = roads }
+
+    nonisolated var service: RoadService { RoadService(between: 0) { await self.answer($0) } }
+    var last: String { routes.last?.body ?? "" }
+
+    private func answer(_ request: URLRequest) -> (Data, Int) {
+        guard request.httpMethod == "POST" else { return (Data(Self.street.utf8), 200) }
+        let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+        routes.append((request.url?.lastPathComponent ?? "", body))
+        let told = body.contains("exclude_locations")
+        let noWay = (Data(#"{"error_code":442}"#.utf8), 400)
+        switch roads {
+        case .none: return noWay
+        case .closedWhenTold: return told ? noWay : (Data(Self.straight.utf8), 200)
+        case .onlyHighStreet: return (Data(Self.straight.utf8), 200)
+        case .aroundWhenTold: return (Data((told ? Self.around : Self.straight).utf8), 200)
+        case .aroundWhenToldTwice:
+            return (Data((routes.count > 1 ? Self.around : Self.straight).utf8), 200)
+        }
+    }
+
+    private static let street = """
+        {"type":"FeatureCollection","features":[{"type":"Feature",
+        "geometry":{"type":"Point","coordinates":[2.35,48.86]},"properties":{"name":"High Street",
+        "osm_key":"highway","osm_value":"residential","type":"street","city":"Paris"}}]}
+        """
+    private static let straight = trip([(48.85, 2.35), (48.87, 2.35)], on: "High Street", time: 300)
+    private static let around = trip(
+        [(48.85, 2.35), (48.85, 2.36), (48.87, 2.36), (48.87, 2.35)], on: "Side Street", time: 420)
+
+    private static func trip(_ line: [(Double, Double)], on street: String, time: Int) -> String {
+        """
+        {"trip":{"legs":[{"shape":"\(Services.shape(line))","summary":{"time":\(time),"length":3},
+        "maneuvers":[{"type":1,"street_names":["\(street)"],"begin_shape_index":0,
+        "end_shape_index":\(line.count - 1),"length":3,"time":\(time)}]}],"summary":{"time":\(time),"length":3}}}
+        """
+    }
+}
+
+@MainActor
+struct PlanTests {
+    private let corner = Corner()
+    private let museum = FoundPlace(
+        name: "Museum", detail: "", point: Point(lat: 48.87, lng: 2.35), awayM: nil, isStreet: false, approximate: false
+    )
+
+    private func place(_ name: String, _ lat: Double) -> FoundPlace {
+        var place = museum
+        place.name = name
+        place.point = Point(lat: lat, lng: 2.351)
+        return place
+    }
+
+    private func model(_ service: RoadService) throws -> DriveModel {
+        let positions = NoPositions()
+        positions.place = Point(lat: 48.85, lng: 2.35)
+        return try corner.model(positions: positions, service: service)
+    }
+
+    private func avoidHighStreet(_ model: DriveModel) async throws {
+        let street = try #require(try await model.streets("High Street").first)
+        if await model.keepOff(street: street) { await model.offerAgain(avoidsMore: true) }
+        #expect(model.avoided.entries.map(\.title) == ["High Street"])
+    }
+
+    // MARK: Saved places
+
+    @Test func savedPlacesAreThereAgainAndThereIsOneHome() async throws {
+        let model = try model(Town().service)
+        #expect(model.save(place("Old house", 48.86), as: .home))
+        #expect(model.save(place("New house", 48.865), as: .home))
+        #expect(model.save(museum) && model.save(museum))
+        let again = try self.model(Town().service)
+        await again.start()
+        #expect(again.saved[.home]?.name == "New house")
+        // The one of before stays among the others.
+        #expect(again.saved.others.map(\.name) == ["Museum", "Old house"])
+        #expect(again.saved[.work] == nil)
+        again.forget(try #require(again.saved[.home]))
+        #expect(again.saved[.home] == nil)
+    }
+
+    @Test func aDamagedListIsToldOfAndNotWrittenOver() async throws {
+        let folder = corner.folder.appending(path: "shelf")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for name in ["places.json", "avoided.list"] { try Data("?".utf8).write(to: folder.appending(path: name)) }
+        let model = try model(Town().service)
+        await model.start()
+        #expect(model.problem != nil)
+        #expect(model.save(museum))
+        for name in ["places.json.damaged", "avoided.list.damaged"] {
+            #expect(try Data(contentsOf: folder.appending(path: name)) == Data("?".utf8))
+        }
+    }
+
+    // MARK: Streets to avoid
+
+    @Test func aRouteStaysOffAnAvoidedStreet() async throws {
+        let town = Town()
+        let model = try model(town.service)
+        await model.routes(to: museum)
+        #expect(model.route?.info.geometry.count == 2)
+        // The route on offer is calculated again at once.
+        try await avoidHighStreet(model)
+        #expect(model.route?.info.geometry.count == 4)
+        #expect(model.planner.way?.choice.stillAlong.isEmpty == true)
+    }
+
+    @Test func aStretchTheStreetWasNotKnownByIsToldAtTheSecondAsk() async throws {
+        let town = Town(.aroundWhenToldTwice)
+        let model = try model(town.service)
+        try await avoidHighStreet(model)
+        await model.routes(to: museum)
+        #expect(model.route?.info.geometry.count == 4)
+        let asked = await town.routes.map(\.body)
+        #expect(asked.count == 2 && asked[0] != asked[1])
+    }
+
+    @Test func theDriverIsToldWhenNoRouteIsClearOfTheStreet() async throws {
+        let town = Town(.onlyHighStreet)
+        let model = try model(town.service)
+        try await avoidHighStreet(model)
+        await model.routes(to: museum)
+        #expect(model.planner.way?.choice.stillAlong.first?.street == "High Street")
+        #expect(await town.routes.count <= 3)
+    }
+
+    @Test(arguments: [(Town.Roads.closedWhenTold, "error_no_road_around"), (.none, "error_no_road")])
+    func theListIsBlamedOnlyWhenItIsToBlame(_ roads: Town.Roads, _ text: String) async throws {
+        let model = try model(Town(roads).service)
+        try await avoidHighStreet(model)
+        await model.routes(to: museum)
+        #expect(model.problem == L(text))
+        #expect(model.route == nil)
+    }
+
+    @Test func aStreetSwitchedOffIsNotAvoidedAndIsKept() async throws {
+        let town = Town()
+        let model = try model(town.service)
+        try await avoidHighStreet(model)
+        await model.setAvoided(model.avoided.entries[0], on: false)
+        let again = try self.model(town.service)
+        await again.start()
+        #expect(again.avoided.entries.map(\.enabled) == [false])
+        await again.routes(to: museum)
+        #expect(again.route?.info.geometry.count == 2)
+        // Asked for again, it is switched back on and not there twice.
+        try await avoidHighStreet(again)
+        #expect(again.avoided.entries.map(\.enabled) == [true])
+        try await avoidHighStreet(again)
+        #expect(again.problem == L("refused_list_already"))
+    }
+
+    @Test func aSpotIsAvoidedToo() async throws {
+        let town = Town()
+        let model = try model(town.service)
+        await model.avoid(spot: Point(lat: 48.86, lng: 2.35))
+        await model.routes(to: museum)
+        #expect(await town.last.contains("48.86"))
+        #expect(model.route?.info.geometry.count == 4)
+    }
+
+    // MARK: Stops
+
+    @Test func stopsAreAddedMovedAndRemoved() async throws {
+        let town = Town()
+        let model = try model(town.service)
+        await model.routes(to: museum)
+        await model.addStop(place("Bakery", 48.855))
+        await model.addStop(place("Bank", 48.865))
+        #expect(model.planner.plan?.stops.map(\.name) == ["Bakery", "Bank"])
+        #expect(await town.last.contains("48.855"))
+        await model.moveStop(try #require(model.planner.plan?.stops.last?.id), by: -1)
+        #expect(model.planner.plan?.stops.map(\.name) == ["Bank", "Bakery"])
+        let asked = await town.routes.count
+        // There is nothing before the first.
+        await model.moveStop(try #require(model.planner.plan?.stops.first?.id), by: -1)
+        #expect(await town.routes.count == asked)
+        await model.removeStop(try #require(model.planner.plan?.stops.first?.id))
+        #expect(model.planner.plan?.stops.map(\.name) == ["Bakery"])
+        await model.putStopsInBestOrder()
+        #expect(await town.routes.last?.path == "optimized_route")
+        #expect(model.planner.plan?.stops.map(\.name) == ["Bakery"])
+    }
+
+    @Test func aStopWithNoRoadLeavesTheRouteAsItWas() async throws {
+        let services = Services()
+        let model = try model(services.service)
+        await model.routes(to: museum)
+        let before = model.route
+        await services.send(#"{"trip":{}}"#)
+        await model.addStop(place("Island", 48.9))
+        #expect(model.problem != nil)
+        #expect(model.planner.plan?.stops.isEmpty == true)
+        #expect(model.planner.ways.count == 2 && model.route == before)
+    }
+
+    // MARK: While something else is calculated
+
+    /// Answers that wait for the test to let them go.
+    private func held(_ services: Services) async -> () -> Void {
+        let (opens, open) = AsyncStream.makeStream(of: Void.self)
+        let gate = Task { for await _ in opens { break } }
+        await services.before { request in if request.httpMethod == "POST" { await gate.value } }
+        return { open.yield() }
+    }
+
+    private func asked(_ services: Services, _ count: Int) async throws {
+        while await services.asked.count < count { try await Task.sleep(for: .milliseconds(1)) }
+    }
+
+    private func bodies(_ services: Services) async -> [String] {
+        await services.asked.compactMap(\.httpBody).map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aTripDoesNotStartWithoutTheStopJustAdded() async throws {
+        let services = Services()
+        let model = try model(services.service)
+        await model.routes(to: museum)
+        let letGo = await held(services)
+        let adding = Task { await model.addStop(place("Bakery", 48.855)) }
+        try await asked(services, 2)
+        await model.go()
+        model.simulate()
+        #expect(!model.driving)
+        letGo()
+        await adding.value
+        #expect(!model.busy)
+        await model.go()
+        #expect(model.driving)
+        model.stop()
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aSecondStopDoesNotDropTheFirst() async throws {
+        let services = Services()
+        let model = try model(services.service)
+        await model.routes(to: museum)
+        let letGo = await held(services)
+        let first = Task { await model.addStop(place("Bakery", 48.855)) }
+        try await asked(services, 2)
+        let second = Task { await model.addStop(place("Bank", 48.865)) }
+        while model.plan?.stops.count != 2 { try await Task.sleep(for: .milliseconds(1)) }
+        letGo()
+        await first.value
+        await second.value
+        #expect(model.planner.plan?.stops.map(\.name) == ["Bakery", "Bank"])
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aSearchDoesNotCallOffAStop() async throws {
+        let services = Services()
+        let model = try model(services.service)
+        await model.routes(to: museum)
+        let letGo = await held(services)
+        let adding = Task { await model.addStop(place("Bakery", 48.855)) }
+        try await asked(services, 2)
+        model.planner.text = "museum"
+        await model.search()
+        letGo()
+        await adding.value
+        #expect(model.planner.plan?.stops.map(\.name) == ["Bakery"])
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aSpotAvoidedDuringTheFirstCalculationCounts() async throws {
+        let services = Services()
+        let model = try model(services.service)
+        let letGo = await held(services)
+        let going = Task { await model.routes(to: museum) }
+        try await asked(services, 1)
+        let avoiding = Task { await model.avoid(spot: Point(lat: 48.86, lng: 2.35)) }
+        while model.avoided.entries.isEmpty { try await Task.sleep(for: .milliseconds(1)) }
+        letGo()
+        await going.value
+        await avoiding.value
+        #expect(await bodies(services).last?.contains("48.86") == true)
+        #expect(model.route != nil && !model.busy)
+    }
+
+    @Test func aRouteThatCannotStayOffANewSpotIsNotOfferedAnyMore() async throws {
+        let model = try model(Town(.closedWhenTold).service)
+        await model.routes(to: museum)
+        #expect(model.route != nil)
+        await model.avoid(spot: Point(lat: 48.86, lng: 2.35))
+        #expect(model.problem == L("error_no_road_around"))
+        #expect(model.route == nil && model.planner.ways.isEmpty)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aTripDoesNotStartWhileTheStreetToAvoidIsLookedUp() async throws {
+        let services = Services()
+        let model = try model(services.service)
+        await model.routes(to: museum)
+        let (opens, open) = AsyncStream.makeStream(of: Void.self)
+        let gate = Task { for await _ in opens { break } }
+        await services.before { _ in await gate.value }
+        var street = place("High Street", 48.86)
+        street.isStreet = true
+        let keeping = Task { [street] in await model.keepOff(street: street) }
+        try await asked(services, 2)
+        await model.go()
+        #expect(!model.driving)
+        open.yield()
+        #expect(await keeping.value)
+        // The routes are still those of before.
+        await model.go()
+        #expect(!model.driving)
+        await model.offerAgain(avoidsMore: true)
+        #expect(!model.busy)
+    }
+
+    @Test func aRouteThroughANewSpotIsNotOfferedWhenThePhoneLostItsPlace() async throws {
+        let positions = NoPositions()
+        positions.place = Point(lat: 48.85, lng: 2.35)
+        let model = try corner.model(positions: positions, service: Town().service)
+        await model.routes(to: museum)
+        #expect(model.route != nil)
+        positions.place = nil
+        await model.avoid(spot: Point(lat: 48.86, lng: 2.35))
+        #expect(model.problem == L("error_no_position"))
+        #expect(model.route == nil)
+    }
+
+    /// The last change may be another one: the route still goes through the spot.
+    @Test(.timeLimit(.minutes(1))) func aRouteThroughANewSpotIsNotOfferedAfterAnotherChangeFails() async throws {
+        let services = Services()
+        let model = try model(services.service)
+        await model.avoid(spot: Point(lat: 48.9, lng: 2.4))
+        let other = try #require(model.avoided.entries.first)
+        await model.routes(to: museum)
+        let letGo = await held(services)
+        let avoiding = Task { await model.avoid(spot: Point(lat: 48.86, lng: 2.35)) }
+        try await asked(services, 2)
+        let changing = Task { await model.setAvoided(other, on: false) }
+        while model.avoided.entries.contains(where: { $0.id == other.id && $0.enabled }) {
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        await services.send("?")
+        letGo()
+        await avoiding.value
+        await changing.value
+        #expect(model.route == nil)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aRouteClosedWhileItOpensStaysClosed() async throws {
+        let model = try model(Town().service)
+        let file = try corner.file()
+        let opening = Task { await model.open(file: file) }
+        while !model.loading { await Task.yield() }
+        model.closeRoute()
+        await opening.value
+        #expect(model.route == nil)
+    }
+
+    @Test func aStreetWhosePointsComeInAnotherOrderIsTheSame() throws {
+        let model = try model(Town().service)
+        let (one, other) = (Point(lat: 48.85, lng: 2.35), Point(lat: 48.86, lng: 2.35))
+        try model.avoided.add(.street(points: [one, other], stretch: nil, oneWay: false), name: "High Street")
+        #expect(throws: AvoidTrouble.already) {
+            try model.avoided.add(.street(points: [other, one], stretch: nil, oneWay: false), name: "High Street")
+        }
+    }
+
+    @Test func aPlaceWithALongNameIsSavedOnce() throws {
+        let model = try model(Town().service)
+        let long = place(String(repeating: "a", count: 100), 48.86)
+        #expect(model.save(long) && model.save(long))
+        #expect(model.saved.others.count == 1)
+    }
+
+    @Test func aListThatCannotBeReadIsNotWrittenOver() async throws {
+        // A folder in its place: it is there, and no file.
+        let file = corner.folder.appending(path: "shelf/places.json")
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+        let model = try model(Town().service)
+        await model.start()
+        #expect(model.problem == L("saved_places_lost"))
+        #expect(!model.save(museum))
+        #expect(model.saved.all.isEmpty)
+    }
+}

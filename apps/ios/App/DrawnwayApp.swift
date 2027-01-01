@@ -9,7 +9,7 @@ struct DrawnwayApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(model: Self.model) { scene, following in
-                MapView(scene: scene, following: following)
+                MapView(scene: scene, following: following, pressed: Self.model.press)
             }
         }
     }

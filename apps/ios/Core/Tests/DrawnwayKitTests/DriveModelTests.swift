@@ -1,11 +1,47 @@
 import DrawnwayCore
 import Foundation
 import Testing
+import os
 
 @testable import DrawnwayKit
 
+/// The clock of the trips of a test. A second takes a thousandth of one, and on a busy computer far more: while
+/// positions are given one by one it waits for the next, so a slow run is the same trip.
+final class TestClock: Sendable {
+    private struct State {
+        /// What it is behind the real one.
+        var behind: UInt64 = 0
+        /// The moment of the last position given, where it waits.
+        var held: UInt64?
+    }
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    private static var real: UInt64 { clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1000 }
+
+    var nowMs: UInt64 { state.withLock { $0.held ?? Self.real - $0.behind } }
+
+    /// The moment of one more position, a second after the last.
+    func step() -> UInt64 {
+        state.withLock {
+            let next = ($0.held ?? Self.real - $0.behind) + 1000
+            $0.held = next
+            return next
+        }
+    }
+
+    /// Goes on by itself, from where it is.
+    func run() {
+        state.withLock {
+            guard let held = $0.held else { return }
+            $0.behind = Self.real - held
+            $0.held = nil
+        }
+    }
+}
+
 /// Where a test keeps its files and its settings, apart from every other test.
 struct Corner {
+    let clock = TestClock()
     let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
 
     @MainActor var settings: Settings {
@@ -36,8 +72,7 @@ struct Corner {
             shelf: RouteShelf(folder: folder.appending(path: "shelf")),
             roadside: Roadside(folder: folder.appending(path: "roads"), fetch: roads),
             language: "en",
-            // A second of a trip takes a thousandth of one.
-            now: { clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1000 },
+            now: { [clock] in clock.nowMs },
             second: .milliseconds(1),
             positions: positions ?? NoPositions(),
             service: service
@@ -72,8 +107,7 @@ final class NoPositions: PositionSource {
         return place
     }
 
-    func give(_ place: Point, speedMps: Double = 10, bearingDeg: Double = 0) {
-        let now = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1000
+    func give(_ place: Point, speedMps: Double = 10, bearingDeg: Double = 0, at now: UInt64) {
         onFix?(
             LocationFix(
                 lat: place.lat, lng: place.lng, accuracyM: 5, speedMps: speedMps, bearingDeg: bearingDeg, timeMs: now))
@@ -275,7 +309,7 @@ struct DriveModelTests {
         let model = try corner.model(positions: positions)
         await model.open(file: try corner.file())
         await model.go()
-        positions.give(Point(lat: 48.85, lng: 2.35))
+        positions.give(Point(lat: 48.85, lng: 2.35), at: corner.clock.nowMs)
         while !model.signalLost { try await Task.sleep(for: .milliseconds(5)) }
         #expect(model.driving)
         model.stop()

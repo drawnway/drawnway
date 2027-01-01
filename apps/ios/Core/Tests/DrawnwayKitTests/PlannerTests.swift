@@ -280,22 +280,26 @@ struct PlannerTests {
 
     @Test func closingTheSearchLeavesTheRoutesJustAskedFor() async throws {
         let services = Services()
-        let planner = Planner(service: services.service)
+        let planner = Planner(service: services.service, avoided: Avoided(folder: corner.folder))
         planner.text = "museum"
         await planner.search(near: nil)
         let place = try #require(planner.found?.first)
         let options = Settings(store: .standard).routeOptions
         let here = Point(lat: 48.85, lng: 2.35)
-        await planner.routes(from: here, to: place, options: options)
+        await planner.routes(of: Plan(destination: place), from: here, options: options)
         // A second search that does not end at once when it is cancelled.
         let (ends, end) = AsyncStream.makeStream(of: Void.self)
-        await services.before { _ in await Task.detached { for await _ in ends { break } }.value }
+        await services.before { request in
+            if request.httpMethod == "GET" { await Task.detached { for await _ in ends { break } }.value }
+        }
         let search = Task { await planner.search(near: nil) }
         while !planner.searching { try await Task.sleep(for: .milliseconds(1)) }
-        let routes = Task {
-            await planner.routes(from: here, to: place, options: options)
+        var elsewhere = place
+        elsewhere.name = "Another museum"
+        let routes = Task { [elsewhere] in
+            await planner.routes(of: Plan(destination: elsewhere), from: here, options: options)
         }
-        // Asking clears the routes of before.
+        // Asking for another place clears the routes of before.
         while !planner.ways.isEmpty { try await Task.sleep(for: .milliseconds(1)) }
         planner.forgetSearch()
         await services.before(nil)
@@ -314,7 +318,7 @@ struct PlannerTests {
                 asked.yield()
                 await Task.detached { for await _ in ends { break } }.value
                 return (Data(), 429)
-            })
+            }, avoided: Avoided(folder: corner.folder))
         planner.text = "museum"
         let search = Task { await planner.search(near: nil) }
         for await _ in asks { break }

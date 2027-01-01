@@ -12,4 +12,5 @@
     <string name="place_on_map">在地图上查看</string>
     <string name="place_drive">出发</string>
     <string name="place_drive_to">前往%1$s</string>
+    <string name="saved_places_lost">无法读取已保存的地点，请重新添加。</string>
 </resources>

@@ -8,6 +8,8 @@ struct HomePanel: View {
     let whereTo: () -> Void
     let openFile: () -> Void
     let showRoutes: () -> Void
+    let setPlace: (PlaceMark) -> Void
+    let showPlaces: () -> Void
 
     private static let recent = 3
 
@@ -16,6 +18,7 @@ struct HomePanel: View {
             if let kept = model.unfinished { unfinished(kept) }
             Button(action: whereTo) { Label(L("search_where"), systemImage: "magnifyingglass") }
                 .buttonStyle(SideButton())
+            QuickPlaces(model: model, set: setPlace, showAll: showPlaces).buttonStyle(.plain)
             Button(action: openFile) { Label(L("open_route"), systemImage: "square.and.arrow.down") }
                 .buttonStyle(MainButton())
             if model.routes.isEmpty {
@@ -75,6 +78,7 @@ struct RouteLine: View {
 struct RoutePanel: View {
     let model: DriveModel
     let route: OpenRoute
+    let addStop: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -86,7 +90,23 @@ struct RoutePanel: View {
                 Spacer(minLength: 8)
                 RoundButton(text: L("close"), symbol: "xmark") { model.closeRoute() }
             }
+            // Closing stays possible while something is calculated. A start would leave it out.
+            choices.disabled(model.busy)
+        }
+    }
+
+    private var choices: some View {
+        VStack(alignment: .leading, spacing: 14) {
             if model.planner.ways.count > 1 { WayPicker(model: model) }
+            if let street = model.planner.way?.avoidedStreet {
+                VStack(alignment: .leading, spacing: 2) {
+                    Label(L("blocked_ways_through", street), systemImage: "exclamationmark.triangle.fill")
+                        .font(.subheadline.weight(.semibold))
+                    Text(L("avoid_street_still")).font(.footnote).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            StopList(model: model, add: addStop)
             HStack(spacing: 12) {
                 Button(L("start")) { Task { await model.go() } }.buttonStyle(MainButton())
                 Button(L("simulate")) { model.simulate() }.buttonStyle(SideButton())
@@ -101,7 +121,6 @@ struct RoutePanel: View {
                 .accessibilityAddTraits(route.reversed ? .isSelected : [])
             }
         }
-        .disabled(model.loading)
     }
 
     private var facts: String {
@@ -198,15 +217,27 @@ extension Binding {
 
 extension View {
     /// What went wrong, told once, with the way to the settings of the phone where that helps.
-    func problems(_ model: DriveModel) -> some View { modifier(Problems(model: model)) }
+    /// Not by a screen that is under another: it could not show it.
+    func problems(_ model: DriveModel, covered: Bool = false) -> some View {
+        modifier(Problems(model: model, covered: covered))
+    }
 }
 
 private struct Problems: ViewModifier {
-    @Bindable var model: DriveModel
+    let model: DriveModel
+    let covered: Bool
     @Environment(\.openURL) private var openURL
 
+    private var shows: Binding<Bool> {
+        Binding {
+            model.problem != nil && !covered
+        } set: {
+            if !$0, !covered { model.problem = nil }
+        }
+    }
+
     func body(content: Content) -> some View {
-        content.alert(model.problem ?? "", isPresented: .present($model.problem)) {
+        content.alert(model.problem ?? "", isPresented: shows) {
             #if os(iOS)
                 if model.needsSettings, let settings = URL(string: UIApplication.openSettingsURLString) {
                     Button(L("open_app_settings")) {

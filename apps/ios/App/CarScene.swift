@@ -68,9 +68,11 @@ final class CarScreen: NSObject {
         withObservationTracking {
             show(model.carFace, unfinished: model.carUnfinished)
             fillList(model.carRoutes)
+            _ = model.hasCarNotice
         } onChange: { [weak self] in
             Task { @MainActor in self?.watch() }
         }
+        if let notice = model.carNotice() { tell(notice) }
     }
 
     private func show(_ face: CarFace, unfinished: Bool) {

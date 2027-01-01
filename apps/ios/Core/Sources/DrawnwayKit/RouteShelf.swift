@@ -37,7 +37,7 @@ actor RouteShelf {
     /// What the core reads at most, checked before a file is brought into memory.
     static let mostBytes = 16 * 1024 * 1024
 
-    private let folder: URL
+    nonisolated let folder: URL
     private var list: URL { folder.appending(path: "routes.json") }
 
     init(folder: URL) {
@@ -84,7 +84,7 @@ actor RouteShelf {
             turns: Int(info.turns),
             searched: searched
         )
-        try makeFolder()
+        try Self.make(folder)
         try bytes.write(to: path(route.id), options: .atomic)
         routes.insert(route, at: 0)
         try write(routes)
@@ -141,8 +141,8 @@ actor RouteShelf {
 
     private func path(_ id: UUID) -> URL { folder.appending(path: "\(id.uuidString).route") }
 
-    /// The routes show where somebody lives, so they stay out of the backup of the phone.
-    private func makeFolder() throws {
+    /// What is kept shows where somebody lives, so it stays out of the backup of the phone.
+    static func make(_ folder: URL) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var kept = URLResourceValues()
         kept.isExcludedFromBackup = true

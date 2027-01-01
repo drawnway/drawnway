@@ -57,7 +57,7 @@ struct NearbyTests {
     private let corner = Corner()
     private let listed = Listed()
     private let museum = FoundPlace(
-        name: "Museum", detail: "", point: Point(lat: 48.87, lng: 2.35), awayM: nil, isStreet: false,
+        name: "Museum", detail: "", point: Point(lat: 48.8702, lng: 2.3503), awayM: nil, isStreet: false,
         approximate: false)
 
     private func model() throws -> DriveModel {

@@ -214,7 +214,6 @@ pub(crate) fn stretches_of_leg(leg: &Value, shape: &[LatLng]) -> Vec<NamedStretc
         let first = part.get(..2).unwrap_or_default();
         let distance = |index: usize| along.get(index).copied().unwrap_or_default();
         for (key, part) in [("begin_street_names", first), ("street_names", part)] {
-            let last = begin + part.len().saturating_sub(1);
             let names = names(maneuver, key);
             if names.is_empty() {
                 continue;
@@ -226,7 +225,8 @@ pub(crate) fn stretches_of_leg(leg: &Value, shape: &[LatLng]) -> Vec<NamedStretc
                 line: part.to_vec(),
                 ends: false,
                 from: distance(begin),
-                to: distance(last),
+                // A name it is entered by can hold further on. How far is not told.
+                to: distance(end),
             }));
         }
     }

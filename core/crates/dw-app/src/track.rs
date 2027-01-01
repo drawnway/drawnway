@@ -31,8 +31,8 @@ const MOVED_WHILE_PAUSED_M: f64 = 50.0;
 /// A way shorter than this is a parked vehicle and its drifting receiver, not a route.
 const SHORTEST_WAY_M: f64 = 100.0;
 
-/// Past this many stretches seen apart the signal came and went all the way: what is left is
-/// no drive to put together again.
+/// Past this many stretches seen apart the signal came and went all the way: it is no drive to
+/// offer, and only the longest of them are kept.
 const MAX_PARTS: usize = 40;
 
 /// How much of the way was seen.
@@ -148,18 +148,33 @@ impl DrivenTrack {
         }
         if self.apart {
             self.apart = false;
-            if self.earlier.len() + 1 >= MAX_PARTS {
-                self.seen = Seen::Hardly;
-            }
             let seen = std::mem::take(&mut self.points);
-            if self.seen == Seen::InParts {
+            // A position alone is no stretch.
+            if seen.len() >= 2 {
                 self.earlier.push(seen);
+            }
+            if self.earlier.len() >= MAX_PARTS {
+                self.seen = Seen::Hardly;
+                self.leave_shortest_out();
             }
         }
         if self.points.len() >= MAX_POINTS {
             self.reduce();
         }
         self.points.push(position);
+    }
+
+    /// Leaves out the shortest of the stretches before this one. The first stays, since the trip
+    /// began there. A road is looked for between those on either side, as where nobody saw.
+    fn leave_shortest_out(&mut self) {
+        let lengths = self.earlier.iter().map(|part| length_of(part));
+        let shortest = lengths
+            .enumerate()
+            .skip(1)
+            .min_by(|(_, one), (_, other)| one.total_cmp(other));
+        if let Some((index, _)) = shortest {
+            self.earlier.remove(index);
+        }
     }
 
     /// Makes room in a full track by taking out the positions that add nothing to its shape,
@@ -452,6 +467,42 @@ mod tests {
         assert_eq!(parts[1], [out, north_of(out, 200.0)]);
         assert!(track.to_gpx().is_none());
         track.clear();
+        assert_eq!(track.parts(), Vec::<Vec<LatLng>>::new());
+    }
+
+    #[test]
+    fn of_a_way_in_very_many_stretches_the_shortest_are_left_out() {
+        let mut track = DrivenTrack::default();
+        // Each is 100 m, but every third, which is 50 m. The first is one of those.
+        let ends: Vec<(LatLng, LatLng)> = (0..60)
+            .map(|index| {
+                let from = north_of(start(), f64::from(index) * 1_000.0);
+                let length = if index % 3 == 0 { 50.0 } else { 100.0 };
+                (from, north_of(from, length))
+            })
+            .collect();
+        for &(from, to) in &ends {
+            track.record(from, GOOD, true);
+            track.record(to, GOOD, true);
+        }
+        let seen = track.stretches();
+        assert_eq!(seen.len(), MAX_PARTS);
+        // The start and the end of the drive, and no long one missing while a short one is there.
+        assert_eq!(seen[0], [ends[0].0, ends[0].1]);
+        assert_eq!(seen[MAX_PARTS - 1], [ends[59].0, ends[59].1]);
+        let short = seen[1..].iter().filter(|part| length_of(part) < 60.0);
+        assert_eq!(short.count(), 0);
+    }
+
+    #[test]
+    fn what_was_seen_after_a_trip_is_taken_up_again_is_kept() {
+        let mut track = DrivenTrack::default();
+        track.break_off();
+        for from in [0.0, 1_000.0, 2_000.0] {
+            track.record(north_of(start(), from), GOOD, true);
+            track.record(north_of(start(), from + 100.0), GOOD, true);
+        }
+        assert_eq!(track.stretches().len(), 3);
         assert_eq!(track.parts(), Vec::<Vec<LatLng>>::new());
     }
 

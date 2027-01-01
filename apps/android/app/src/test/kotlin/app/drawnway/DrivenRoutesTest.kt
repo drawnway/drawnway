@@ -88,13 +88,15 @@ class DrivenRoutesTest {
     }
 
     @Test
-    fun `one in more pieces than the core gives is not thrown away`() {
-        soFar = List(41) { listOf(Point(0.1 * it, 0.0), Point(0.1 * it, 0.01)) }
+    fun `one in more pieces than the core offers is not thrown away`() {
+        soFar = List(40) { listOf(Point(0.1 * it, 0.0), Point(0.1 * it, 0.01)) }
         ended(DrivenWay.None)
         scope.runCurrent()
 
         assertEquals(NAME, completed.single().name)
         assertEquals(true, completed.single().incomplete)
+        // Each piece is in it from end to end.
+        assertEquals(soFar.flatten(), completed.single().trace.points)
         assertEquals(null, state.value.problem)
     }
 

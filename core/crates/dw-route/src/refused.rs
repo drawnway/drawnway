@@ -391,8 +391,8 @@ impl Refused {
             .roads
             .iter()
             .map(|road| RoadRun {
-                from: road.from,
-                to: road.to,
+                from: road.from.min(MAX_CHECK_M),
+                to: road.to.min(MAX_CHECK_M),
                 names: road.names.clone(),
             })
             .collect();
@@ -432,7 +432,7 @@ fn on_runs<'a>(
             for (from, to) in named {
                 match spans.last_mut() {
                     // A corner matched to the side street does not part one stretch in two.
-                    Some(last) if from - last.1 <= MERGE_GAP_M => last.1 = to,
+                    Some(last) if from - last.1 <= MERGE_GAP_M => last.1 = last.1.max(to),
                     _ => spans.push((from, to)),
                 }
             }
@@ -923,15 +923,17 @@ mod tests {
         assert!((problem.to.get() - 445.0).abs() <= SPACING_M);
     }
 
-    /// Two legs east, 1 km each, both on High Street.
-    fn along_high_street() -> RoadChoice {
-        let leg = |from: f64| {
-            let shape = Polyline::new(vec![p(0.0, from), p(0.0, from + 0.009)]).unwrap();
-            json!({"shape": dw_geo::encode(shape.points(), 6).unwrap(),
-                   "maneuvers": [{"street_names": ["HIGH street"],
-                                  "begin_shape_index": 0, "end_shape_index": 1}]})
+    /// Two legs east, 1 km each. Only the second names its roads, in `names`.
+    fn two_legs(names: &Value) -> RoadChoice {
+        let shape = |from: f64| {
+            let points = [0.0, 0.0001, 0.009].map(|on| p(0.0, from + on));
+            dw_geo::encode(&points, 6).unwrap()
         };
-        let answer = json!({"trip": {"legs": [leg(0.0), leg(0.009)]}});
+        let mut road = json!({"begin_shape_index": 0, "end_shape_index": 2});
+        let all = road.as_object_mut().unwrap();
+        all.extend(names.as_object().unwrap().clone());
+        let answer = json!({"trip": {"legs": [
+            {"shape": shape(0.0)}, {"shape": shape(0.009), "maneuvers": [road]}]}});
         let options = crate::RouteOptions::default();
         crate::road_choices(answer.to_string().as_bytes(), None, &[], options)
             .unwrap()
@@ -940,19 +942,32 @@ mod tests {
 
     #[test]
     fn a_calculated_route_is_held_against_parts_of_streets() {
-        let way = along_high_street();
+        let high_street = json!({"street_names": ["HIGH street"]});
+        let way = two_legs(&high_street);
         let part = |one_way, from, to| {
             let line = Polyline::new(vec![p(0.0, from), p(0.0, to)]).unwrap();
             street("High Street", Some(line), one_way)
         };
         // On the second leg, so that the legs are put one after the other.
-        let found = list(vec![part(false, 0.012, 0.014)]).parts_on(&way);
-        let [problem] = found.as_slice() else {
-            panic!("{found:?}");
+        let found_on = |way: &RoadChoice, entry: RefusedEntry| {
+            let found = list(vec![entry]).parts_on(way);
+            let [problem] = found.as_slice() else {
+                panic!("{found:?}");
+            };
+            assert_eq!(problem.refused, Some(1));
+            assert!((problem.from.get() - 1_334.0).abs() <= SPACING_M);
+            assert!((problem.to.get() - 1_557.0).abs() <= SPACING_M);
         };
-        assert_eq!(problem.refused, Some(1));
-        assert!((problem.from.get() - 1_334.0).abs() <= SPACING_M);
-        assert!((problem.to.get() - 1_557.0).abs() <= SPACING_M);
+        found_on(&way, part(false, 0.012, 0.014));
+        // A road that has the name only where it is entered, or there too, goes on all the same.
+        let entered = json!({"begin_street_names": ["High Street"], "street_names": ["Ring Road"]});
+        found_on(&two_legs(&entered), part(false, 0.012, 0.014));
+        let twice = json!({"begin_street_names": ["High Street"], "street_names": ["High Street"]});
+        found_on(&two_legs(&twice), part(false, 0.012, 0.014));
+        // A part with no name is known by where it lies.
+        let mut unnamed = part(false, 0.012, 0.014);
+        unnamed.name = None;
+        found_on(&two_legs(&json!({})), unnamed);
 
         // Only the other way, another street at the same place, and a whole street.
         let mut other = part(false, 0.012, 0.014);

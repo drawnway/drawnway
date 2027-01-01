@@ -69,10 +69,16 @@ class WayBackAskTest {
         val entry = RefusedEntry(1u, "High Street", true, part)
         val met = RouteProblem(ProblemKind.REFUSED_STREET, 0.0, 100.0, here, "High Street", listOf(here, there), 1u)
         val way = RoadChoice(ByteArray(0), listOf(here, there), 60.0, 100.0, false, false, emptyList(), refusedParts = listOf(met))
+        val parts = mutableListOf<List<RefusedEntry>>()
         val told = { list: RefusedEntry ->
             val asked = UiState(refused = listOf(list)).wayBackChoices()
             val off = OffRefused({ listOf(list) }, find = { _, _ -> emptyList() })
-            asked.off.streets to off.enteredBy(byteArrayOf(), asked, WayBackRead({ emptyList() }, { _, _ -> way }))
+            asked.off.streets to
+                off.enteredBy(
+                    byteArrayOf(),
+                    asked,
+                    WayBackRead({ emptyList() }, { _, with -> way.also { parts += with.refused.partsOfStreets() } }),
+                )
         }
 
         val byName = AvoidedStreet("High Street", emptyList(), emptyList())
@@ -81,6 +87,7 @@ class WayBackAskTest {
         val unnamed = entry.copy(name = null)
         assertEquals(1u, told(unnamed).second.single().refused)
         assertEquals(emptyList<AvoidedStreet>(), told(unnamed).first)
+        assertEquals(listOf(listOf(entry), listOf(unnamed), listOf(unnamed)), parts)
     }
 
     @Test

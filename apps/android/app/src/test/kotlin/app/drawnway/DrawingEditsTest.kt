@@ -76,6 +76,15 @@ class DrawingEditsTest {
                     .dropLast(1)
             assertEquals(List(MAX_STOPS) { true } + false, between.map { it.stop })
         }
+        // The other end goes inside when the route is begun from somewhere else.
+        val marked = drawn(*points.toTypedArray()).toggleStop(0)
+        val fromStart =
+            points.indices
+                .drop(1)
+                .dropLast(1)
+                .fold(marked) { drawing, index -> drawing.toggleStop(index) }
+        val joined = fromStart.joined(Spot(TOWER), join = null).trace.spots
+        assertEquals(listOf(false) + List(MAX_STOPS) { true }, joined.drop(1).dropLast(1).map { it.stop })
     }
 
     @Test

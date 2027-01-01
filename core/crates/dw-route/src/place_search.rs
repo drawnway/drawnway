@@ -391,7 +391,8 @@ fn candidate(feature: &Value, wanted: &Wanted, around: Option<LatLng>) -> Option
                 kind,
                 "highway" | "leisure" | "landuse" | "natural" | "waterway" | "place" | "railway"
             ))
-        .then(|| kind.to_owned()),
+        .then(|| kind.to_owned())
+        .or_else(|| (value == "train_station").then(|| "railway".to_owned())),
         city: of("city").map(str::to_owned),
         away: around.map(|around| around.distance_to(place.position)),
         place,
@@ -461,6 +462,10 @@ pub fn meant_word(typed: &str, uses: u32, known: &[(String, u32)]) -> Option<Str
 fn same_place(a: &Candidate, b: &Candidate) -> bool {
     let apart = a.place.position.distance_to(b.place.position).get();
     let near = match &a.part_of {
+        // The stops of a street, one on each side: nothing on the screen tells them apart.
+        _ if a.kind == Kind::Stop && b.kind == Kind::Stop && a.place.detail == b.place.detail => {
+            SAME_STATION_M
+        }
         Some(kind) if a.part_of == b.part_of && kind == "railway" => SAME_STATION_M,
         Some(_) if a.part_of == b.part_of => SAME_PLACE_M,
         _ => SAME_SPOT_M,
@@ -765,6 +770,27 @@ mod tests {
             feature("Museum", "A", station, (-23.5820, -46.6560)),
         ];
         assert_eq!(names(&found, "museum", here()).len(), 2);
+    }
+
+    #[test]
+    fn the_building_of_a_station_and_the_stops_on_both_sides_of_a_street_are_not_told_twice() {
+        let stop = ("highway", "bus_stop");
+        let found = [
+            feature("Museum", "A", ("railway", "station"), (-23.5620, -46.6560)),
+            feature(
+                "Museum",
+                "A",
+                ("building", "train_station"),
+                (-23.5625, -46.6570),
+            ),
+            feature("Museum Square", "A", stop, (-23.5630, -46.6560)),
+            feature("Museum Square", "A", stop, (-23.5645, -46.6560)),
+            feature("Museum Square", "A", stop, (-23.5745, -46.6560)),
+        ];
+        assert_eq!(
+            names(&found, "museum", here()),
+            ["Museum", "Museum Square", "Museum Square"]
+        );
     }
 
     #[test]

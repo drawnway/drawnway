@@ -8,6 +8,8 @@ struct HomePanel: View {
     let whereTo: () -> Void
     let openFile: () -> Void
     let showRoutes: () -> Void
+    let setPlace: (PlaceMark) -> Void
+    let showPlaces: () -> Void
 
     private static let recent = 3
 
@@ -16,6 +18,7 @@ struct HomePanel: View {
             if let kept = model.unfinished { unfinished(kept) }
             Button(action: whereTo) { Label(L("search_where"), systemImage: "magnifyingglass") }
                 .buttonStyle(SideButton())
+            QuickPlaces(model: model, set: setPlace, showAll: showPlaces).buttonStyle(.plain)
             Button(action: openFile) { Label(L("open_route"), systemImage: "square.and.arrow.down") }
                 .buttonStyle(MainButton())
             if model.routes.isEmpty {
@@ -75,6 +78,7 @@ struct RouteLine: View {
 struct RoutePanel: View {
     let model: DriveModel
     let route: OpenRoute
+    let addStop: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -87,6 +91,15 @@ struct RoutePanel: View {
                 RoundButton(text: L("close"), symbol: "xmark") { model.closeRoute() }
             }
             if model.planner.ways.count > 1 { WayPicker(model: model) }
+            if let avoided = model.planner.way?.choice.stillAlong.first {
+                VStack(alignment: .leading, spacing: 2) {
+                    Label(L("blocked_ways_through", avoided.street), systemImage: "exclamationmark.triangle.fill")
+                        .font(.subheadline.weight(.semibold))
+                    Text(L("avoid_street_still")).font(.footnote).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            StopList(model: model, add: addStop)
             HStack(spacing: 12) {
                 Button(L("start")) { Task { await model.go() } }.buttonStyle(MainButton())
                 Button(L("simulate")) { model.simulate() }.buttonStyle(SideButton())

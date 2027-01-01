@@ -8,6 +8,8 @@ enum RoadProblem: Error, Equatable {
     /// It refused the app, or was asked too often. It is left alone for a while.
     case refused
     case noWay, noRoad, tooFar, nothing
+    /// There is a way, and only through what the driver avoids.
+    case noWayAround
 
     /// What the router calls each trouble, by the number it gives.
     init(routerCode: Int?) {
@@ -25,6 +27,7 @@ enum RoadProblem: Error, Equatable {
         case .unreachable, .refused, .nothing: L("error_road_service")
         case .noWay, .noRoad: L("error_no_road")
         case .tooFar: L("error_too_far")
+        case .noWayAround: L("error_no_road_around")
         }
     }
 }
@@ -69,11 +72,16 @@ actor RoadService {
     /// Places by name. The service is told only roughly where `near` is: it needs the region, not the driver.
     func places(_ text: String, near: Point?, language: String) async throws -> Data {
         let code = Locale(identifier: language).language.languageCode?.identifier ?? ""
-        var items = [
+        let items = [
             URLQueryItem(name: "q", value: text),
             URLQueryItem(name: "limit", value: String(Self.placesAsked)),
             URLQueryItem(name: "lang", value: Self.searchLanguages.contains(code) ? code : "default"),
         ]
+        return try await search(items, near: near)
+    }
+
+    private func search(_ asked: [URLQueryItem], near: Point?) async throws -> Data {
+        var items = asked
         if let near {
             items.append(URLQueryItem(name: "lat", value: Self.rough(near.lat)))
             items.append(URLQueryItem(name: "lon", value: Self.rough(near.lng)))
@@ -87,8 +95,39 @@ actor RoadService {
         return try await answer(.search, URLRequest(url: url))
     }
 
-    /// Calculates a route from a request the core wrote.
-    func route(_ body: String) async throws -> Data { try await router("route", body) }
+    /// The streets of a name, all over, the ones near first.
+    func streets(_ name: String, near: Point?) async throws -> Data {
+        try await streets(name, near: near, limit: 20, more: [])
+    }
+
+    /// Every stretch of one street around a point of it.
+    func stretches(_ name: String, around: Point) async throws -> Data {
+        let half = 0.135
+        let corners = [around.lng - half, around.lat - half, around.lng + half, around.lat + half]
+        let box = corners.map { String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), $0) }
+        return try await streets(
+            name, near: around, limit: 50,
+            more: [
+                URLQueryItem(name: "dedupe", value: "0"),
+                URLQueryItem(name: "bbox", value: box.joined(separator: ",")),
+            ])
+    }
+
+    private func streets(_ name: String, near: Point?, limit: Int, more: [URLQueryItem]) async throws -> Data {
+        try await search(
+            [
+                URLQueryItem(name: "q", value: name),
+                URLQueryItem(name: "limit", value: String(limit)),
+                URLQueryItem(name: "lang", value: "default"),
+                URLQueryItem(name: "osm_tag", value: "highway"),
+                URLQueryItem(name: "layer", value: "street"),
+            ] + more, near: near)
+    }
+
+    /// Calculates a route from a request the core wrote. The stops can be put in the order that makes the trip shortest.
+    func route(_ body: String, bestOrder: Bool = false) async throws -> Data {
+        try await router(bestOrder ? "optimized_route" : "route", body)
+    }
 
     /// The roads under a line, with what is known of them.
     func match(_ body: String) async throws -> Data { try await router("trace_attributes", body) }
@@ -175,7 +214,10 @@ extension RoadService {
         #if DEBUG
             guard let folder = ProcessInfo.processInfo.environment["DW_ANSWERS"] else { return nil }
             return RoadService(between: 0) { request in
-                let name = request.httpMethod == "POST" ? "\(request.url?.lastPathComponent ?? "").json" : "places.json"
+                let asksStreets = request.url?.query()?.contains("osm_tag=highway") == true
+                let name =
+                    request.httpMethod == "POST"
+                    ? "\(request.url?.lastPathComponent ?? "").json" : asksStreets ? "streets.json" : "places.json"
                 return (try Data(contentsOf: URL(filePath: folder).appending(path: name)), 200)
             }
         #else

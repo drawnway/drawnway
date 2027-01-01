@@ -2,8 +2,8 @@ import DrawnwayCore
 import SwiftUI
 
 struct SettingsSheet: View {
+    let model: DriveModel
     @Bindable var settings: Settings
-    let allowLookups: (Bool) -> Void
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -37,7 +37,7 @@ struct SettingsSheet: View {
                         isOn: Binding {
                             settings.lookups == true
                         } set: {
-                            allowLookups($0)
+                            model.allowLookups($0)
                         })
                 } header: {
                     Text(L("settings_alerts"))
@@ -53,6 +53,7 @@ struct SettingsSheet: View {
                     Toggle(L("route_avoid_highways"), isOn: $settings.avoidHighways)
                     Toggle(L("route_avoid_ferries"), isOn: $settings.avoidFerries)
                     Toggle(L("route_avoid_unpaved"), isOn: $settings.avoidUnpaved)
+                    NavigationLink(L("refused_list_title")) { AvoidedPage(model: model) }
                 } header: {
                     Text(L("route_style"))
                 } footer: {

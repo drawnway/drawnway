@@ -13,7 +13,7 @@ final class WayBack {
                 switch trouble {
                 case .unreachable: .offline
                 case .refused, .nothing: .service
-                case .noWay, .noRoad, .tooFar: .noWay
+                case .noWay, .noRoad, .tooFar, .noWayAround: .noWay
                 }
         }
 
@@ -41,6 +41,8 @@ final class WayBack {
     @ObservationIgnored private let service: RoadService
     @ObservationIgnored private let now: () -> UInt64
     @ObservationIgnored private let options: () -> RouteOptions
+    /// What the driver avoids.
+    @ObservationIgnored private let off: () -> KeptOff
     /// The driver tapped, before the request under way or during it: they are told how it ends.
     @ObservationIgnored private var awaited = false
     @ObservationIgnored private var work: Task<Void, Never>?
@@ -48,11 +50,15 @@ final class WayBack {
     /// How long a second request may take. The driver goes on meanwhile.
     private static let secondAsk: Duration = .seconds(4)
 
-    init(core: Core, service: RoadService, now: @escaping () -> UInt64, options: @escaping () -> RouteOptions) {
+    init(
+        core: Core, service: RoadService, now: @escaping () -> UInt64, options: @escaping () -> RouteOptions,
+        off: @escaping () -> KeptOff
+    ) {
         self.core = core
         self.service = service
         self.now = now
         self.options = options
+        self.off = off
     }
 
     func ask() { start(tapped: true) }
@@ -110,7 +116,7 @@ final class WayBack {
     private func pathBack() async -> Result<[Point], Nothing> {
         guard let body = request(past: nil) else { return .failure(Nothing(problem: .noWay)) }
         do {
-            let first = try await service.route(body)
+            let first = try await firstAnswer(body)
             let better = await withNoLoop(first)
             try Task.checkCancellation()
             let taken =
@@ -131,9 +137,20 @@ final class WayBack {
         }
     }
 
+    /// The line itself can run along a street the driver avoids, or they stand on one: then the way is through it.
+    private func firstAnswer(_ body: String) async throws -> Data {
+        do {
+            return try await service.route(body)
+        } catch let trouble as RoadProblem where trouble == .noWay || trouble == .noRoad {
+            guard let through = request(past: nil, through: true), through != body else { throw trouble }
+            return try await service.route(through)
+        }
+    }
+
     /// What to ask with. Nothing when the driver is not off a route.
-    private func request(past: Double?) -> String? {
-        try? core.wayBackRequest(options: options(), off: KeptOff(points: [], streets: []), pastM: past)
+    private func request(past: Double?, through: Bool = false) -> String? {
+        let off = through ? KeptOff(points: [], streets: []) : off()
+        return try? core.wayBackRequest(options: options(), off: off, pastM: past)
     }
 
     /// A way that goes round the block to come to the line from behind is asked for once more, to

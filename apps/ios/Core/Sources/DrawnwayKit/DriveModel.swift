@@ -54,6 +54,10 @@ public final class DriveModel {
 
     public let settings: Settings
     let planner: Planner
+    let saved: SavedPlaces
+    let avoided: Avoided
+    /// A place pressed on the map, to choose what to do with it.
+    var pressed: Point?
     let wayBack: WayBack
 
     @ObservationIgnored private let core: Core
@@ -106,9 +110,16 @@ public final class DriveModel {
         self.now = now
         self.second = second
         self.positions = positions ?? Positions()
-        planner = Planner(service: service, language: language)
+        saved = SavedPlaces(folder: shelf.folder)
+        let avoided = Avoided(folder: shelf.folder)
+        self.avoided = avoided
+        planner = Planner(service: service, avoided: avoided, language: language)
         core = try Core(languageTag: language)
-        wayBack = WayBack(core: core, service: service, now: now) { settings.routeOptions }
+        wayBack = WayBack(core: core, service: service, now: now) {
+            settings.routeOptions
+        } off: {
+            KeptOff(points: avoided.spots, streets: avoided.streets)
+        }
         limits = RoadLimits(core: core, service: service, shelf: shelf, now: now)
         wayBack.handOn = { [weak self] in self?.take($0) }
         wayBack.reroutes = { [weak self] in self?.drive?.reroutes == true }
@@ -128,6 +139,8 @@ public final class DriveModel {
         guard !started else { return }
         started = true
         locationAllowed = positions.access == .allowed || positions.access == .approximate
+        if !saved.load() { problem = L("error_library") }
+        if !avoided.load() { problem = L("refused_list_lost") }
         await refresh()
         if let trip = settings.underway { unfinished = routes.first { $0.id == trip.route } }
         if unfinished == nil { settings.underway = nil }
@@ -343,8 +356,13 @@ public final class DriveModel {
             return .noWay
         }
         do {
+            // Through the stops still ahead, and not those already made.
+            let stops = before.info.stops.suffix(Int(drive?.stopsLeft ?? 0))
+                .map { Stop(id: UUID(), name: "", point: $0) }
             let ways = try await planner.ways(
-                from: here, heading: core.offRouteHeading(), to: end, name: before.name, options: settings.routeOptions)
+                from: here, heading: core.offRouteHeading(), through: stops, to: end, name: before.name,
+                options: settings.routeOptions
+            ).ways
             // Stopped, and perhaps started again: that trip did not ask.
             guard !Task.isCancelled, let way = ways.first else { return .noWay }
             var done = false

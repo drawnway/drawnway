@@ -66,7 +66,8 @@ public struct RootView<Map: View>: View {
     @State private var waiting: URL?
     @State private var following = true
     @State private var picking = false
-    @State private var searching = false
+    @State private var looking: PlacePurpose?
+    @State private var showsPlaces = false
     @State private var showsRoutes = false
     @State private var showsSettings = false
     @State private var top = 0.0
@@ -119,11 +120,13 @@ public struct RootView<Map: View>: View {
             if beside { cardsBeside } else { cardsOver }
         }
         .sheet(isPresented: $showsRoutes) { RoutesSheet(model: model) }
-        .sheet(isPresented: $searching, onDismiss: model.planner.forgetSearch) {
-            PlacesSheet(model: model, planner: model.planner)
+        .sheet(item: $looking, onDismiss: model.planner.forgetSearch) {
+            PlacesSheet(model: model, planner: model.planner, purpose: $0)
         }
+        .sheet(isPresented: $showsPlaces) { SavedPlacesSheet(model: model) }
+        .modifier(PressedPlace(model: model))
         .sheet(isPresented: $showsSettings) {
-            SettingsSheet(settings: model.settings, allowLookups: model.allowLookups)
+            SettingsSheet(model: model, settings: model.settings)
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: Self.fileTypes) { picked in
             if case .success(let file) = picked { open(file) }
@@ -234,11 +237,12 @@ public struct RootView<Map: View>: View {
         } else if let totals = model.arrived {
             ArrivalPanel(totals: totals, units: model.settings.units) { model.closeArrival() }
         } else if let route = model.route {
-            RoutePanel(model: model, route: route)
+            RoutePanel(model: model, route: route) { looking = .stop }
         } else {
             HomePanel(
-                model: model, whereTo: { searching = true }, openFile: { picking = true },
-                showRoutes: { showsRoutes = true })
+                model: model, whereTo: { looking = .go }, openFile: { picking = true },
+                showRoutes: { showsRoutes = true }, setPlace: { looking = .save($0) },
+                showPlaces: { showsPlaces = true })
         }
     }
 
@@ -271,5 +275,31 @@ struct MapCredit: View {
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
             .background(.white.opacity(0.75), in: .rect(cornerRadius: 4))
+    }
+}
+
+/// What can be done with a place pressed on the map.
+private struct PressedPlace: ViewModifier {
+    @Bindable var model: DriveModel
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(
+            L("refused_list_ask_title"), isPresented: .present($model.pressed), titleVisibility: .visible,
+            presenting: model.pressed
+        ) { spot in
+            let place = FoundPlace(
+                name: spot.text, detail: "", point: spot, awayM: nil, isStreet: false, approximate: false)
+            Button(L("place_drive")) { Task { await model.routes(to: place) } }
+            if model.planner.plan?.takesStops == true {
+                Button(L("stop_add_here")) { Task { await model.addStop(place) } }
+            }
+            Button(L("save")) { model.save(place) }
+            Button(L("place_set_home")) { model.save(place, as: .home) }
+            Button(L("place_set_work")) { model.save(place, as: .work) }
+            Button(L("refused_list_never_here"), role: .destructive) { Task { await model.avoid(spot: spot) } }
+            Button(L("cancel"), role: .cancel) {}
+        } message: {
+            Text($0.text)
+        }
     }
 }

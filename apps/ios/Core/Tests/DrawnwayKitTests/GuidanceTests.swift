@@ -13,7 +13,7 @@ struct GuidanceTests {
     private let positions = NoPositions()
     private let away = Point(lat: 48.8509, lng: 2.3530)
 
-    private static let back = """
+    private nonisolated static let back = """
         {"trip":{"legs":[{"shape":"\(Services.shape([(48.8509, 2.3530), (48.8527, 2.3530), (48.8527, 2.35)]))",
         "summary":{"time":60,"length":0.4}}],"summary":{"time":60,"length":0.4}}}
         """
@@ -111,6 +111,46 @@ struct GuidanceTests {
         // It took the place of the one before, and is the one to go on with.
         #expect(model.routes.map(\.name) == ["Museum"])
         #expect(settings.underway?.route == model.routes.first?.id)
+        model.stop()
+    }
+
+    @Test func aStopStillAheadIsKeptWhenTheRouteIsCalculatedAgain() async throws {
+        let services = Services()
+        let model = try corner.model(positions: positions, service: services.service)
+        try await toTheMuseum(model)
+        // One part to the stop, and one from it.
+        await services.send(
+            """
+            {"trip":{"legs":[{"shape":"\(Services.shape([(48.85, 2.35), (48.865, 2.35)]))",
+            "summary":{"time":200,"length":1.7}},{"shape":"\(Services.shape([(48.865, 2.35), (48.87, 2.35)]))",
+            "summary":{"time":100,"length":0.5}}],"summary":{"time":300,"length":2.2}}}
+            """)
+        await model.addStop(
+            FoundPlace(
+                name: "Bakery", detail: "", point: Point(lat: 48.865, lng: 2.35), awayM: nil, isStreet: false,
+                approximate: false))
+        #expect(model.route?.info.stops.count == 1)
+        let asked = await services.asked.count
+        try await leave(model, to: { true })
+        try await wait(model) { await services.asked.count > asked }
+        let body = String(decoding: await services.asked[asked].httpBody ?? Data(), as: UTF8.self)
+        #expect(body.contains("48.865"))
+        model.stop()
+    }
+
+    @Test func aDriverOnAnAvoidedStreetIsStillLedBack() async throws {
+        // No way while anything is to be avoided.
+        let model = try corner.model(
+            positions: positions,
+            service: RoadService(between: 0) { request in
+                let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+                return body.contains("exclude_locations")
+                    ? (Data(#"{"error_code":442}"#.utf8), 400) : (Data(Self.back.utf8), 200)
+            })
+        await model.avoid(spot: away)
+        try await leave(model)
+        try await wait(model) { model.drive?.wayBack == true }
+        #expect(!model.wayBack.path.isEmpty)
         model.stop()
     }
 

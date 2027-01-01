@@ -481,8 +481,10 @@ dependencies = [
  "dw-route",
  "fluent-bundle",
  "fluent-syntax",
+ "serde_json",
  "thiserror",
  "unic-langid",
+ "zip",
 ]
 
 [[package]]

@@ -12,8 +12,10 @@ publish.workspace = true
 dw-geo.workspace = true
 dw-route.workspace = true
 fluent-bundle.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 unic-langid.workspace = true
+zip.workspace = true
 
 [dev-dependencies]
 fluent-syntax.workspace = true

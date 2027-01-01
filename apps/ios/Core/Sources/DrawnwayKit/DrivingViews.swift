@@ -186,7 +186,7 @@ struct DrivePanel: View {
                     symbol: model.paused ? "play.fill" : "pause.fill"
                 ) { model.paused ? model.resume() : model.pause() }
                 Button(L("stop")) { if model.simulated { model.stop() } else { ending = true } }
-                    .buttonStyle(MainButton())
+                    .buttonStyle(SideButton())
             }
         }
         .confirmationDialog(L("end_trip_title"), isPresented: $ending, titleVisibility: .visible) {

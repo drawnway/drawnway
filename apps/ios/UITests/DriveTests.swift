@@ -1,3 +1,4 @@
+import CoreLocation
 import XCTest
 
 /// Opens the app as a driver does, and keeps a picture of every screen.
@@ -16,7 +17,7 @@ final class DriveTests: XCTestCase {
     }
 
     private func picture(_ name: String) {
-        let kept = XCTAttachment(screenshot: app.screenshot())
+        let kept = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         kept.name = name
         kept.lifetime = .keepAlways
         add(kept)
@@ -69,6 +70,79 @@ final class DriveTests: XCTestCase {
         tap("Stop")
         XCTAssertTrue(app.buttons["Simulate route"].waitForExistence(timeout: 5))
         picture("6b-stopped")
+    }
+
+    /// The phone is in the pocket or shows another app: the trip goes on to its end.
+    /// The last position is far from the route, so only what was heard meanwhile can have arrived.
+    func testATripGoesOnWhileAnotherAppIsOpen() throws {
+        let line = try sampleLine()
+        place(line[0], toward: line[1])
+        launch("en-US", ["-agreed", "4", "-lookups", "NO"])
+        tap("See a simulated trip")
+        tap("Start")
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
+        if allow.waitForExistence(timeout: 10) { allow.tap() }
+        XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 20))
+        XCTAssertTrue(sees("mph"))
+        picture("9-real-trip")
+
+        XCUIDevice.shared.press(.home)
+        for (from, to) in zip(line, line.dropFirst()) {
+            place(from, toward: to)
+            Thread.sleep(forTimeInterval: 1)
+        }
+        for _ in 0..<5 {
+            place(line[line.count - 1], toward: line[line.count - 1])
+            Thread.sleep(forTimeInterval: 1)
+        }
+        XCTAssertNotEqual(app.state, .runningForeground)
+        picture("10-in-the-background")
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 48.9, longitude: 2.5))
+        Thread.sleep(forTimeInterval: 2)
+        app.activate()
+        XCTAssertTrue(sees("You have arrived"))
+        picture("11-arrived")
+    }
+
+    private static let metersPerSecond = 30.0
+
+    private func place(_ here: CLLocation, toward next: CLLocation) {
+        let north = next.coordinate.latitude - here.coordinate.latitude
+        let squeeze = cos(here.coordinate.latitude * .pi / 180)
+        let east = (next.coordinate.longitude - here.coordinate.longitude) * squeeze
+        let course = (atan2(east, north) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
+        XCUIDevice.shared.location = XCUILocation(
+            location: CLLocation(
+                coordinate: here.coordinate, altitude: 35, horizontalAccuracy: 5, verticalAccuracy: 5, course: course,
+                speed: Self.metersPerSecond, timestamp: Date()))
+    }
+
+    /// The sample trip, one place for each second of it.
+    private func sampleLine() throws -> [CLLocation] {
+        let file = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../android/app/src/main/assets/samples/paris.gpx").standardized
+        let text = try String(contentsOf: file, encoding: .utf8)
+        let corners = text.matches(of: /<trkpt lat="([-0-9.]+)" lon="([-0-9.]+)"/).compactMap { found in
+            zip2(Double(found.1), Double(found.2)).map { CLLocation(latitude: $0, longitude: $1) }
+        }
+        XCTAssertGreaterThan(corners.count, 1)
+        var line = [corners[0]]
+        for corner in corners.dropFirst() {
+            while let last = line.last, last.distance(from: corner) > Self.metersPerSecond {
+                let share = Self.metersPerSecond / last.distance(from: corner)
+                let (a, b) = (last.coordinate, corner.coordinate)
+                line.append(
+                    CLLocation(
+                        latitude: a.latitude + (b.latitude - a.latitude) * share,
+                        longitude: a.longitude + (b.longitude - a.longitude) * share))
+            }
+        }
+        return line + [corners[corners.count - 1]]
+    }
+
+    private func zip2(_ a: Double?, _ b: Double?) -> (Double, Double)? {
+        guard let a, let b else { return nil }
+        return (a, b)
     }
 
     func testTheScreensInPortugueseAtNightWithLargeLetters() {

@@ -152,8 +152,8 @@ trip drives a sample route with the voice on.
 Early development, no app release yet: build it from source (see [Build](#build)). In progress:
 rules for license plate restrictions by city, red light and average speed data, wider coverage
 of the color-blind option, more regions to download. An iPhone
-app is being built: it opens, keeps and drives a drawn route, with no search yet. Not there yet:
-live traffic.
+app is being built: it opens, keeps and drives a drawn route, and finds places and routes to them.
+Not there yet: live traffic.
 
 Open work is tracked in [issues](https://github.com/drawnway/drawnway/issues), and questions are
 welcome in [discussions](https://github.com/drawnway/drawnway/discussions).

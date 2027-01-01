@@ -8,6 +8,8 @@ public struct MapScene: Equatable {
     public var route: RouteInfo?
     public var drive: DriveState?
     public var marks: RoadMarks?
+    /// The other routes offered to the same place.
+    public var others: [[DrawnwayCore.Point]] = []
     public var night = false
     public var northUp = false
     /// Where the phone is can be shown: the driver allowed it.
@@ -32,6 +34,7 @@ public struct RootView<Map: View>: View {
     @State private var waiting: URL?
     @State private var following = true
     @State private var picking = false
+    @State private var searching = false
     @State private var showsRoutes = false
     @State private var showsSettings = false
     @State private var top = 0.0
@@ -84,6 +87,9 @@ public struct RootView<Map: View>: View {
             if beside { cardsBeside } else { cardsOver }
         }
         .sheet(isPresented: $showsRoutes) { RoutesSheet(model: model) }
+        .sheet(isPresented: $searching, onDismiss: model.planner.forgetSearch) {
+            PlacesSheet(model: model, planner: model.planner)
+        }
         .sheet(isPresented: $showsSettings) {
             SettingsSheet(settings: model.settings, allowLookups: model.allowLookups)
         }
@@ -178,8 +184,9 @@ public struct RootView<Map: View>: View {
             ScrollView { now }
         }
         .overlay {
-            if model.loading {
-                ProgressView(L("loading_route")).padding().background(.regularMaterial, in: .capsule)
+            if model.busy {
+                ProgressView(model.loading ? L("loading_route") : L("road_finding")).padding().background(
+                    .regularMaterial, in: .capsule)
             }
         }
         .padding(16)
@@ -201,7 +208,9 @@ public struct RootView<Map: View>: View {
         } else if let route = model.route {
             RoutePanel(model: model, route: route)
         } else {
-            HomePanel(model: model, openFile: { picking = true }, showRoutes: { showsRoutes = true })
+            HomePanel(
+                model: model, whereTo: { searching = true }, openFile: { picking = true },
+                showRoutes: { showsRoutes = true })
         }
     }
 
@@ -210,6 +219,9 @@ public struct RootView<Map: View>: View {
         scene.route = model.route?.info
         scene.drive = model.drive
         scene.marks = model.marks
+        if !model.driving {
+            scene.others = model.planner.ways.filter { $0.id != model.planner.chosen }.map(\.choice.line)
+        }
         scene.night = (chosenScheme ?? systemScheme) == .dark
         scene.showsHere = model.locationAllowed
         scene.hereAsked = model.hereAsked

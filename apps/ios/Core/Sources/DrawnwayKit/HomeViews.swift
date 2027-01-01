@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 /// The ways to start: a file, or a route already here.
 struct HomePanel: View {
     let model: DriveModel
+    let whereTo: () -> Void
     let openFile: () -> Void
     let showRoutes: () -> Void
 
@@ -13,6 +14,8 @@ struct HomePanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let kept = model.unfinished { unfinished(kept) }
+            Button(action: whereTo) { Label(L("search_where"), systemImage: "magnifyingglass") }
+                .buttonStyle(SideButton())
             Button(action: openFile) { Label(L("open_route"), systemImage: "square.and.arrow.down") }
                 .buttonStyle(MainButton())
             if model.routes.isEmpty {
@@ -29,7 +32,7 @@ struct HomePanel: View {
                 Button(L("your_routes"), action: showRoutes).buttonStyle(SideButton())
             }
         }
-        .disabled(model.loading)
+        .disabled(model.busy)
     }
 
     private func unfinished(_ kept: KeptRoute) -> some View {
@@ -83,6 +86,7 @@ struct RoutePanel: View {
                 Spacer(minLength: 8)
                 RoundButton(text: L("close"), symbol: "xmark") { model.closeRoute() }
             }
+            if model.planner.ways.count > 1 { WayPicker(model: model) }
             HStack(spacing: 12) {
                 Button(L("start")) { Task { await model.go() } }.buttonStyle(MainButton())
                 Button(L("simulate")) { model.simulate() }.buttonStyle(SideButton())

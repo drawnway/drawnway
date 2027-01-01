@@ -10,6 +10,8 @@ public struct OpenRoute: Equatable, Sendable {
     public let name: String
     public let reversed: Bool
     public let info: RouteInfo
+    /// Calculated to a place here, and not kept before it is driven.
+    var way: Data?
 }
 
 /// The app from the outside: what is open, where the trip is, and everything the driver can do.
@@ -24,7 +26,10 @@ public final class DriveModel {
     public private(set) var driving = false
     /// How many routes are being opened or wait for their turn.
     private var opens = 0
+    /// Where the phone is, is being found.
+    var preparing = false
     var loading: Bool { opens > 0 }
+    var busy: Bool { loading || preparing || planner.calculating }
     private(set) var paused = false
     private(set) var signalLost = false
     private(set) var arrived: TripTotals?
@@ -39,11 +44,12 @@ public final class DriveModel {
     var needsSettings = false
 
     public let settings: Settings
+    let planner: Planner
 
     @ObservationIgnored private let core: Core
     @ObservationIgnored private let shelf: RouteShelf
     @ObservationIgnored private let roadside: Roadside
-    @ObservationIgnored private let positions: any PositionSource
+    @ObservationIgnored let positions: any PositionSource
     @ObservationIgnored private let voice = VoiceOut()
     @ObservationIgnored private let now: () -> UInt64
     /// How long a second of the clock takes: one, except in a test.
@@ -72,7 +78,8 @@ public final class DriveModel {
         language: String = shownLanguage,
         now: @escaping () -> UInt64 = TripClock.nowMs,
         second: Duration = .seconds(1),
-        positions: (any PositionSource)? = nil
+        positions: (any PositionSource)? = nil,
+        service: RoadService = RoadService()
     ) throws {
         self.settings = settings
         self.shelf = shelf
@@ -80,6 +87,7 @@ public final class DriveModel {
         self.now = now
         self.second = second
         self.positions = positions ?? Positions()
+        planner = Planner(service: service, language: language)
         core = try Core(languageTag: language)
         voice.finished = { [weak self] id, said in
             guard let self else { return }
@@ -134,6 +142,11 @@ public final class DriveModel {
         await inTurn { await $0.load(bytes, name: L("sample_trip"), keeps: false) }
     }
 
+    /// Shows one of the calculated routes. It is kept when it is driven, not when it is looked at.
+    func show(_ way: Way) async {
+        await inTurn { await $0.load(way.choice.gpx, name: L("unnamed_route"), keeps: false, way: way.choice.gpx) }
+    }
+
     /// Routes are opened one after the other, each to its end. The core holds the route it read last,
     /// so that has to be the one on the screen: a trip on another line would be the worst of errors.
     private func inTurn(_ work: @escaping @MainActor (DriveModel) async -> Void) async {
@@ -150,7 +163,8 @@ public final class DriveModel {
     }
 
     private func load(
-        _ bytes: Data, name: String, kept: KeptRoute? = nil, reversed: Bool = false, keeps: Bool = true
+        _ bytes: Data, name: String, kept: KeptRoute? = nil, reversed: Bool = false, keeps: Bool = true,
+        way: Data? = nil
     ) async {
         do {
             let info = try await Self.load(core, bytes, reversed: reversed)
@@ -163,7 +177,8 @@ public final class DriveModel {
                 await refresh()
             }
             arrived = nil
-            route = OpenRoute(kept: entry, name: entry?.name ?? title, reversed: reversed, info: info)
+            if way == nil { planner.clearWays() }
+            route = OpenRoute(kept: entry, name: entry?.name ?? title, reversed: reversed, info: info, way: way)
             findMarks(info.load)
         } catch let error as CoreError {
             problem = error.text
@@ -174,6 +189,7 @@ public final class DriveModel {
 
     func closeRoute() {
         guard !driving else { return }
+        planner.clearWays()
         marking?.cancel()
         route = nil
         marks = nil
@@ -225,10 +241,12 @@ public final class DriveModel {
 
     /// Starts following the open route with the position of the phone.
     func go(takingUp: Bool = false) async {
-        guard !driving, !loading, let route else { return }
+        guard !driving, !loading, route != nil else { return }
         guard await mayLocate() else { return }
+        await keepWay()
+        guard let route else { return }
         // The question can stay open long enough for something else to happen.
-        guard !driving, !loading, self.route == route else { return }
+        guard !driving, !loading else { return }
         do {
             let first = takingUp ? try core.takeUpTrip(nowMs: now()) : try core.startTrip(nowMs: now())
             begin(first, simulated: false)
@@ -240,6 +258,15 @@ public final class DriveModel {
         }
     }
 
+    /// A calculated route about to be driven is kept, to go on with it if the system closes the app.
+    private func keepWay() async {
+        guard let route, let way = route.way, route.kept == nil else { return }
+        let entry = try? await shelf.keep(way, name: route.name, info: route.info, searched: true)
+        guard let entry, self.route == route else { return }
+        self.route?.kept = entry
+        await refresh()
+    }
+
     /// Shows on the map where the phone is. An approximate place is enough for that.
     func findMe() async {
         let access = await positions.ask()
@@ -247,7 +274,7 @@ public final class DriveModel {
         if locationAllowed { hereAsked += 1 } else { refuse(L("location_blocked")) }
     }
 
-    private func mayLocate() async -> Bool {
+    func mayLocate() async -> Bool {
         switch await positions.ask() {
         case .allowed:
             locationAllowed = true

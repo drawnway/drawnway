@@ -79,6 +79,12 @@ public final class Settings {
     /// Whether road details may be looked up online. Absent until the driver was asked: nothing is
     /// looked up before a yes.
     var lookups: Bool? { didSet { keep(lookups, "lookups") } }
+    /// How a route by road is calculated.
+    var fastest: Bool { didSet { keep(fastest, "fastest") } }
+    var avoidTolls: Bool { didSet { keep(avoidTolls, "avoidTolls") } }
+    var avoidHighways: Bool { didSet { keep(avoidHighways, "avoidHighways") } }
+    var avoidFerries: Bool { didSet { keep(avoidFerries, "avoidFerries") } }
+    var avoidUnpaved: Bool { didSet { keep(avoidUnpaved, "avoidUnpaved") } }
     var camerasOnlyOver: Bool { didSet { keep(camerasOnlyOver, "camerasOnlyOver") } }
     private var silenced: Set<Warning> { didSet { keep(silenced.map(\.rawValue).sorted(), "silenced") } }
     private var agreed: Int { didSet { keep(agreed, "agreed") } }
@@ -100,6 +106,11 @@ public final class Settings {
         flat = store.bool(forKey: "flat")
         speedometer = store.object(forKey: "speedometer") as? Bool ?? true
         lookups = store.object(forKey: "lookups") as? Bool
+        fastest = store.bool(forKey: "fastest")
+        avoidTolls = store.bool(forKey: "avoidTolls")
+        avoidHighways = store.bool(forKey: "avoidHighways")
+        avoidFerries = store.bool(forKey: "avoidFerries")
+        avoidUnpaved = store.bool(forKey: "avoidUnpaved")
         camerasOnlyOver = store.object(forKey: "camerasOnlyOver") as? Bool ?? true
         silenced = Set((store.stringArray(forKey: "silenced") ?? []).compactMap(Warning.init))
         agreed = store.integer(forKey: "agreed")

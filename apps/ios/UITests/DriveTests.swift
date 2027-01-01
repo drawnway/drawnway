@@ -72,6 +72,33 @@ final class DriveTests: XCTestCase {
         picture("6b-stopped")
     }
 
+    /// Asks the real public services once. When they do not answer there is nothing to judge here.
+    func testAPlaceIsSearchedForAndItsRoutesOffered() throws {
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 48.8590, longitude: 2.2934))
+        launch("en-US", ["-agreed", "4", "-lookups", "ask"])
+        tap("Where to?")
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("Musée du Louvre\n")
+        let place = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Louvre'")).firstMatch
+        guard place.waitForExistence(timeout: 30) else { throw XCTSkip("The place search did not answer") }
+        sleep(1)
+        picture("12-places")
+        place.tap()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
+        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        let notNow = app.buttons["Not now"]
+        guard notNow.waitForExistence(timeout: 40) else {
+            picture("13-no-route")
+            throw XCTSkip("The route service did not answer")
+        }
+        notNow.tap()
+        sleep(5)
+        picture("13-routes-offered")
+        XCTAssertTrue(app.buttons["Start"].exists)
+    }
+
     /// The phone is in the pocket or shows another app: the trip goes on to its end.
     /// The last position is far from the route, so only what was heard meanwhile can have arrived.
     func testATripGoesOnWhileAnotherAppIsOpen() throws {

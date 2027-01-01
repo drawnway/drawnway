@@ -7,6 +7,8 @@ public struct KeptRoute: Codable, Identifiable, Hashable, Sendable {
     public let keptAt: Date
     public let lengthM: Double
     public let turns: Int
+    /// Calculated to a place searched for, not brought. Absent in lists written before there was a search.
+    public var searched: Bool?
 }
 
 enum ShelfError: Error {
@@ -33,20 +35,25 @@ actor RouteShelf {
     func file(of id: UUID) throws -> Data { try Data(contentsOf: path(id)) }
 
     /// Keeps a file the core has read. The same file brought again is the route already kept.
-    func keep(_ bytes: Data, name: String, info: RouteInfo) throws -> KeptRoute {
+    /// A search for a place replaces the one before to the same place: the list holds the last of them.
+    func keep(_ bytes: Data, name: String, info: RouteInfo, searched: Bool = false) throws -> KeptRoute {
         var routes = try routes()
         if let same = routes.first(where: { (try? Data(contentsOf: path($0.id))) == bytes }) { return same }
+        let older = searched ? routes.filter { $0.searched == true && $0.name == name } : []
+        routes.removeAll { older.contains($0) }
         let route = KeptRoute(
             id: UUID(),
             name: Self.free(name, among: routes.map(\.name)),
             keptAt: Date(),
             lengthM: info.lengthM,
-            turns: Int(info.turns)
+            turns: Int(info.turns),
+            searched: searched ? true : nil
         )
         try makeFolder()
         try bytes.write(to: path(route.id), options: .atomic)
         routes.insert(route, at: 0)
         try write(routes)
+        for one in older { try? FileManager.default.removeItem(at: path(one.id)) }
         return route
     }
 

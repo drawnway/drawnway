@@ -24,6 +24,7 @@ final class MapBox: UIView {
         static let casing = "dw-route-casing"
         static let line = "dw-route-line"
         static let places = "dw-places"
+        static let others = "dw-others"
         static let marks = "dw-marks"
         static let vehicle = "dw-vehicle"
     }
@@ -79,6 +80,7 @@ final class MapBox: UIView {
             night = scene.night
             map.styleURL = SharedFiles.style(night: night)
         }
+        if old.others != scene.others { drawOthers() }
         if old.route != scene.route || old.marks != scene.marks { drawRoute() }
         if old.drive != scene.drive { drawDriven() }
         if scene.showsHere, !showsHere {
@@ -112,7 +114,7 @@ final class MapBox: UIView {
         guard framed != route.load || framedSize != bounds.size else { return }
         framed = route.load
         framedSize = bounds.size
-        var points = route.geometry.map(\.coordinate)
+        var points = (route.geometry + scene.others.flatMap(\.self)).map(\.coordinate)
         let edges = UIEdgeInsets(
             top: safeAreaInsets.top + 32, left: leading + 32, bottom: scene.coveredBottom + safeAreaInsets.bottom + 72,
             right: 32)
@@ -173,6 +175,15 @@ final class MapBox: UIView {
             if underNames, let names { style.insertLayer(layer, below: names) } else { style.addLayer(layer) }
         }
 
+        let others = MLNShapeSource(identifier: Name.others, shape: nil)
+        style.addSource(others)
+        let beside = MLNLineStyleLayer(identifier: Name.others, source: others)
+        beside.lineCap = NSExpression(forConstantValue: "round")
+        beside.lineJoin = NSExpression(forConstantValue: "round")
+        beside.lineColor = NSExpression(forConstantValue: UIColor(Palette.driven))
+        beside.lineWidth = NSExpression(forConstantValue: 5)
+        add(beside, underNames: true)
+
         let route = MLNShapeSource(identifier: Name.route, shape: nil, options: [.lineDistanceMetrics: true])
         style.addSource(route)
         for (name, widths) in [
@@ -218,6 +229,14 @@ final class MapBox: UIView {
 
     private func source(_ name: String) -> MLNShapeSource? {
         map.style?.source(withIdentifier: name) as? MLNShapeSource
+    }
+
+    private func drawOthers() {
+        source(Name.others)?.shape = MLNShapeCollectionFeature(
+            shapes: scene.others.map { line in
+                var line = line.map(\.coordinate)
+                return MLNPolylineFeature(coordinates: &line, count: UInt(line.count))
+            })
     }
 
     private func drawRoute() {
@@ -332,6 +351,7 @@ final class MapBox: UIView {
 extension MapBox: @preconcurrency MLNMapViewDelegate {
     func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
         addLayers(to: style)
+        drawOthers()
         drawRoute()
         drawVehicle()
     }

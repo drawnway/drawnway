@@ -227,8 +227,9 @@ extension DriveModel {
     /// The place the route leads to. A line that was drawn or brought leads nowhere in particular.
     private var end: Point? {
         guard let route else { return nil }
-        if route.calculated, let plan { return (plan.parksFor ?? plan.destination).point }
-        return route.kept?.searched != nil && !route.reversed ? route.info.geometry.last : nil
+        if route.calculated, let plan { return plan.place.point }
+        guard let kept = route.kept, kept.searched != nil, !route.reversed else { return nil }
+        return kept.parksFor?.point ?? route.info.geometry.last
     }
 
     /// Who looks for parking on the way to a place wants it there.

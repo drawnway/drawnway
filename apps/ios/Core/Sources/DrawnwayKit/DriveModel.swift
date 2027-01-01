@@ -31,7 +31,10 @@ public struct OpenRoute: Equatable, Sendable {
 /// The decisions are the core's. This hands it positions and carries out what it answers.
 @MainActor @Observable
 public final class DriveModel {
-    public private(set) var route: OpenRoute?
+    public private(set) var route: OpenRoute? {
+        // What was found beside another line is not beside this one.
+        didSet { if route?.info.load != oldValue?.info.load { nearby.close() } }
+    }
     public private(set) var drive: DriveState?
     public private(set) var marks: RoadMarks?
     /// The trip is a simulation of the open route.
@@ -354,7 +357,6 @@ public final class DriveModel {
         leaveRequest()
         planner.clearWays()
         marking?.cancel()
-        nearby.close()
         limitsWork?.cancel()
         limiting = nil
         route = nil
@@ -466,7 +468,8 @@ public final class DriveModel {
     private func keepWay() async {
         guard let route, route.calculated, route.kept == nil else { return }
         let entry = try? await shelf.keepSearched(
-            route.file, name: route.name, info: route.info, sparing: settings.underway?.route)
+            route.file, name: route.name, info: route.info, parksFor: planner.plan?.parksFor.map(Searched.init),
+            sparing: settings.underway?.route)
         guard let entry else {
             problem = L("error_route_not_kept")
             return
@@ -532,7 +535,9 @@ public final class DriveModel {
     /// name to stays as it is.
     private func keepRerouted(_ bytes: Data, _ info: RouteInfo) async {
         guard let route, let place = route.kept?.searched else { return }
-        guard let entry = try? await shelf.keepSearched(bytes, name: route.name, info: info, place: place, sparing: nil)
+        guard
+            let entry = try? await shelf.keepSearched(
+                bytes, name: route.name, info: info, place: place, parksFor: route.kept?.parksFor, sparing: nil)
         else {
             return
         }
@@ -628,6 +633,7 @@ public final class DriveModel {
     func closeArrival() { arrived = nil }
 
     private func begin(_ update: Update, simulated: Bool) {
+        nearby.close()
         arrived = nil
         signalLost = false
         drive = nil
@@ -646,6 +652,7 @@ public final class DriveModel {
     }
 
     private func end() {
+        nearby.close()
         // A simulation is not the trip that was left unfinished.
         if !simulated { settings.underway = nil }
         driving = false

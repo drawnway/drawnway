@@ -10,6 +10,8 @@ public struct KeptRoute: Codable, Identifiable, Hashable, Sendable {
     public let turns: Int
     /// The place it was calculated to. Nothing for a route that was brought, or that the driver named.
     var searched: Searched?
+    /// The place the driver walks to, when that is a car park near it.
+    var parksFor: Searched?
 }
 
 /// A place searched for: its name as it was found, and where it is.
@@ -26,6 +28,12 @@ struct Searched: Codable, Hashable, Sendable {
     }
 
     private static let sameWithinM = 1000.0
+
+    var point: Point { Point(lat: lat, lng: lng) }
+}
+
+extension Searched {
+    init(_ place: FoundPlace) { self.init(name: place.name, lat: place.point.lat, lng: place.point.lng) }
 }
 
 enum ShelfError: Error {
@@ -60,14 +68,15 @@ actor RouteShelf {
     /// `place` is the one it was searched for, when the route takes over from a kept one.
     /// `sparing` is never let go: a trip may still have to go on with it.
     func keepSearched(
-        _ bytes: Data, name: String, info: RouteInfo, place: Searched? = nil, sparing: UUID?
+        _ bytes: Data, name: String, info: RouteInfo, place: Searched? = nil, parksFor: Searched? = nil,
+        sparing: UUID?
     ) throws -> KeptRoute {
         let searched = place ?? info.geometry.last.map { Searched(name: name, lat: $0.lat, lng: $0.lng) }
-        return try keep(bytes, name: name, info: info, searched: searched, sparing: sparing)
+        return try keep(bytes, name: name, info: info, searched: searched, parksFor: parksFor, sparing: sparing)
     }
 
     private func keep(
-        _ bytes: Data, name: String, info: RouteInfo, searched: Searched?, sparing: UUID?
+        _ bytes: Data, name: String, info: RouteInfo, searched: Searched?, parksFor: Searched? = nil, sparing: UUID?
     ) throws -> KeptRoute {
         var routes = try routes()
         if let same = routes.first(where: { (try? Data(contentsOf: path($0.id))) == bytes }) { return same }
@@ -82,7 +91,8 @@ actor RouteShelf {
             keptAt: Date(),
             lengthM: info.lengthM,
             turns: Int(info.turns),
-            searched: searched
+            searched: searched,
+            parksFor: parksFor
         )
         try Self.make(folder)
         try bytes.write(to: path(route.id), options: .atomic)
@@ -102,6 +112,7 @@ actor RouteShelf {
         guard let at = routes.firstIndex(where: { $0.id == id }) else { return }
         routes[at].name = name
         routes[at].searched = nil
+        routes[at].parksFor = nil
         try write(routes)
     }
 

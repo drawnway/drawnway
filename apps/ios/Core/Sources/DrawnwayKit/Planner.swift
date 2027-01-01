@@ -32,6 +32,9 @@ struct Plan: Equatable {
     /// The place the driver walks to, when the trip ends at a car park near it.
     var parksFor: FoundPlace?
 
+    /// What the trip is for, wherever the car stays.
+    var place: FoundPlace { parksFor ?? destination }
+
     var takesStops: Bool { stops.count < Self.mostStops }
 }
 
@@ -98,7 +101,7 @@ final class Planner {
     /// went wrong.
     @discardableResult
     func routes(of plan: Plan, from here: Point, options: RouteOptions, bestOrder: Bool = false) async -> String? {
-        if plan.destination != self.plan?.destination { clearWays() }
+        if plan.place != self.plan?.place { clearWays() }
         calculation?.cancel()
         let before = calculation
         let mine = Task { () -> String? in

@@ -72,19 +72,17 @@ extension DriveModel {
     }
 
     func stop(at place: NearbyPlace) async {
-        let before = plan
         await addStop(place.found(named: place.shownName))
-        if plan != before { nearby.close() }
     }
 
     /// The trip ends at a car park, still for the place it was for.
     func park(at lot: NearbyPlace) async {
         guard mayPark, let before = plan else { return }
-        let place = before.parksFor ?? before.destination
+        let place = before.place
         var plan = before
         plan.destination = lot.found(named: lot.name ?? place.name)
         plan.parksFor = place
-        if await routes(of: plan) == .shown { nearby.close() }
+        await routes(of: plan)
     }
 
     func removeStop(_ id: UUID) async { await change { $0.removeAll { $0.id == id } } }

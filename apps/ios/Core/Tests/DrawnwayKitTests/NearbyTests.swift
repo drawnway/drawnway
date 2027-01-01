@@ -10,6 +10,7 @@ private final class Listed: Sendable {
     struct State {
         var asked: [String] = []
         var down = false
+        var noRoutes = false
         var places = #"{"amenity":"fuel","name":"Blue Pump","opening_hours":"24/7"}"#
     }
     let state = OSAllocatedUnfairLock(initialState: State())
@@ -28,9 +29,9 @@ private final class Listed: Sendable {
     var service: RoadService {
         RoadService(between: 0) { [self] request in
             let question = request.url?.lastPathComponent ?? ""
-            let (down, tags) = state.withLock { state in
+            let (down, noRoutes, tags) = state.withLock { state in
                 state.asked.append(question)
-                return (state.down, state.places)
+                return (state.down, state.noRoutes, state.places)
             }
             switch question {
             case "interpreter": return down ? (Data(), 504) : (Data(places(tags).utf8), 200)
@@ -42,7 +43,8 @@ private final class Listed: Sendable {
                         "properties":{"osm_key":"amenity","osm_value":"parking","name":"Museum Garage"}}]}
                         """.utf8), 200
                 )
-            case "route", "optimized_route": return (Data(Services.twoWays.utf8), 200)
+            case "route", "optimized_route":
+                return noRoutes ? (Data(#"{"error_code":442}"#.utf8), 400) : (Data(Services.twoWays.utf8), 200)
             default: return (Data(#"{"features":[]}"#.utf8), 200)
             }
         }
@@ -79,7 +81,7 @@ struct NearbyTests {
         #expect(model.nearbyTargets == [.fuel, .charging, .parking, .food])
         let places = try #require(await look(model, for: .fuel))
         #expect(places.map { Int(($0.distanceM / 100).rounded()) } == [2, 3])
-        guard case .found(let found) = model.nearby.stage else { return }
+        guard case .found(let found) = model.nearby.stage else { throw CancellationError() }
         #expect(found.open[places[0].position] == true)
         #expect(listed.asked.count(where: { $0 == "interpreter" }) == 1)
 
@@ -122,6 +124,59 @@ struct NearbyTests {
         let others = try #require(await look(model, for: .destination))
         model.nearby.show(others[0])
         #expect(model.pinned.last == museum.point)
+
+        // So it is for the trip, and once the route is opened again.
+        await model.go()
+        #expect(model.driving && model.pinned.isEmpty)
+        let along = try #require(await look(model, for: .destination))
+        model.nearby.show(along[0])
+        model.stop()
+        #expect(model.pinned.isEmpty)
+        let kept = try #require(model.routes.first)
+        model.closeRoute()
+        await model.open(kept)
+        let later = try #require(await look(model, for: .destination))
+        model.nearby.show(later[0])
+        #expect(model.pinned.last == museum.point)
+    }
+
+    @Test func withNoWayToTheCarParkTheRouteStaysAsItWas() async throws {
+        let model = try model()
+        await model.routes(to: museum)
+        listed.fails(true)
+        let lots = try #require(await look(model, for: .destination))
+        model.nearby.show(lots[0])
+        let (plan, ways) = (model.plan, model.planner.ways.count)
+        listed.state.withLock { $0.noRoutes = true }
+        await model.park(at: lots[0])
+        #expect(model.problem != nil)
+        #expect(model.plan == plan && model.planner.ways.count == ways)
+        #expect(model.mayPark && model.pinned.first == lots[0].position)
+    }
+
+    /// One way and back are two routes, and the line driven from its end has other places ahead.
+    @Test func aListIsKeptForItsOwnDirectionAndFromWhereItWasAsked() async throws {
+        let model = try model()
+        await model.open(file: try corner.file())
+        _ = await look(model, for: .fuel)
+        await model.turnAround()
+        #expect(model.nearby.target == nil)
+        let back = try #require(await look(model, for: .fuel))
+        #expect(back.map { Int(($0.distanceM / 100).rounded()) } == [1, 2])
+        #expect(listed.asked.count(where: { $0 == "interpreter" }) == 2)
+        let kept = try #require(model.routes.first)
+        await model.delete(kept)
+        let lists = try FileManager.default.contentsOfDirectory(atPath: corner.folder.appending(path: "lists").path)
+        #expect(lists.isEmpty)
+    }
+
+    @Test func aListAskedForTwiceIsAskedOfTheServiceOnce() async throws {
+        let model = try model()
+        await model.open(file: try corner.file())
+        model.lookNearby(for: .fuel)
+        model.lookNearby(for: .fuel)
+        await model.nearby.ended()
+        #expect(listed.asked.count(where: { $0 == "interpreter" }) == 1)
     }
 
     @Test func aPlaceOnTheWayBecomesAStop() async throws {

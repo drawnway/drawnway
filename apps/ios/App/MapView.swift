@@ -132,6 +132,8 @@ final class MapBox: UIView {
     }
 
     func show(_ scene: MapScene, following: Bool) {
+        // The place looked at is elsewhere.
+        let following = following && scene.pinned.isEmpty
         let old = self.scene
         let was = self.following
         self.scene = scene

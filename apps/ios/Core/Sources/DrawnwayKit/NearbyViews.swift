@@ -115,12 +115,13 @@ struct PinnedPanel: View {
             }
             if model.nearby.target == .destination, model.mayPark {
                 Button(L("parking_here")) { Task { await model.park(at: place) } }.buttonStyle(MainButton())
+                    .disabled(model.busy)
             } else if model.nearby.target != .destination, model.mayPark, model.plan?.takesStops == true {
                 Button(L("stop_add_here")) { Task { await model.stop(at: place) } }.buttonStyle(MainButton())
+                    .disabled(model.busy)
             }
-            Button(L("back"), action: showList).buttonStyle(SideButton())
+            Button(L("back"), action: showList).buttonStyle(SideButton()).disabled(model.busy)
         }
-        .disabled(model.busy)
     }
 }
 

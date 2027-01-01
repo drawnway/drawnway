@@ -223,8 +223,12 @@ public struct RootView<Map: View>: View {
     }
 
     private func showNearby(_ target: NearbyTarget?) {
-        model.offerNearby()
-        if let target { model.lookNearby(for: target) }
+        if let target {
+            model.lookNearby(for: target)
+        } else if model.shownNearby?.stage != .asking {
+            // A list still on its way is shown again, and not asked for twice.
+            model.offerNearby()
+        }
         showsNearby = true
     }
 

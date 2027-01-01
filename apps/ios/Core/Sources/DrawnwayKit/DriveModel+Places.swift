@@ -49,6 +49,12 @@ extension DriveModel {
         }
         unmet = false
         await show(way)
+        if mine == request, !driving, let further = settings.further {
+            planner.lookFurther(further) { [weak self] way in
+                guard let self, mine == request, !driving else { return }
+                await show(way)
+            }
+        }
         return .shown
     }
 
@@ -187,9 +193,10 @@ extension DriveModel {
     }
 
     func choose(_ way: Way) async {
-        guard !driving, !loading, way.id != planner.chosen else { return }
+        guard !driving, !loading else { return }
+        let shown = way.id == planner.chosen
         planner.choose(way)
-        await show(way)
+        if !shown { await show(way) }
     }
 }
 

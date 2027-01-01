@@ -120,21 +120,41 @@ public struct RootView<Map: View>: View {
             .task { await model.start() }
             .onOpenURL { file in
                 // Nor does it take the place of what is being drawn.
-                if model.settings.hasAgreed, model.drawer == nil { open(file) } else { waiting = file }
+                if model.settings.hasAgreed, model.settings.toured, model.drawer == nil {
+                    open(file)
+                } else {
+                    waiting = file
+                }
             }
             .onReceive(timeChanges) { _ in model.tellTime() }
     }
 
     @ViewBuilder private var content: some View {
         // Before the yes nothing is asked of any server, and the map asks for its tiles.
-        if model.settings.hasAgreed { main } else { FirstRun(agree: agree) }
+        if !model.settings.hasAgreed {
+            FirstRun { model.settings.agree() }
+        } else if !model.settings.toured {
+            Tour(required: true, done: begin)
+        } else {
+            main
+        }
     }
 
-    private func agree() {
-        model.settings.agree()
+    /// What was brought meanwhile comes first, and then what the driver chose at the end of the tour.
+    private func begin(_ end: TourEnd) {
+        model.settings.toured = true
         Task {
             await model.restoreDrawing()
-            openWaiting()
+            guard waiting == nil, model.drawer == nil else { return openWaiting() }
+            go(on: end)
+        }
+    }
+
+    private func go(on end: TourEnd) {
+        switch end {
+        case .home: break
+        case .openRoute: picking = true
+        case .sample: Task { await model.openSample() }
         }
     }
 
@@ -180,7 +200,7 @@ public struct RootView<Map: View>: View {
         .onChange(of: following) { _, back in if back, model.driving { model.nearby.unpin() } }
         .modifier(PressedPlace(model: model))
         .sheet(isPresented: $showsSettings) {
-            SettingsSheet(model: model, settings: model.settings)
+            SettingsSheet(model: model, settings: model.settings) { go(on: $0) }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: Self.fileTypes) { picked in
             if case .success(let file) = picked { open(file) }

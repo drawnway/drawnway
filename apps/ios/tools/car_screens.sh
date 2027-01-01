@@ -162,7 +162,7 @@ sleep 10
 goes 0-car Drawnway 0-setup "not finished" 44
 xcrun simctl terminate "$phone" app.drawnway
 sleep 3
-xcrun simctl launch "$phone" app.drawnway -AppleLanguages "(en-US)" -AppleLocale en-US -agreed 4 >/dev/null
+xcrun simctl launch "$phone" app.drawnway -AppleLanguages "(en-US)" -AppleLocale en-US -agreed 4 -toured 1 >/dev/null
 sleep 8
 screencapture -x "$pictures/mac.png" || true
 window

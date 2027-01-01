@@ -490,6 +490,8 @@ public final class DriveModel {
             problem = forbidden.text
             return
         }
+        // What the driver starts with is not changed any more.
+        planner.stopLooking()
         guard await mayLocate(), route?.info.load == asked else { return }
         await keepWay()
         // Only the route the driver pressed Start on.
@@ -544,7 +546,7 @@ public final class DriveModel {
                 from: here, heading: core.offRouteHeading(), through: stops, to: end, name: before.name,
                 options: settings.routeOptions, evenThrough: true)
             // Stopped, and perhaps started again: that trip did not ask.
-            guard !Task.isCancelled, let way = found.ways.first else { return .noWay }
+            guard !Task.isCancelled, let way = found.first else { return .noWay }
             var done = false
             await queued { done = await $0.follow(way, insteadOf: before) }
             if done, found.throughAvoided {
@@ -706,6 +708,7 @@ public final class DriveModel {
 
     func begin(_ update: Update, simulated: Bool) {
         trips.leaveOffer()
+        planner.stopLooking()
         drivenWay = nil
         goal = freely.on ? nil : plan?.place.point ?? route.flatMap(Self.place)
         nearby.close()

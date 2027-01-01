@@ -32,7 +32,17 @@ public struct CarOffer: Equatable {
 
     /// The same ways to the same place, whichever of them is chosen.
     public func isSame(as other: CarOffer) -> Bool {
-        kept == other.kept && reversed == other.reversed && name == other.name && options == other.options
+        isSameRoute(as: other) && options == other.options
+    }
+
+    /// Whether a way of the other offer is in this one too. More ways may have come meanwhile.
+    func still(has id: Int, of other: CarOffer) -> Bool {
+        func facts(_ offer: CarOffer) -> String? { offer.options.first { $0.id == id }?.facts }
+        return isSameRoute(as: other) && facts(self) != nil && facts(self) == facts(other)
+    }
+
+    private func isSameRoute(as other: CarOffer) -> Bool {
+        kept == other.kept && reversed == other.reversed && name == other.name
     }
 }
 
@@ -127,7 +137,7 @@ extension DriveModel {
     /// have opened something else meanwhile.
     public func carStart(_ id: Int, of offer: CarOffer) async {
         await opened()
-        guard case .offer(let now) = carFace, now.isSame(as: offer) else { return }
+        guard case .offer(let now) = carFace, now.still(has: id, of: offer) else { return }
         await carChoose(id)
         await go()
     }

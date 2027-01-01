@@ -14,6 +14,7 @@ final class DriveTests: XCTestCase {
         // A value given here covers the kept one: the driver has agreed to nothing and was not asked yet.
         app.launchEnvironment["DW_FRESH"] = "1"
         app.launchArguments = ["-AppleLanguages", "(\(language))", "-AppleLocale", language] + more
+        if !more.contains("-toured") { app.launchArguments += ["-toured", "1"] }
         app.launch()
     }
 
@@ -36,11 +37,24 @@ final class DriveTests: XCTestCase {
     }
 
     func testASampleTripIsDriven() {
-        launch("en-US", ["-agreed", "0", "-lookups", "ask"])
+        launch("en-US", ["-agreed", "0", "-toured", "0", "-lookups", "ask"])
         XCTAssertTrue(sees("Before you drive"))
         picture("1-first-run")
         tap("I agree")
-        picture("2-home")
+        // The first time every step is seen.
+        XCTAssertTrue(sees("Why Drawnway?"))
+        XCTAssertFalse(app.buttons["Skip"].exists)
+        sleep(4)
+        picture("2-why")
+        for (number, title) in ["Make your own route", "", "Avoid dangerous streets", "Free, and it works offline"]
+            .enumerated()
+        {
+            tap("Next")
+            XCTAssertTrue(sees(title.isEmpty ? "Step 3 of 5" : title))
+            sleep(4)
+            picture("47-tour-\(number + 2)")
+        }
+        XCTAssertTrue(app.buttons["Done"].exists)
         tap("See a simulated trip")
         tap("Allow")
         sleep(6)

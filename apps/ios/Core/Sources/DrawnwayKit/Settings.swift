@@ -106,11 +106,17 @@ public final class Settings {
     var avoidHighways: Bool { didSet { keep(avoidHighways, "avoidHighways") } }
     var avoidFerries: Bool { didSet { keep(avoidFerries, "avoidFerries") } }
     var avoidUnpaved: Bool { didSet { keep(avoidUnpaved, "avoidUnpaved") } }
+    /// Whether the crossings without a light on the routes offered are counted, and more ways looked for.
+    var unlitCounts: Bool { didSet { keep(unlitCounts, "unlitCounts") } }
+    var lightCrossings: Bool { didSet { keep(lightCrossings, "lightCrossings") } }
+    var lightDetour: LightDetour { didSet { keep(lightDetour.rawValue, "lightDetour") } }
     var leftRoute: LeftRoute { didSet { keep(leftRoute.rawValue, "leftRoute") } }
     var roadLimits: Bool { didSet { keep(roadLimits, "roadLimits") } }
     var limitEstimates: Bool { didSet { keep(limitEstimates, "limitEstimates") } }
     var camerasOnlyOver: Bool { didSet { keep(camerasOnlyOver, "camerasOnlyOver") } }
     private var silenced: Set<Warning> { didSet { keep(silenced.map(\.rawValue).sorted(), "silenced") } }
+    /// Whether the driver was shown what this app does and others do not.
+    var toured: Bool { didSet { keep(toured, "toured") } }
     private var agreed: Int { didSet { keep(agreed, "agreed") } }
     /// The trip under way, to go on with it if the system closes the app.
     @ObservationIgnored var underway: Underway? {
@@ -135,11 +141,15 @@ public final class Settings {
         avoidHighways = store.bool(forKey: "avoidHighways")
         avoidFerries = store.bool(forKey: "avoidFerries")
         avoidUnpaved = store.bool(forKey: "avoidUnpaved")
+        unlitCounts = store.object(forKey: "unlitCounts") as? Bool ?? true
+        lightCrossings = store.object(forKey: "lightCrossings") as? Bool ?? true
+        lightDetour = store.string(forKey: "lightDetour").flatMap(LightDetour.init) ?? .medium
         leftRoute = store.string(forKey: "leftRoute").flatMap(LeftRoute.init) ?? .automatic
         roadLimits = store.object(forKey: "roadLimits") as? Bool ?? true
         limitEstimates = store.object(forKey: "limitEstimates") as? Bool ?? true
         camerasOnlyOver = store.object(forKey: "camerasOnlyOver") as? Bool ?? true
         silenced = Set((store.stringArray(forKey: "silenced") ?? []).compactMap(Warning.init))
+        toured = store.bool(forKey: "toured")
         agreed = store.integer(forKey: "agreed")
         underway = store.string(forKey: "underway").flatMap(UUID.init).map {
             Underway(route: $0, reversed: store.bool(forKey: "underwayReversed"))

@@ -5,7 +5,10 @@ struct SettingsSheet: View {
     let model: DriveModel
     @Bindable var settings: Settings
     @Environment(\.dismiss) private var dismiss
+    /// What the driver goes on to from the end of the tour.
+    let toured: (TourEnd) -> Void
     @State private var addsStreet = false
+    @State private var tours = false
 
     var body: some View {
         NavigationStack {
@@ -50,6 +53,18 @@ struct SettingsSheet: View {
                         Text(L("route_comfortable")).tag(false)
                         Text(L("route_fastest")).tag(true)
                     }
+                    Toggle(L("road_unlit_counts"), isOn: $settings.unlitCounts)
+                    if settings.unlitCounts, !settings.fastest {
+                        Toggle(L("light_crossings"), isOn: $settings.lightCrossings)
+                        if settings.lightCrossings {
+                            Picker(L("light_crossings"), selection: $settings.lightDetour) {
+                                ForEach(LightDetour.allCases, id: \.self) { Text($0.text) }
+                            }
+                            .pickerStyle(.inline)
+                            .labelsHidden()
+                            .disabled(settings.lookups != true)
+                        }
+                    }
                     Toggle(L("route_avoid_tolls"), isOn: $settings.avoidTolls)
                     Toggle(L("route_avoid_highways"), isOn: $settings.avoidHighways)
                     Toggle(L("route_avoid_ferries"), isOn: $settings.avoidFerries)
@@ -90,6 +105,7 @@ struct SettingsSheet: View {
                 }
                 Section { NavigationLink(L("trips")) { TripsPage(model: model) } }
                 Section(L("about")) {
+                    Button(L("howto_tour")) { tours = true }
                     NavigationLink(L("terms_heading")) { LegalPage(text: .terms) }
                     NavigationLink(L("privacy_heading")) { LegalPage(text: .privacy) }
                     NavigationLink(L("about_licenses")) { LicensesPage() }
@@ -101,7 +117,15 @@ struct SettingsSheet: View {
             .toolbar { Button(L("close")) { dismiss() } }
         }
         .sheet(isPresented: $addsStreet) { StreetSheet(model: model) }
-        .problems(model, covered: addsStreet)
+        .sheet(isPresented: $tours) {
+            Tour(required: false) { end in
+                tours = false
+                guard end != .home else { return }
+                dismiss()
+                toured(end)
+            }
+        }
+        .problems(model, covered: addsStreet || tours)
     }
 }
 
@@ -165,6 +189,7 @@ enum LegalText {
                 "privacy_intro", "privacy_responsible", "privacy_requests", "privacy_row_map",
                 "privacy_row_download", "privacy_row_search",
                 "privacy_row_route", "privacy_row_drawing", "privacy_row_way_back", "privacy_row_line",
+                "privacy_row_unlit",
                 "privacy_row_squares", "privacy_row_around",
                 "privacy_row_overpass", "privacy_row_lists",
                 "privacy_row_share", "privacy_row_recorded", "privacy_cameras_alone", "privacy_stays", "privacy_speech",

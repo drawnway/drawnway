@@ -189,7 +189,7 @@ public final class DriveModel {
     @ObservationIgnored private var wake: Task<Void, Never>?
     @ObservationIgnored private var rehearsing: Task<Void, Never>?
     @ObservationIgnored private var marking: Task<Void, Never>?
-    @ObservationIgnored private var started = false
+    @ObservationIgnored private var starting: Task<Void, Never>?
     @ObservationIgnored private var lastOpen: Task<Void, Never>?
 
     private static let log = Logger(subsystem: "app.drawnway", category: "drive")
@@ -313,8 +313,12 @@ public final class DriveModel {
 
     /// Called by each screen that opens. Only the first has something to find.
     public func start() async {
-        guard !started else { return }
-        started = true
+        let task = starting ?? Task { await load() }
+        starting = task
+        await task.value
+    }
+
+    private func load() async {
         locationAllowed = positions.access == .allowed || positions.access == .approximate
         if !saved.load() { tell(L("saved_places_lost")) }
         if !avoided.load() { tell(L("refused_list_lost")) }

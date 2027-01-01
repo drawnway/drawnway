@@ -795,6 +795,52 @@ final class DriveTests: XCTestCase {
         tap("Stop")
     }
 
+    /// Nothing leaves the phone here: what would go to a server of the driver is turned down before.
+    func testBackupTrackerCalendarAndReportAreReached() {
+        launch("en-US", ["-agreed", "4", "-lookups", "NO"])
+        tap("More options")
+        func open(_ page: String) {
+            let link = app.buttons[page].firstMatch
+            scrollTo(link)
+            link.tap()
+        }
+        func type(_ text: String, in name: String) {
+            let field = app.textFields[name].firstMatch
+            scrollTo(field)
+            field.tap()
+            field.typeText(text)
+        }
+        open("Backup")
+        type("http://example.org/folder", in: "Address of the folder (https)")
+        picture("71-backup")
+        scrollTo(app.buttons["Connect"].firstMatch)
+        tap("Connect")
+        XCTAssertTrue(sees("The address must start with https"), "An address that is not safe was taken")
+        picture("72-own-server")
+        app.navigationBars["Backup"].buttons.firstMatch.tap()
+        open("Locate my vehicle")
+        XCTAssertTrue(app.textFields["Traccar server address"].waitForExistence(timeout: 10))
+        picture("73-tracker")
+        app.navigationBars["Locate my vehicle"].buttons.firstMatch.tap()
+        open("Planned drives")
+        XCTAssertTrue(app.switches["Drives from the calendar"].waitForExistence(timeout: 10))
+        picture("74-calendar")
+        app.navigationBars["Planned drives"].buttons.firstMatch.tap()
+        open("Report a bug in the app")
+        sleep(1)
+        picture("75-bug-report")
+    }
+
+    /// What the widget opens. Home is not set, so the app asks for it instead of a route.
+    func testTheWidgetLeadsToTheSearch() throws {
+        launch("en-US", ["-agreed", "4", "-lookups", "NO"])
+        XCTAssertTrue(app.buttons["Where to?"].waitForExistence(timeout: 20))
+        app.open(try XCTUnwrap(URL(string: "drawnway://go/home")))
+        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 20), "The widget opened nothing")
+        sleep(1)
+        picture("76-home-from-the-widget")
+    }
+
     func testTheScreensInPortugueseAtNightWithLargeLetters() {
         launch(
             "pt-BR",

@@ -47,7 +47,10 @@ final class DriveTests: XCTestCase {
         if button.isHittable { return button.tap() }
         // One of the same name can lie under the sheet that is open.
         let seen = app.buttons.matching(identifier: name).allElementsBoundByIndex.last { $0.isHittable }
-        (seen ?? button).tap()
+        if let seen { return seen.tap() }
+        // Or further down in a panel that scrolls.
+        for _ in 0..<4 where !button.isHittable { app.swipeUp(velocity: .slow) }
+        button.tap()
     }
 
     private func sees(_ text: String, within seconds: Double = 20) -> Bool {
@@ -477,7 +480,8 @@ final class DriveTests: XCTestCase {
         sleep(2)
         picture("30-route-enters-it")
 
-        middle.press(forDuration: 1.2)
+        // The panel has grown, and covers what was the middle of the map.
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).press(forDuration: 1.2)
         tap("Avoid a stretch from here")
         XCTAssertTrue(sees("Tap where the part ends."))
         XCTAssertFalse(app.buttons["Save"].isEnabled)
@@ -677,7 +681,8 @@ final class DriveTests: XCTestCase {
         tap("Close")
         tap("Start")
         XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 20))
-        let road = between(here, CLLocation(latitude: 48.86179, longitude: 2.29827))
+        // Along the street: beside it the app is not sure of the place, and marks nothing.
+        let road = between(here, CLLocation(latitude: 48.860123, longitude: 2.295024))
         drive(Array(road.prefix(8)))
         picture("57-driving-into-the-rain")
         tap("Mark an alert here")

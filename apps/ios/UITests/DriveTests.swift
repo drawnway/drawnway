@@ -241,6 +241,35 @@ final class DriveTests: XCTestCase {
         XCTAssertFalse(app.buttons["Start"].isEnabled)
     }
 
+    /// The map of a short route comes from its server, and goes again.
+    func testTheMapOfARouteIsKeptOnThePhone() throws {
+        launch("en-US", ["-agreed", "4", "-lookups", "ask"])
+        XCTAssertTrue(app.buttons["Where to?"].waitForExistence(timeout: 20))
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: sample, to: file.appending(path: "Along the Seine.gpx"))
+        app.open(file.appending(path: "Along the Seine.gpx"))
+        tap("Not now")
+        tap("Keep this route offline")
+        XCTAssertTrue(sees("Downloading"))
+        picture("25-downloading")
+        XCTAssertTrue(app.buttons["Delete the offline map"].waitForExistence(timeout: 120))
+        XCTAssertTrue(sees("Offline map kept"))
+        picture("26-route-kept")
+        tap("Close")
+
+        tap("More options")
+        let page = app.buttons["Offline maps"].firstMatch
+        for _ in 0..<8 where !page.isHittable { app.swipeUp() }
+        page.tap()
+        XCTAssertTrue(app.buttons["Delete Along the Seine"].waitForExistence(timeout: 10))
+        picture("27-offline-maps")
+        tap("Delete Along the Seine")
+        tap("Delete")
+        XCTAssertTrue(sees("No map is kept on this device yet."))
+        picture("28-no-maps")
+    }
+
     /// Makes a street of a recorded answer one way, against the line.
     private func turnAround(_ street: String, in file: URL) throws {
         var answer = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])

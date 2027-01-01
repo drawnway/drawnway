@@ -74,7 +74,7 @@ final class MapLibrary: NSObject, MapStore {
             styleURL: address, bounds: bounds, fromZoomLevel: Self.zooms.least, toZoomLevel: Self.zooms.most)
         let before = Set((storage.packs ?? []).map(ObjectIdentifier.init))
         try await withCheckedThrowingContinuation { (added: CheckedContinuation<Void, any Error>) in
-            storage.addPack(for: region, withContext: note) { _, error in
+            storage.addPack(for: region, withContext: note) { @Sendable _, error in
                 if let error { added.resume(throwing: error) } else { added.resume() }
             }
         }
@@ -85,7 +85,7 @@ final class MapLibrary: NSObject, MapStore {
         progress(id, MapProgress(done: 0, expected: 0, tiles: 0, bytes: 0))
 
         try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { end in
+            try await withCheckedThrowingContinuation { (end: CheckedContinuation<Void, any Error>) in
                 guard !Task.isCancelled else { return end.resume(throwing: CancellationError()) }
                 making = Making(id: id, pack: pack, progress: progress, end: end)
                 pack.resume()
@@ -121,7 +121,7 @@ final class MapLibrary: NSObject, MapStore {
     func write(_ note: Data, on id: Int) async throws {
         guard let pack = packs[id] else { throw CocoaError(.fileNoSuchFile) }
         try await withCheckedThrowingContinuation { (written: CheckedContinuation<Void, any Error>) in
-            pack.setContext(note) { error in
+            pack.setContext(note) { @Sendable error in
                 if let error { written.resume(throwing: error) } else { written.resume() }
             }
         }
@@ -131,7 +131,7 @@ final class MapLibrary: NSObject, MapStore {
         // A pack that was removed stops the app when it is touched again.
         guard let pack = packs.removeValue(forKey: id) else { return }
         try await withCheckedThrowingContinuation { (removed: CheckedContinuation<Void, any Error>) in
-            storage.removePack(pack) { error in
+            storage.removePack(pack) { @Sendable error in
                 if let error { removed.resume(throwing: error) } else { removed.resume() }
             }
         }

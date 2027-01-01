@@ -168,8 +168,13 @@ internal class DrivenRoutes(
 /** The stretches driven as they were seen, and a road to be found from the end of each to the next. */
 internal fun drawingOfParts(parts: List<List<Point>>): Drawing =
     parts.fold(Drawing()) { drawing, part ->
-        // The first stretch starts the drawing. A road leads to where each other one begins.
-        val there = if (drawing.trace.spots.isEmpty()) drawing else drawing.add(part.first())
+        // The first stretch starts the drawing. A road leads to where each other one begins, unless it
+        // goes on from the end of the one before.
+        val last =
+            drawing.trace.spots
+                .lastOrNull()
+                ?.at
+        val there = if (last == null || last == part.first()) drawing else drawing.add(part.first())
         there.addByHand(part)
     }
 

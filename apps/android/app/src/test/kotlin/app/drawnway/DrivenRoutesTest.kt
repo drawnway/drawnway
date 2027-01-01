@@ -106,6 +106,14 @@ class DrivenRoutesTest {
     }
 
     @Test
+    fun `a piece that goes on from the one before has no road between them`() {
+        val (here, there, beyond) = List(3) { Point(0.0, 0.01 * it) }
+        val drawing = drawingOfParts(listOf(listOf(here, there), listOf(there, beyond)))
+
+        assertEquals(listOf(listOf(here, there), listOf(there, beyond)), drawing.trace.legs.map { (it as DrawnLeg.ByHand).line })
+    }
+
+    @Test
     fun `one that hardly moved has nothing to keep`() {
         soFar = listOf(listOf(Point(0.0, 0.0), Point(0.0, 0.0002)))
         ended(DrivenWay.None)

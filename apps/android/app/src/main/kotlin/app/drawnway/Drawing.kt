@@ -82,8 +82,10 @@ internal data class Trace(
     fun withinStops(before: Trace): Trace {
         if (stopsOnTheWay <= MAX_STOPS) return this
         val stops = (1 until spots.lastIndex).filter { spots[it].stop }
-        val ends = listOf(before.spots.firstOrNull(), before.spots.lastOrNull())
-        val extra = stops.lastOrNull { spots[it] in ends } ?: stops.last()
+        // The route can pass twice by the place of an end: the end is the one nearest to its side.
+        val start = before.spots.firstOrNull()?.takeIf { it != spots.first() }
+        val end = before.spots.lastOrNull()?.takeIf { it != spots.last() }
+        val extra = stops.lastOrNull { spots[it] == end } ?: stops.firstOrNull { spots[it] == start } ?: stops.last()
         return copy(spots = spots.mapIndexed { at, spot -> if (at == extra) spot.copy(stop = false) else spot })
     }
 }

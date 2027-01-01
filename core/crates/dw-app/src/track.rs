@@ -35,6 +35,10 @@ const SHORTEST_WAY_M: f64 = 100.0;
 /// offer, and only the longest of them are kept.
 const MAX_PARTS: usize = 40;
 
+/// How many positions all the stretches before the one under way may have. As a route file they
+/// are still of a size that is read again.
+const MAX_EARLIER: usize = 200_000;
+
 /// How much of the way was seen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Seen {
@@ -163,7 +167,10 @@ impl DrivenTrack {
         if seen.len() >= 2 {
             self.earlier.push(seen);
         }
-        if self.earlier.len() >= MAX_PARTS {
+        while self.earlier.len() >= MAX_PARTS
+            || (self.earlier.len() > 1
+                && self.earlier.iter().map(Vec::len).sum::<usize>() > MAX_EARLIER)
+        {
             self.seen = Seen::Hardly;
             self.leave_shortest_out();
         }
@@ -507,6 +514,20 @@ mod tests {
         assert_eq!(seen[MAX_PARTS - 1], [ends[59].0, ends[59].1]);
         let short = seen[1..].iter().filter(|part| length_of(part) < 60.0);
         assert_eq!(short.count(), 0);
+    }
+
+    #[test]
+    fn stretches_with_too_many_positions_in_all_are_left_out_too() {
+        let mut track = DrivenTrack::default();
+        let many = MAX_EARLIER / MAX_POINTS + 2;
+        for _ in 0..many {
+            track.keep_earlier(vec![start(); MAX_POINTS]);
+        }
+        let kept: usize = track.earlier.iter().map(Vec::len).sum();
+        assert!(
+            kept <= MAX_EARLIER && kept > MAX_EARLIER - MAX_POINTS,
+            "{kept}"
+        );
     }
 
     #[test]

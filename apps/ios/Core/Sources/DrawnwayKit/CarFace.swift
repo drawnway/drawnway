@@ -227,7 +227,7 @@ public struct CarMap<Map: View>: View {
     }
 
     private var scene: MapScene {
-        var scene = MapScene(model: model, night: (model.chosenScheme ?? carScheme) == .dark)
+        var scene = MapScene(model: model, night: (model.chosenScheme ?? carScheme) == .dark, inCar: true)
         // The car puts the next turn beside the map, and says so in its safe area.
         scene.coveredLeading = 1
         return scene

@@ -4,9 +4,6 @@ import SwiftUI
 struct DrawPanel: View {
     let model: DriveModel
     @Bindable var drawer: Drawer
-    @State private var naming = false
-    @State private var name = ""
-    @State private var discarding = false
 
     private var drawing: Drawing { drawer.drawing }
 
@@ -20,7 +17,7 @@ struct DrawPanel: View {
                 }
                 Spacer(minLength: 8)
                 RoundButton(text: L("close"), symbol: "xmark") {
-                    if drawer.losesWork { discarding = true } else { Task { await model.closeDrawing() } }
+                    if drawer.losesWork { drawer.question = .discard } else { Task { await model.closeDrawing() } }
                 }
             }
             if let news { tellNews(news) }
@@ -39,23 +36,15 @@ struct DrawPanel: View {
             buttons
         }
         .disabled(drawer.saving)
-        .alert(L("draw_name"), isPresented: $naming) {
-            TextField(L("draw_unnamed"), text: $name)
-            Button(L("save")) { Task { await model.saveDrawing(as: name) } }
-            Button(L("cancel"), role: .cancel) {}
-        }
-        .alert(L("draw_discard"), isPresented: $discarding) {
-            Button(L("draw_discard_confirm"), role: .destructive) { Task { await model.closeDrawing() } }
-            Button(L("cancel"), role: .cancel) {}
-        }
-        .onChange(of: soFar) { _, now in AccessibilityNotification.Announcement(now).post() }
+        // Together: of two said at once only the last is heard.
+        .onChange(of: "\(soFar). \(picked)") { _, now in AccessibilityNotification.Announcement(now).post() }
     }
 
     private var soFar: String {
         let count = drawing.trace.spots.count
         let points = counted("draw_points", count)
         // The shortest distance written is ten meters, which a single point is not.
-        return count > 1 ? "\(points) · \(Shown.distance(drawing.trace.lengthM, model.settings.units))" : points
+        return count > 1 ? "\(points) · \(Shown.distance(drawer.lengthM, model.settings.units))" : points
     }
 
     private var news: String? {
@@ -141,9 +130,41 @@ struct DrawPanel: View {
             }
         }
         Button(L("save")) {
-            name = drawer.name
-            naming = true
+            drawer.typed = drawer.name
+            drawer.question = .name
         }
         .buttonStyle(MainButton()).disabled(!drawing.whole)
+    }
+}
+
+/// What is asked about the drawing. Apart from the panel, which is made anew when the keyboard takes its room.
+struct DrawQuestions: ViewModifier {
+    let model: DriveModel
+
+    func body(content: Content) -> some View {
+        content
+            .alert(L("draw_name"), isPresented: asks(.name)) {
+                TextField(
+                    L("draw_unnamed"),
+                    text: Binding {
+                        model.drawer?.typed ?? ""
+                    } set: {
+                        model.drawer?.typed = $0
+                    })
+                Button(L("save")) { Task { await model.saveDrawing(as: model.drawer?.typed ?? "") } }
+                Button(L("cancel"), role: .cancel) {}
+            }
+            .alert(L("draw_discard"), isPresented: asks(.discard)) {
+                Button(L("draw_discard_confirm"), role: .destructive) { Task { await model.closeDrawing() } }
+                Button(L("cancel"), role: .cancel) {}
+            }
+    }
+
+    private func asks(_ question: Drawer.Question) -> Binding<Bool> {
+        Binding {
+            model.drawer?.question == question
+        } set: { shown in
+            if !shown, model.drawer?.question == question { model.drawer?.question = nil }
+        }
     }
 }

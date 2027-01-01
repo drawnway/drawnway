@@ -1,5 +1,6 @@
 import DrawnwayCore
 import Foundation
+import OSLog
 
 /// A drawing kept while it is made, in case the system closes the app: the route file, and what it has no place for.
 struct Draft: Codable, Sendable {
@@ -24,12 +25,22 @@ final class Drawer: Identifiable {
         let replaces: Bool
     }
 
+    enum Question { case name, discard }
+
+    fileprivate static let log = Logger(subsystem: "app.drawnway", category: "drawing")
+
     nonisolated let id = UUID()
     let source: Source?
     /// The name offered when it is kept.
     let name: String
     private(set) var drawing: Drawing
+    /// Worked out once for each change: a route that was brought can have a great many points.
+    private(set) var lengthM: Double
     var byHand = false
+    /// What the driver is asked before it is kept or thrown away.
+    var question: Question?
+    /// The name being typed for it.
+    var typed = ""
     fileprivate(set) var saving = false
     fileprivate(set) var saveFailed = false
     /// Brought back after the app was closed under it. What was done before then cannot be undone any more.
@@ -47,6 +58,7 @@ final class Drawer: Identifiable {
         draftAfter: Duration, ask: @escaping (LegRequest) async -> LegAnswer, keep: @escaping (Draft) async -> Void
     ) {
         self.drawing = drawing
+        lengthM = drawing.trace.lengthM
         self.source = source
         self.name = name
         self.restored = restored
@@ -65,6 +77,7 @@ final class Drawer: Identifiable {
         let before = drawing.trace
         change(&drawing)
         guard drawing.trace != before else { return }
+        lengthM = drawing.trace.lengthM
         saveFailed = false
         keepDraft()
         solve()
@@ -77,6 +90,7 @@ final class Drawer: Identifiable {
                 let answer = await ask(leg)
                 if Task.isCancelled { break }
                 drawing.solved(leg.id, answer)
+                lengthM = drawing.trace.lengthM
                 keepDraft()
             }
             solving = nil
@@ -92,6 +106,7 @@ final class Drawer: Identifiable {
             let (drawing, name) = (drawing, name)
             let file = try? await Task.detached { try plannedRouteFile(plan: drawing.plan(named: name), before: nil) }
                 .value
+            if file == nil { Self.log.error("The drawing could not be written as a draft") }
             guard let file, !Task.isCancelled else { return }
             let legs = drawing.trace.legs
             await keep(
@@ -135,6 +150,8 @@ public struct DrawnScene: Equatable {
     public let byHand: Bool
     /// Nothing was changed yet.
     public let untouched: Bool
+    /// The places where the driver stops, the two ends not counted.
+    public let stops: [Point]
     private let locked: [Bool]
     private let canAdd: Bool
 
@@ -144,11 +161,14 @@ public struct DrawnScene: Equatable {
         legs = drawer.drawing.trace.lines
         byHand = drawer.byHand
         untouched = !drawer.drawing.canUndo
+        stops = drawer.drawing.trace.spots.filter(\.stop).map(\.at)
         locked = drawer.drawing.trace.legs.map(\.locked)
         canAdd = drawer.drawing.canAdd
     }
 
     public var line: [Point] { joined(legs) }
+    /// The legs that no change may touch.
+    public var lockedLegs: [[Point]] { zip(legs, locked).filter(\.1).map(\.0) }
 
     /// Whether the point can be moved: no leg that touches it is locked.
     public func isFree(_ index: Int) -> Bool {
@@ -181,14 +201,19 @@ public struct DrawnScene: Equatable {
 }
 
 extension DriveModel {
-    func startDrawing() {
+    /// What was being drawn when the app was closed comes first: a new drawing would be written over it.
+    func startDrawing() async {
         guard !driving, drawer == nil else { return }
         leaveRequest()
+        await restoreDrawing()
+        guard !driving, drawer == nil else { return }
         drawer = makeDrawer()
     }
 
     /// Opens a kept route to change it.
     func change(_ kept: KeptRoute) async {
+        guard !driving, drawer == nil else { return }
+        await restoreDrawing()
         guard !driving, drawer == nil else { return }
         let asked = leaveRequest()
         guard let (drawing, source) = await reopened(kept) else {
@@ -199,12 +224,17 @@ extension DriveModel {
         drawer = makeDrawer(drawing, source: source, name: kept.name)
     }
 
-    /// Shows again what was being drawn when the app was closed under it.
+    /// Shows again what was being drawn when the app was closed under it. During a trip it waits for its turn.
     func restoreDrawing() async {
-        guard let draft = await shelf.draft(), let plan = readPlannedRoute(bytes: draft.file) else { return }
+        guard draftWaits else { return }
+        guard let draft = await shelf.draft(), let plan = readPlannedRoute(bytes: draft.file) else {
+            draftWaits = false
+            return
+        }
         var source: Drawer.Source?
         if let kept = routes.first(where: { $0.id == draft.from }) { source = await reopened(kept)?.1 }
-        guard drawer == nil, !driving else { return }
+        guard draftWaits, drawer == nil, !driving else { return }
+        draftWaits = false
         drawer = makeDrawer(Drawing(plan, waiting: draft.waiting), source: source, name: draft.name, restored: true)
     }
 
@@ -222,14 +252,15 @@ extension DriveModel {
         let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = typed.isEmpty ? L("draw_unnamed") : typed
         let (drawing, source) = (drawer.drawing, drawer.source)
+        drawer.saving = true
+        defer { drawer.saving = false }
         if let source, source.replaces, source.trace == drawing.trace, source.name == name,
             let kept = routes.first(where: { $0.id == source.id })
         {
-            await closeDrawing()
-            return await open(kept)
+            // Closed after it: a file that waits for the drawing to end must not come between.
+            await open(kept)
+            return await closeDrawing()
         }
-        drawer.saving = true
-        defer { drawer.saving = false }
         let file = try? await Task.detached {
             try plannedRouteFile(plan: drawing.plan(named: name), before: source?.bytes)
         }.value
@@ -263,7 +294,13 @@ extension DriveModel {
         Drawer(
             drawing, source: source, name: name, restored: restored, draftAfter: second * 0.7,
             ask: { [planner, settings] in await planner.leg($0, options: settings.routeOptions) },
-            keep: { [shelf] in try? await shelf.keepDraft($0) })
+            keep: { [shelf] draft in
+                do {
+                    try await shelf.keepDraft(draft)
+                } catch {
+                    Drawer.log.error("The draft of the drawing was not kept")
+                }
+            })
     }
 
     /// A kept route as a drawing. One that was not planned here opens as its line, to be kept as another

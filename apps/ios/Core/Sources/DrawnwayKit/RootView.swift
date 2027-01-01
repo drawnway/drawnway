@@ -36,7 +36,8 @@ public struct MapScene: Equatable {
     public init() {}
 
     /// What is the same on every screen.
-    @MainActor init(model: DriveModel, night: Bool) {
+    /// In the car nobody marks or draws: what the phone does meanwhile is not shown there.
+    @MainActor init(model: DriveModel, night: Bool, inCar: Bool = false) {
         self.night = night
         route = model.route?.info
         drive = model.drive
@@ -46,7 +47,7 @@ public struct MapScene: Equatable {
         }
         if model.drive?.wayBack == true { wayBack = model.wayBack.path }
         problems = model.problems.map(\.stretch)
-        if let marker = model.marker, !model.driving {
+        if let marker = model.marker, !model.driving, !inCar {
             marking = true
             dots = marker.marking.dots
             let outline = marker.marking.outline
@@ -55,7 +56,7 @@ public struct MapScene: Equatable {
             problems = [marker.part?.line ?? (marker.marking.kind == .corners ? outline : [])]
         }
         pinned = model.pinned
-        if let drawer = model.drawer, !model.driving {
+        if let drawer = model.drawer, !model.driving, !inCar {
             drawn = DrawnScene(drawer)
             // The open route waits under it.
             (route, marks) = (nil, nil)
@@ -99,6 +100,7 @@ public struct RootView<Map: View>: View {
     @State private var showsSettings = false
     @State private var showsNearby = false
     @State private var top = 0.0
+    @State private var tall = 0.0
     @State private var bottom = 0.0
 
     /// `map` draws a scene. The binding says whether it follows the vehicle: a finger on the map ends it.
@@ -156,6 +158,12 @@ public struct RootView<Map: View>: View {
             map(scene, $following).ignoresSafeArea()
             if beside { cardsBeside } else { cardsOver }
         }
+        .onGeometryChange(for: Double.self) {
+            $0.size.height
+        } action: {
+            tall = $0
+        }
+        .modifier(DrawQuestions(model: model))
         .sheet(isPresented: $showsRoutes) { RoutesSheet(model: model) }
         .sheet(item: $looking, onDismiss: model.planner.forgetSearch) {
             PlacesSheet(model: model, planner: model.planner, purpose: $0)
@@ -191,7 +199,8 @@ public struct RootView<Map: View>: View {
     private var cardsOver: some View {
         VStack(spacing: 10) {
             if model.driving { above }
-            Spacer(minLength: 0)
+            // With the largest letters too there is map left to draw on.
+            Spacer(minLength: model.drawer == nil || model.driving ? 0 : tall * 0.3)
             besideMap
             panel
         }

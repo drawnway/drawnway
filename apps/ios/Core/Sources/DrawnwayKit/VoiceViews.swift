@@ -431,7 +431,12 @@ private struct SaveVoiceSheet: View {
         LabeledContent(label) {
             TextField(label, text: text, prompt: Text(verbatim: ""))
                 .labelsHidden()
+                // Hidden, the name of the field is not said either.
+                .accessibilityLabel(label)
                 .multilineTextAlignment(.trailing)
+                .padding(.vertical, 6)
+                .padding(.horizontal, 10)
+                .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 8))
                 .onChange(of: text.wrappedValue) { _, typed in
                     // The core counts by code points.
                     if typed.unicodeScalars.count > Self.most {

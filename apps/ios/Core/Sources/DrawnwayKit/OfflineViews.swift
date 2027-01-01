@@ -33,7 +33,8 @@ struct RouteMapRow: View {
 
     var body: some View {
         if let maps = model.maps, let id = route.kept?.id {
-            Group {
+            // One view, even while there is nothing to show: what it measures begins with it.
+            VStack(alignment: .leading, spacing: 8) {
                 if let share = maps.share, maps.route == id {
                     MapDownload(maps: maps, share: share)
                 } else {
@@ -129,7 +130,11 @@ struct OfflinePage: View {
                     .frame(minHeight: 44)
                 }
             } footer: {
-                if entries.isEmpty { Text(L("offline_none")) }
+                switch maps.listing {
+                case .unread: EmptyView()
+                case .failed: Text(L("error_generic"))
+                case .read: if entries.isEmpty { Text(L("offline_none")) }
+                }
             }
             if !entries.isEmpty { Section(L("map_parts")) { ForEach(entries, content: row) } }
         }

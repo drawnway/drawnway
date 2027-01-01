@@ -22,12 +22,7 @@ struct HomePanel: View {
             QuickPlaces(model: model, set: setPlace, showAll: showPlaces).buttonStyle(.plain)
             Button(action: openFile) { Label(L("open_route"), systemImage: "square.and.arrow.down") }
                 .buttonStyle(MainButton())
-            Button {
-                Task { await model.startDrawing() }
-            } label: {
-                Label(L("draw_route"), systemImage: "scribble")
-            }
-            .buttonStyle(SideButton())
+            FreeWays(model: model)
             if model.routes.isEmpty {
                 Button(L("sample_trip")) { Task { await model.openSample() } }.buttonStyle(SideButton())
             } else {

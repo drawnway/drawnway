@@ -40,7 +40,8 @@ public struct CarTrip: Equatable {
     public let name: String
     /// What to do next, or what keeps that from being told.
     public let step: CarStep
-    public let left: CarLength
+    /// Nothing on a drive with no route.
+    public let left: CarLength?
     public let secondsLeft: Double?
     public let muted: Bool
     public let offersWayBack: Bool
@@ -185,8 +186,8 @@ extension DriveModel {
 
     private var carTrip: CarTrip {
         CarTrip(
-            name: route?.name ?? L("unnamed_route"), step: carStep,
-            left: CarLength(drive?.remainingM ?? route?.info.lengthM ?? 0, settings.units),
+            name: freely.on ? freely.text : route?.name ?? L("unnamed_route"), step: carStep,
+            left: freely.on ? nil : CarLength(drive?.remainingM ?? route?.info.lengthM ?? 0, settings.units),
             secondsLeft: drive?.timeLeftS, muted: settings.muted, offersWayBack: drive?.wayBackOffered == true)
     }
 
@@ -197,6 +198,7 @@ extension DriveModel {
             let away = drive.offRouteByM.map { CarLength($0, settings.units) }
             return CarStep(symbol: "exclamationmark.triangle.fill", text: L("off_route"), away: away)
         }
+        if freely.on { return CarStep(symbol: freely.symbol, text: freely.text, away: nil) }
         guard let next = drive.next else { return CarStep(symbol: "location", text: L("waiting_for_gps"), away: nil) }
         let text = [next.sign.text, next.leadsTo(wayBack: drive.wayBack)].compactMap(\.self)
         return CarStep(

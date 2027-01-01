@@ -579,7 +579,9 @@ final class MapBox: UIView {
             return drawDriven()
         }
         guard let route = scene.route, route.geometry.count > 1 else {
-            for name in [Name.route, Name.places, Name.marks] { source(name)?.shape = nil }
+            for name in [Name.route, Name.places] { source(name)?.shape = nil }
+            // On a drive with no route, what is around the vehicle.
+            source(Name.marks)?.shape = marksShape()
             return
         }
         source(Name.route)?.shape = Self.line(route.geometry)

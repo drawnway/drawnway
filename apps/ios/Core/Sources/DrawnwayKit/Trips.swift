@@ -8,8 +8,8 @@ struct TripEntry: Codable, Identifiable, Equatable, Sendable {
     let distanceM: Double
     let durationS: Double
     let arrived: Bool
-    /// The name of the route driven.
-    let name: String
+    /// The name of the route driven, if there was one.
+    let name: String?
 }
 
 /// What was driven in a stretch of time.
@@ -65,7 +65,7 @@ final class TripLog {
 
     /// A trip ended, on its way to a place, with the car last seen at another.
     func ended(
-        _ totals: TripTotals, on name: String, to goal: Point?, lastSeen: Point?, at date: Date = Date()
+        _ totals: TripTotals, on name: String?, to goal: Point?, lastSeen: Point?, at date: Date = Date()
     ) throws {
         parkHere = nil
         if totals.arrived {
@@ -133,7 +133,7 @@ final class TripLog {
                 String(format: "%.2f", locale: plain, trip.distanceM / 1000),
                 String(format: "%.1f", locale: plain, trip.durationS / 60),
                 trip.arrived ? "yes" : "no",
-                field(trip.name),
+                field(trip.name ?? ""),
             ].joined(separator: ",") + "\n"
         }
         return "ended,distance_km,duration_min,arrived,route\n" + rows.joined()

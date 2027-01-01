@@ -36,7 +36,7 @@ public final class DriveModel {
         didSet { if route?.info.load != oldValue?.info.load { nearby.close() } }
     }
     public private(set) var drive: DriveState?
-    public private(set) var marks: RoadMarks?
+    public var marks: RoadMarks?
     /// The trip is a simulation of the open route.
     private(set) var simulated = false
     public private(set) var driving = false
@@ -104,12 +104,18 @@ public final class DriveModel {
     @ObservationIgnored public var middle: Point?
     let wayBack: WayBack
 
-    @ObservationIgnored private let core: Core
+    @ObservationIgnored let core: Core
     @ObservationIgnored let shelf: RouteShelf
     @ObservationIgnored let service: RoadService
     /// The fuel, chargers, car parks and food beside the route.
     let nearby: Nearby
     let trips: TripLog
+    /// Whether the drive under way has no route.
+    var freely = Freely.no
+    /// The way of a drive with no route that just ended, until the driver keeps it or not.
+    var drivenWay: Data?
+    @ObservationIgnored var recorder: Task<Void, Never>?
+    @ObservationIgnored let surroundings: Surroundings
     /// Where the trip under way goes.
     @ObservationIgnored private var goal: Point?
     @ObservationIgnored private let roadside: Roadside
@@ -124,7 +130,7 @@ public final class DriveModel {
     /// Nothing where there is no map library, as in a test.
     public let maps: OfflineMaps?
     @ObservationIgnored private let voice = VoiceOut()
-    @ObservationIgnored private let now: () -> UInt64
+    @ObservationIgnored let now: () -> UInt64
     /// How long a second of the clock takes: one, except in a test.
     @ObservationIgnored let second: Duration
     @ObservationIgnored private var wake: Task<Void, Never>?
@@ -181,6 +187,7 @@ public final class DriveModel {
         self.service = service
         planner = Planner(service: service, avoided: avoided, language: language)
         core = try Core(languageTag: language)
+        surroundings = Surroundings(core: core, marks: roadside, closed: closedRoads, now: now)
         wayBack = WayBack(core: core, service: service, now: now) {
             settings.routeOptions
         } off: {
@@ -496,7 +503,7 @@ public final class DriveModel {
             begin(first, simulated: false)
             unfinished = nil
             settings.underway = route.kept.map { Underway(route: $0.id, reversed: route.reversed) }
-            positions.start { [weak self] in self?.took($0) }
+            followPositions()
             // It may have been opened with no network.
             findLimits()
         } catch {
@@ -662,10 +669,12 @@ public final class DriveModel {
 
     func stop() {
         guard driving else { return }
-        let lastSeen = drive?.position
+        let (lastSeen, free) = (drive?.position, freely)
+        let seen = free.on ? core.drivenSoFar() : []
         take(core.stopTrip(nowMs: now()))
         record(core.tripTotals(), lastSeen: lastSeen)
         end()
+        if free.on { endFreely(free, seen: seen) }
     }
 
     func pause() { take(core.pauseTrip(nowMs: now())) }
@@ -677,17 +686,19 @@ public final class DriveModel {
     /// A simulation drives nobody, and leaves no car.
     private func record(_ totals: TripTotals?, lastSeen: Point?) {
         guard !simulated, let totals else { return }
+        let name: String? = if case .recording(let name) = freely { name } else { route?.name }
         do {
-            try trips.ended(totals, on: route?.name ?? L("unnamed_route"), to: goal, lastSeen: lastSeen)
+            try trips.ended(totals, on: name, to: goal, lastSeen: lastSeen)
         } catch {
             // The trip itself is not affected: only its line in the history is missing.
             Self.log.error("A trip was not written in the history")
         }
     }
 
-    private func begin(_ update: Update, simulated: Bool) {
+    func begin(_ update: Update, simulated: Bool) {
         trips.leaveOffer()
-        goal = plan?.place.point ?? route?.kept?.parksFor?.point ?? route?.info.geometry.last
+        drivenWay = nil
+        goal = freely.on ? nil : plan?.place.point ?? route?.kept?.parksFor?.point ?? route?.info.geometry.last
         nearby.close()
         arrived = nil
         signalLost = false
@@ -709,7 +720,12 @@ public final class DriveModel {
     private func end() {
         nearby.close()
         // A simulation is not the trip that was left unfinished.
-        if !simulated { settings.underway = nil }
+        if !simulated, !freely.on { settings.underway = nil }
+        if freely.on {
+            surroundings.end()
+            marks = nil
+            freely = .no
+        }
         driving = false
         drive = nil
         paused = false
@@ -723,7 +739,10 @@ public final class DriveModel {
     private func took(_ fix: LocationFix) {
         guard driving else { return }
         take(core.location(fix: fix, nowMs: now()))
+        lookAround()
     }
+
+    func followPositions() { positions.start { [weak self] in self?.took($0) } }
 
     private func applySettings() {
         for update in settings.apply(to: core, nowMs: now()) { take(update) }

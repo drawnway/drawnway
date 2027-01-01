@@ -51,7 +51,8 @@ struct DrawPanel: View {
         if drawer.saveFailed { return L("plan_not_saved") }
         if drawing.waiting { return L("draw_finding") }
         if drawing.unanswered { return L("draw_unanswered") }
-        return drawing.roadMissed ? L("draw_no_road") : nil
+        if drawing.roadMissed { return L("draw_no_road") }
+        return drawer.incomplete ? L("record_incomplete") : nil
     }
 
     private func tellNews(_ news: String) -> some View {

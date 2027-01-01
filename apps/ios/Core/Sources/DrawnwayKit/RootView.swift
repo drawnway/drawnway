@@ -228,7 +228,7 @@ public struct RootView<Map: View>: View {
     private var above: some View {
         VStack(spacing: 8) {
             TurnCard(
-                drive: model.drive, signalLost: model.signalLost, units: model.settings.units,
+                drive: model.drive, signalLost: model.signalLost, freely: model.freely, units: model.settings.units,
                 sayAgain: model.sayAgain, sayWhatFollows: model.sayWhatFollows)
             if model.drive?.wayBackOffered == true { WayBackOffer(wayBack: model.wayBack) }
             if let drive = model.drive { WarningPill(drive: drive, units: model.settings.units) }
@@ -244,6 +244,10 @@ public struct RootView<Map: View>: View {
         VStack(spacing: 10) {
             if !model.driving, model.drawer == nil, let place = model.trips.parkHere {
                 ParkHereRow(model: model, place: place)
+                    .padding(8).background(.regularMaterial, in: .rect(cornerRadius: 20))
+            }
+            if !model.driving, model.drawer == nil, model.drivenWay != nil {
+                KeepDrivenRow(model: model)
                     .padding(8).background(.regularMaterial, in: .rect(cornerRadius: 20))
             }
             if let notice = model.notice {
@@ -272,7 +276,9 @@ public struct RootView<Map: View>: View {
             Spacer()
             if model.driving {
                 VStack(spacing: 10) {
-                    floating(L("nearby_along"), "magnifyingglass") { showNearby(nil) }
+                    if !model.freely.on {
+                        floating(L("nearby_along"), "magnifyingglass") { showNearby(nil) }
+                    }
                     if !following { floating(L("follow_again"), "location.north.fill") { following = true } }
                 }
             } else if !model.driving {
@@ -346,8 +352,9 @@ public struct RootView<Map: View>: View {
     }
 
     private var asksLookups: Bool {
-        model.route != nil && model.drawer == nil && !model.driving && model.settings.lookups == nil
-            && model.problem == nil
+        // With no route it is the drive itself that they serve.
+        (model.freely.on || model.route != nil && model.drawer == nil && !model.driving)
+            && model.settings.lookups == nil && model.problem == nil
     }
 
     /// What the core reads. The phone knows no name for most of them, so they go by the ending.

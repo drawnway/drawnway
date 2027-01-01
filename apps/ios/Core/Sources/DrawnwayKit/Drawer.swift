@@ -10,6 +10,12 @@ struct Draft: Codable, Sendable {
     let waiting: Set<Int>
     /// The kept route it was made from.
     let from: UUID?
+
+    init(_ drawing: Drawing, name: String, from: UUID?) async throws {
+        file = try await Task.detached { try plannedRouteFile(plan: drawing.plan(named: name), before: nil) }.value
+        let legs = drawing.trace.legs
+        (self.name, waiting, self.from) = (name, Set(legs.indices.filter { legs[$0].isWaiting }), from)
+    }
 }
 
 /// The route the driver is drawing. Legs are asked for one at a time, and only those a touch made.
@@ -45,6 +51,8 @@ final class Drawer: Identifiable {
     fileprivate(set) var saveFailed = false
     /// Brought back after the app was closed under it. What was done before then cannot be undone any more.
     let restored: Bool
+    /// The way of a drive with stretches that no GPS saw, which roads were put in for.
+    let incomplete: Bool
 
     @ObservationIgnored private let ask: (LegRequest) async -> LegAnswer
     @ObservationIgnored private let keep: (Draft) async -> Void
@@ -55,13 +63,15 @@ final class Drawer: Identifiable {
 
     init(
         _ drawing: Drawing = Drawing(), source: Source? = nil, name: String = "", restored: Bool = false,
-        draftAfter: Duration, ask: @escaping (LegRequest) async -> LegAnswer, keep: @escaping (Draft) async -> Void
+        incomplete: Bool = false, draftAfter: Duration, ask: @escaping (LegRequest) async -> LegAnswer,
+        keep: @escaping (Draft) async -> Void
     ) {
         self.drawing = drawing
         lengthM = drawing.trace.lengthM
         self.source = source
         self.name = name
         self.restored = restored
+        self.incomplete = incomplete
         self.draftAfter = draftAfter
         self.ask = ask
         self.keep = keep
@@ -103,15 +113,12 @@ final class Drawer: Identifiable {
         guard drawing.trace.spots.count > 1 else { return }
         drafting = Task {
             do { try await Task.sleep(for: draftAfter) } catch { return }
-            let (drawing, name) = (drawing, name)
-            let file = try? await Task.detached { try plannedRouteFile(plan: drawing.plan(named: name), before: nil) }
-                .value
-            if file == nil { Self.log.error("The drawing could not be written as a draft") }
-            guard let file, !Task.isCancelled else { return }
-            let legs = drawing.trace.legs
-            await keep(
-                Draft(
-                    file: file, name: name, waiting: Set(legs.indices.filter { legs[$0].isWaiting }), from: source?.id))
+            do {
+                let draft = try await Draft(drawing, name: name, from: source?.id)
+                if !Task.isCancelled { await keep(draft) }
+            } catch {
+                Self.log.error("The drawing could not be written as a draft")
+            }
         }
     }
 
@@ -288,11 +295,12 @@ extension DriveModel {
         }
     }
 
-    private func makeDrawer(
-        _ drawing: Drawing = Drawing(), source: Drawer.Source? = nil, name: String = "", restored: Bool = false
+    func makeDrawer(
+        _ drawing: Drawing = Drawing(), source: Drawer.Source? = nil, name: String = "", restored: Bool = false,
+        incomplete: Bool = false
     ) -> Drawer {
         Drawer(
-            drawing, source: source, name: name, restored: restored, draftAfter: second * 0.7,
+            drawing, source: source, name: name, restored: restored, incomplete: incomplete, draftAfter: second * 0.7,
             ask: { [planner, settings] in await planner.leg($0, options: settings.routeOptions) },
             keep: { [shelf] draft in
                 do {

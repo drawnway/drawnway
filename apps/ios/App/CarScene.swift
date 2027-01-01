@@ -236,7 +236,9 @@ final class CarScreen: NSObject {
             session.updateEstimates(estimates(away), for: maneuver)
         }
         map.updateEstimates(
-            CPTravelEstimates(distanceRemaining: now.left.measurement, timeRemaining: now.secondsLeft ?? -1), for: trip)
+            CPTravelEstimates(
+                distanceRemaining: now.left?.measurement ?? Self.unknownLength, timeRemaining: now.secondsLeft ?? -1),
+            for: trip)
     }
 
     private func estimates(_ away: CarLength) -> CPTravelEstimates {
@@ -261,6 +263,8 @@ final class CarScreen: NSObject {
 
     /// Apple gives a sign beside its words 50 points.
     private static let signSide = 44.0
+    /// The car shows dashes for it.
+    private static let unknownLength = Measurement(value: -1, unit: UnitLength.meters)
 
     private func endSession() {
         session?.finishTrip()

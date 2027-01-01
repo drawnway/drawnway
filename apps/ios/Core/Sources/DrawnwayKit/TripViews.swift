@@ -21,7 +21,7 @@ struct TripsPage: View {
                 Section {
                     ForEach(trips) { trip in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(trip.name).lineLimit(2)
+                            Text(trip.name ?? day(trip)).lineLimit(2)
                             Text(detail(trip)).font(.subheadline).foregroundStyle(.secondary)
                         }
                         .accessibilityElement(children: .combine)
@@ -65,9 +65,11 @@ struct TripsPage: View {
         return counted("trips_in_days", sum.trips, with: sum.days, sum.trips, driven)
     }
 
+    private func day(_ trip: TripEntry) -> String { trip.endedAt.formatted(date: .abbreviated, time: .shortened) }
+
     private func detail(_ trip: TripEntry) -> String {
-        let day = trip.endedAt.formatted(date: .abbreviated, time: .shortened)
-        return "\(day) · \(Shown.distance(trip.distanceM, units)) · \(Shown.duration(trip.durationS))"
+        let day = trip.name == nil ? "" : "\(day(trip)) · "
+        return "\(day)\(Shown.distance(trip.distanceM, units)) · \(Shown.duration(trip.durationS))"
     }
 }
 

@@ -5,6 +5,7 @@ import SwiftUI
 struct TurnCard: View {
     let drive: DriveState?
     let signalLost: Bool
+    let freely: Freely
     let units: Units
     let sayAgain: () -> Void
     let sayWhatFollows: () -> Void
@@ -37,6 +38,8 @@ struct TurnCard: View {
             backToRoute(drive)
         } else if let next = drive?.next {
             turn(next)
+        } else if freely.on, drive != nil {
+            notice(freely.symbol, freely.text)
         } else {
             notice("location", L("waiting_for_gps"))
         }
@@ -194,7 +197,7 @@ struct DrivePanel: View {
     }
 
     @ViewBuilder private var progress: some View {
-        if let drive = model.drive {
+        if let drive = model.drive, !model.freely.on {
             let left = Shown.distance(drive.remainingM, model.settings.units)
             VStack(alignment: .leading, spacing: 2) {
                 if let seconds = drive.timeLeftS {

@@ -58,7 +58,7 @@ struct CarFaceTests {
             return
         }
         #expect(moving.step.text != L("waiting_for_gps") && moving.step.away != nil)
-        #expect(moving.left.amount < 400)
+        #expect(try #require(moving.left).amount < 400)
 
         model.carStop()
         #expect(!model.driving)

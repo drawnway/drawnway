@@ -1,0 +1,58 @@
+import DrawnwayCore
+import Foundation
+
+/// The cameras, bumps and crossings beside a route, in the files this project publishes. The file
+/// of a square of the map is asked for, never the route.
+actor Roadside {
+    private static let source = "https://drawnway.github.io/roadside-data/v1/7/"
+    /// How long a file is used before it is asked for again.
+    private static let freshSeconds: TimeInterval = 7 * 24 * 60 * 60
+    private static let mostBytes = 8 * 1024 * 1024
+
+    private let folder: URL
+    private let fetch: @Sendable (URL) async throws -> Data?
+
+    init(folder: URL, fetch: @escaping @Sendable (URL) async throws -> Data? = Roadside.download) {
+        self.folder = folder
+        self.fetch = fetch
+    }
+
+    /// The files that could be had, from the phone or from the network, and whether that is all.
+    func files(_ tiles: [RoadTile]) async -> (files: [Data], complete: Bool) {
+        var files: [Data] = []
+        var complete = true
+        for tile in tiles {
+            if let file = await file(tile) { files.append(file) } else { complete = false }
+        }
+        return (files, complete)
+    }
+
+    private func file(_ tile: RoadTile) async -> Data? {
+        let kept = folder.appending(path: "\(tile.x)-\(tile.y).csv")
+        let old = try? Data(contentsOf: kept)
+        if let old, isFresh(kept) { return old }
+        // With no connection an old file is better than none.
+        guard let url = URL(string: "\(Self.source)\(tile.x)/\(tile.y).csv"),
+            let new = try? await fetch(url), new.count <= Self.mostBytes
+        else { return old }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? new.write(to: kept, options: .atomic)
+        return new
+    }
+
+    private func isFresh(_ file: URL) -> Bool {
+        let written = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        guard let written else { return false }
+        return abs(written.timeIntervalSinceNow) < Self.freshSeconds
+    }
+
+    /// Empty for a square with nothing in it, which has no file there.
+    private static func download(_ url: URL) async throws -> Data? {
+        let (body, answer) = try await URLSession.shared.data(from: url)
+        return switch (answer as? HTTPURLResponse)?.statusCode {
+        case 200: body
+        case 404: Data()
+        default: nil
+        }
+    }
+}

@@ -179,10 +179,10 @@ jobs:
           ./gradlew --no-daemon -Pdw.abis=x86_64 "${tasks[@]}"
 
   ios:
-    name: iOS core
+    name: iOS
     # The only runner with the iOS simulator.
     runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -196,27 +196,51 @@ jobs:
           key: ios-${{ runner.os }}-${{ hashFiles('core/rust-toolchain.toml', 'core/Cargo.lock') }}
           restore-keys: ios-${{ runner.os }}-
       - name: Swift format
-        run: xcrun swift-format lint --strict --recursive apps/ios/Core/Package.swift apps/ios/Core/Tests
+        run: >-
+          xcrun swift-format lint --strict --recursive apps/ios/Core/Package.swift apps/ios/Core/Tests
+          apps/ios/Core/Sources/DrawnwayKit apps/ios/App apps/ios/UITests
       - name: Rust targets
         working-directory: core
         run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim
       - name: Build the core
         run: apps/ios/tools/build_core.sh aarch64-apple-ios aarch64-apple-ios-sim
-      - name: Drive a trip in the simulator
-        working-directory: apps/ios/Core
+      - name: Find a phone to simulate
         run: |
           phone=$(xcrun simctl list devices available --json |
             jq -er '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
-          xcodebuild test -quiet -scheme DrawnwayCore -destination "id=$phone,arch=arm64" \
-            -resultBundlePath "$RUNNER_TEMP/trip.xcresult"
-          # A run with no test in it passes too, so the tests are counted.
-          xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/trip.xcresult" |
-            jq -e '{result, passedTests, failedTests} | ., .passedTests > 0'
-      - name: Build for a phone
+          echo "PHONE=$phone" >> "$GITHUB_ENV"
+      - name: Test the package
         working-directory: apps/ios/Core
-        # With the tests, as the package alone is never linked to the library.
+        run: |
+          xcodebuild test -quiet -scheme DrawnwayCore-Package -destination "id=$PHONE,arch=arm64" \
+            -resultBundlePath "$RUNNER_TEMP/package.xcresult"
+      - name: Drive the app
+        working-directory: apps/ios
+        run: |
+          xcodebuild test -quiet -project Drawnway.xcodeproj -scheme Drawnway \
+            -destination "id=$PHONE,arch=arm64" -resultBundlePath "$RUNNER_TEMP/app.xcresult"
+      - name: Count what ran
+        # A run with no test in it passes too, so the tests are counted.
+        run: |
+          for run in package app; do
+            xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/$run.xcresult" |
+              jq -e '{result, passedTests, failedTests} | ., .passedTests > 0'
+          done
+      - name: Take out the pictures
+        if: ${{ !cancelled() }}
+        run: |
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/app.xcresult" --output-path "$RUNNER_TEMP/pictures"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: ios-screens
+          path: ${{ runner.temp }}/pictures
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Build for a phone
+        working-directory: apps/ios
         run: >-
-          xcodebuild build-for-testing -quiet -scheme DrawnwayCore
+          xcodebuild build -quiet -project Drawnway.xcodeproj -scheme Drawnway -configuration Release
           -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO
 
   dependencies:

@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Brings what both apps show from the Android app, its one source: texts, map styles, sample
+routes and license texts. Nothing it writes is committed.
+
+Only the texts the Swift code names are taken, and a name that does not exist stops the build.
+"""
+
+import pathlib
+import plistlib
+import re
+import shutil
+import sys
+import xml.etree.ElementTree as ET
+
+IOS = pathlib.Path(__file__).resolve().parent.parent
+MAIN = IOS.parent / "android/app/src/main"
+SOURCES = IOS / "Core/Sources/DrawnwayKit"
+SHARED = SOURCES / "Shared"
+APP = IOS / "App"
+LANGUAGES = {"en": "values", "pt-BR": "values-pt-rBR", "es": "values-es", "zh-Hans": "values-zh-rCN"}
+# What iOS itself shows when it asks, and the text of each in the Android app.
+ASKED_BY_IOS = {"NSLocationWhenInUseUsageDescription": "permission_location_body"}
+USED = re.compile(r'\b(?:L|counted)\(\s*"([a-z0-9_]+)"')
+LISTED = re.compile(r'"((?:terms|privacy)_[a-z0-9_]+)"')
+PLACE = re.compile(r"%(\d+\$)?(0\d+)?([sd])")
+
+
+def plain(text: str) -> str:
+    """The text of an Android resource as it is read, with the placeholders of Swift."""
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(text) > 1 and text[0] == text[-1] == '"':
+        text = text[1:-1]
+    text = re.sub(r"\\u([0-9a-fA-F]{4})", lambda found: chr(int(found[1], 16)), text)
+    text = text.replace("\\n", "\n")
+    text = re.sub(r"\n ", "\n", text)
+    text = re.sub(r"\\(.)", r"\1", text)
+    kinds = {"s": "@", "d": "lld"}
+    return PLACE.sub(lambda p: f"%{p[1] or ''}{p[2] or ''}{kinds[p[3]]}", text)
+
+
+def texts(folder: str, only_fixed: bool = False) -> tuple[dict[str, str], dict[str, dict[str, str]]]:
+    """The texts of a language. `only_fixed`: those marked as the same in every language."""
+    single, plural = {}, {}
+    for file in sorted((MAIN / "res" / folder).glob("strings*.xml")):
+        for node in ET.parse(file).getroot():
+            name = node.get("name")
+            if only_fixed and node.get("translatable") != "false":
+                continue
+            if node.tag == "string":
+                single[name] = plain("".join(node.itertext()))
+            elif node.tag == "plurals":
+                plural[name] = {i.get("quantity"): plain("".join(i.itertext())) for i in node}
+    return single, plural
+
+
+def counted(forms: dict[str, str]) -> dict:
+    """A plural as iOS reads it. Every one the app uses has its count first."""
+    return {
+        "NSStringLocalizedFormatKey": "%#@count@",
+        "count": {"NSStringFormatSpecTypeKey": "NSStringPluralRuleType", "NSStringFormatValueTypeKey": "lld", **forms},
+    }
+
+
+def write(path: pathlib.Path, content: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(plistlib.dumps(content, sort_keys=True))
+
+
+def main() -> int:
+    code = "\n".join(f.read_text("utf-8") for f in sorted(SOURCES.glob("**/*.swift")))
+    used = set(USED.findall(code)) | set(LISTED.findall(code))
+    if SHARED.exists():
+        shutil.rmtree(SHARED)
+    fixed, _ = texts(LANGUAGES["en"], only_fixed=True)
+    for language, folder in LANGUAGES.items():
+        single, plural = texts(folder)
+        single = fixed | single
+        missing = sorted((used | set(ASKED_BY_IOS.values())) - single.keys() - plural.keys())
+        if missing:
+            print(f"No text in {folder} for: {', '.join(missing)}", file=sys.stderr)
+            return 1
+        home = SHARED / f"{language}.lproj"
+        write(home / "Localizable.strings", {k: single[k] for k in used if k in single})
+        write(home / "Localizable.stringsdict", {k: counted(plural[k]) for k in used if k in plural})
+        write(APP / f"{language}.lproj/InfoPlist.strings", {k: single[v] for k, v in ASKED_BY_IOS.items()})
+    for folder in ("styles", "samples", "licenses"):
+        shutil.copytree(MAIN / "assets" / folder, SHARED / folder)
+    print(f"{len(used)} texts in {len(LANGUAGES)} languages")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

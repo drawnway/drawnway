@@ -1,0 +1,265 @@
+import DrawnwayCore
+import Foundation
+import Testing
+
+@testable import DrawnwayKit
+
+/// Where a test keeps its files and its settings, apart from every other test.
+private struct Corner {
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+
+    @MainActor var settings: Settings {
+        let store = UserDefaults(suiteName: folder.lastPathComponent) ?? .standard
+        let settings = Settings(store: store, locale: Locale(identifier: "pt_BR"))
+        // Nobody wants a test that talks.
+        settings.muted = true
+        return settings
+    }
+
+    /// A line north through Paris, as a file. `name` is the one written inside it.
+    func file(_ title: String = "drive", name: String = "", meters: Int = 400) throws -> URL {
+        let points = (0...meters / 100).map { "<trkpt lat=\"\(48.85 + Double($0) * 0.0009)\" lon=\"2.35\"/>" }
+        let gpx = "<gpx version=\"1.1\"><trk><name>\(name)</name><trkseg>\(points.joined())</trkseg></trk></gpx>"
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appending(path: "\(title).gpx")
+        try Data(gpx.utf8).write(to: file)
+        return file
+    }
+
+    @MainActor func model(
+        _ settings: Settings? = nil, roads: @escaping @Sendable (URL) async throws -> Data? = { _ in Data() }
+    ) throws -> DriveModel {
+        try DriveModel(
+            settings: settings ?? self.settings,
+            shelf: RouteShelf(folder: folder.appending(path: "shelf")),
+            roadside: Roadside(folder: folder.appending(path: "roads"), fetch: roads),
+            language: "en",
+            // A second of a trip takes a thousandth of one.
+            now: { clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1000 },
+            second: .milliseconds(1)
+        )
+    }
+}
+
+@MainActor
+struct DriveModelTests {
+    private let corner = Corner()
+
+    @Test func aFileIsOpenedKeptAndFoundAgain() async throws {
+        let model = try corner.model()
+        await model.open(file: try corner.file("To work"))
+        #expect(model.route?.name == "To work")
+        #expect(abs((model.route?.info.lengthM ?? 0) - 400) < 5)
+
+        let later = try corner.model()
+        await later.start()
+        #expect(later.routes.map(\.name) == ["To work"])
+    }
+
+    @Test func theNameInsideTheFileComesFirst() async throws {
+        let model = try corner.model()
+        await model.open(file: try corner.file("export-123", name: "Along the river"))
+        #expect(model.route?.name == "Along the river")
+    }
+
+    @Test func theSameFileIsKeptOnce() async throws {
+        let model = try corner.model()
+        let file = try corner.file()
+        await model.open(file: file)
+        await model.open(file: file)
+        #expect(model.routes.count == 1)
+    }
+
+    @Test func aFileThatIsNoRouteIsToldAndChangesNothing() async throws {
+        let model = try corner.model()
+        await model.open(file: try corner.file("good"))
+        let bad = corner.folder.appending(path: "bad.gpx")
+        try Data("hello".utf8).write(to: bad)
+        await model.open(file: bad)
+        #expect(model.problem == L("error_bad_file"))
+        #expect(model.route?.name == "good")
+        #expect(!model.loading)
+    }
+
+    @Test func aRouteIsTurnedAroundAndBack() async throws {
+        let model = try corner.model()
+        await model.open(file: try corner.file())
+        let start = model.route?.info.geometry.first
+        await model.turnAround()
+        #expect(model.route?.reversed == true)
+        #expect(model.route?.info.geometry.last == start)
+        await model.turnAround()
+        #expect(model.route?.info.geometry.first == start)
+    }
+
+    @Test func aNameIsNotGivenTwice() async throws {
+        let model = try corner.model()
+        await model.open(file: try corner.file("one"))
+        await model.open(file: try corner.file("two", meters: 800))
+        let two = try #require(model.routes.first { $0.name == "two" })
+        #expect(await model.rename(two, to: " ONE ") == false)
+        #expect(model.problem == L("error_name_taken"))
+        #expect(await model.rename(two, to: "  ") == false)
+        #expect(await model.rename(two, to: "three"))
+        #expect(model.routes.map(\.name).sorted() == ["one", "three"])
+    }
+
+    @Test func aDeletedRouteLeavesTheScreen() async throws {
+        let model = try corner.model()
+        await model.open(file: try corner.file())
+        await model.delete(try #require(model.routes.first))
+        #expect(model.routes.isEmpty)
+        #expect(model.route == nil)
+    }
+
+    @Test func theSampleIsNotKept() async throws {
+        let model = try corner.model()
+        await model.openSample()
+        #expect(model.route != nil)
+        #expect(model.routes.isEmpty)
+    }
+
+    @Test func aSimulationStartsStopsAndLeavesTheRouteOpen() async throws {
+        let model = try corner.model()
+        await model.open(file: try corner.file())
+        model.simulate()
+        #expect(model.driving && model.simulated)
+        model.pause()
+        #expect(model.paused)
+        model.resume()
+        #expect(!model.paused)
+        model.stop()
+        #expect(!model.driving)
+        #expect(model.drive == nil)
+        #expect(model.route != nil)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aSimulationArrivesAndSaysHowItWent() async throws {
+        let model = try corner.model()
+        await model.open(file: try corner.file())
+        model.simulate()
+        while model.driving { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(abs((model.arrived?.distanceM ?? 0) - 400) < 40)
+        model.closeArrival()
+        #expect(model.route != nil)
+    }
+
+    @Test func nothingIsLookedUpBeforeAYes() async throws {
+        let asked = Counter()
+        let model = try corner.model { _ in
+            await asked.add()
+            return Data()
+        }
+        await model.open(file: try corner.file())
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(await asked.count == 0)
+        model.allowLookups(true)
+        while await asked.count == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        model.allowLookups(false)
+        #expect(model.marks == nil)
+    }
+
+    private actor Counter {
+        private(set) var count = 0
+        func add() { count += 1 }
+    }
+
+    @Test func aRouteIsNotChangedUnderATrip() async throws {
+        let model = try corner.model()
+        await model.open(file: try corner.file("one"))
+        model.simulate()
+        await model.open(file: try corner.file("two", meters: 800))
+        model.closeRoute()
+        #expect(model.route?.name == "one")
+        model.stop()
+    }
+
+    @Test func aTripTheSystemClosedIsOffered() async throws {
+        let settings = corner.settings
+        let model = try corner.model(settings)
+        await model.open(file: try corner.file())
+        settings.underway = model.route?.kept?.id
+
+        let later = try corner.model(settings)
+        await later.start()
+        #expect(later.unfinished?.name == "drive")
+        later.letUnfinishedGo()
+        #expect(settings.underway == nil)
+    }
+}
+
+@MainActor
+struct SettingsTests {
+    private let corner = Corner()
+
+    @Test func whatWasChosenIsKept() {
+        let settings = corner.settings
+        #expect(!settings.hasAgreed && !settings.imperial && settings.isOn(.cameras))
+        settings.agree()
+        settings.imperial = true
+        settings.set(.cameras, on: false)
+        let later = corner.settings
+        #expect(later.hasAgreed && later.imperial && !later.isOn(.cameras))
+        #expect(later.isOn(.bumps))
+    }
+}
+
+struct RehearsalTests {
+    private let line = [
+        Point(lat: 48.85, lng: 2.35), Point(lat: 48.8509, lng: 2.35), Point(lat: 48.8509, lng: 2.3514),
+    ]
+
+    @Test func itRunsFromTheStartToTheEndAndNoFurther() throws {
+        let drive = Rehearsal(line: line, along: [0, 100, 200], speedMps: 30)
+        let fixes = (0...20).compactMap { drive.fix(second: $0, nowMs: 0) }
+        #expect(fixes.count == 8)
+        #expect(fixes.first?.lat == 48.85 && fixes.first?.bearingDeg == 0)
+        let last = try #require(fixes.last)
+        #expect(last.lng == 2.3514)
+        #expect(abs((last.bearingDeg ?? 0) - 90) < 0.1)
+    }
+
+    @Test func aLineOfOnePointHasNoDrive() {
+        #expect(Rehearsal(line: [line[0]], along: [0], speedMps: 10).fix(second: 0, nowMs: 0) == nil)
+    }
+}
+
+struct RoadsideTests {
+    @Test func aFileThatIsMissingIsAskedForAgainAndAKeptOneIsNot() async {
+        let corner = Corner()
+        let asked = Asked()
+        let roads = Roadside(folder: corner.folder) { _ in await asked.next() }
+        let tile = [RoadTile(x: 64, y: 44)]
+        #expect(await roads.files(tile).complete == false)
+        #expect(await roads.files(tile).complete)
+        #expect(await roads.files(tile).files == [Data("x".utf8)])
+        #expect(await asked.times == 2)
+    }
+
+    private actor Asked {
+        private(set) var times = 0
+        func next() -> Data? {
+            times += 1
+            return times == 1 ? nil : Data("x".utf8)
+        }
+    }
+}
+
+struct TextTests {
+    @Test(arguments: ["en", "pt-BR", "es", "zh-Hans"])
+    func everyLanguageHasEveryText(_ language: String) throws {
+        let folder = try #require(Bundle.module(language))
+        let english = try #require(Bundle.module("en"))
+        let texts = try #require(NSDictionary(contentsOf: folder.appending(path: "Localizable.strings")))
+        let all = try #require(NSDictionary(contentsOf: english.appending(path: "Localizable.strings")))
+        #expect(texts.count == all.count)
+        #expect(texts.allValues.allSatisfy { ($0 as? String)?.isEmpty == false })
+    }
+
+    @Test func distancesAreWrittenAsThePhoneWritesNumbers() {
+        let brazil = Locale(identifier: "pt_BR")
+        #expect(Shown.distance(1540, .metric, locale: brazil) == "1,5\u{a0}km")
+        #expect(Shown.distance(80, .metric, locale: brazil) == "80\u{a0}m")
+        #expect(Shown.speed(100, .imperial) == 62)
+    }
+}

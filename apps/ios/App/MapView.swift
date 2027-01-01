@@ -1,0 +1,344 @@
+import DrawnwayCore
+import DrawnwayKit
+import MapLibre
+import SwiftUI
+
+/// The map on the screen. What it shows is a `MapScene`, and it decides nothing else.
+struct MapView: UIViewRepresentable {
+    let scene: MapScene
+    @Binding var following: Bool
+
+    func makeUIView(context: Context) -> MapBox { MapBox(night: scene.night) }
+
+    func updateUIView(_ box: MapBox, context: Context) {
+        box.letGo = { following = false }
+        box.show(scene, following: following)
+    }
+}
+
+/// The map with the vehicle over it. While it follows, the vehicle stands still on the screen and
+/// the map moves beneath it. When a finger moved the map, the vehicle is drawn on the map.
+final class MapBox: UIView {
+    private enum Name {
+        static let route = "dw-route"
+        static let casing = "dw-route-casing"
+        static let line = "dw-route-line"
+        static let places = "dw-places"
+        static let marks = "dw-marks"
+        static let vehicle = "dw-vehicle"
+    }
+
+    private static let vehicleSize = 56.0
+    private static let slowest = 30.0
+    private static let fastest = 100.0
+
+    private let map: MLNMapView
+    private let vehicle = UIImageView(image: MapBox.arrow)
+    private var scene = MapScene()
+    private var following = true
+    private var night: Bool
+    private var framed: UInt64?
+    private var framedSize = CGSize.zero
+    private var lastFix: Date?
+    private var showsHere = false
+    private var wantsHere = false
+    var letGo: () -> Void = {}
+
+    init(night: Bool) {
+        self.night = night
+        map = MLNMapView(frame: .zero, styleURL: SharedFiles.style(night: night))
+        super.init(frame: .zero)
+        map.delegate = self
+        map.compassView.isHidden = true
+        map.logoView.isHidden = true
+        // The credit is the text beside the map, always readable.
+        map.attributionButton.isHidden = true
+        map.maximumZoomLevel = 19
+        map.zoomLevel = 2
+        addSubview(map)
+        vehicle.isHidden = true
+        addSubview(vehicle)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        map.frame = bounds
+        frameRoute()
+        follow(glide: false)
+    }
+
+    func show(_ scene: MapScene, following: Bool) {
+        let old = self.scene
+        let was = self.following
+        self.scene = scene
+        self.following = following
+        if scene.night != night {
+            night = scene.night
+            map.styleURL = SharedFiles.style(night: night)
+        }
+        if old.route != scene.route || old.marks != scene.marks { drawRoute() }
+        if old.drive != scene.drive { drawDriven() }
+        if scene.showsHere, !showsHere {
+            showsHere = true
+            map.showsUserLocation = true
+        }
+        if old.hereAsked != scene.hereAsked {
+            wantsHere = true
+            center(on: map.userLocation)
+        }
+        if scene.drive == nil {
+            vehicle.isHidden = true
+            drawVehicle()
+            if old.drive != nil || old.route?.load != scene.route?.load || old.coveredBottom != scene.coveredBottom {
+                framed = nil
+            }
+            frameRoute()
+        } else if old != scene || was != following {
+            // Back from a look around, or from the first position, the map is there at once.
+            follow(glide: was && following && old.drive != nil)
+        }
+    }
+
+    // MARK: Camera
+
+    /// The whole route between what covers the map.
+    private func frameRoute() {
+        guard scene.drive == nil, let route = scene.route, route.geometry.count > 1, bounds.height > 0 else { return }
+        guard framed != route.load || framedSize != bounds.size else { return }
+        framed = route.load
+        framedSize = bounds.size
+        var points = route.geometry.map(\.coordinate)
+        let edges = UIEdgeInsets(
+            top: safeAreaInsets.top + 32, left: 32, bottom: scene.coveredBottom + safeAreaInsets.bottom + 72, right: 32)
+        map.setVisibleCoordinates(
+            &points, count: UInt(points.count), edgePadding: edges, direction: 0, duration: 0,
+            animationTimingFunction: nil, completionHandler: nil)
+    }
+
+    private func follow(glide: Bool) {
+        guard let drive = scene.drive else { return }
+        vehicle.isHidden = !following
+        drawVehicle()
+        guard following, bounds.height > 0 else { return }
+
+        let free = bounds.height - scene.coveredTop - scene.coveredBottom - safeAreaInsets.top - safeAreaInsets.bottom
+        // Most of the free map is for what comes ahead.
+        let y = safeAreaInsets.top + scene.coveredTop + free * (scene.northUp ? 0.5 : 0.72)
+        let down = 2 * y - bounds.height
+        let edges = UIEdgeInsets(top: max(0, down), left: 0, bottom: max(0, -down), right: 0)
+        let bearing = drive.ahead?.bearingDeg ?? drive.bearingDeg
+        vehicle.bounds.size = CGSize(width: Self.vehicleSize, height: Self.vehicleSize)
+        vehicle.center = CGPoint(x: bounds.midX, y: y)
+        vehicle.transform = CGAffineTransform(rotationAngle: scene.northUp ? bearing * .pi / 180 : 0)
+
+        let pace = min(max((drive.speedKph - Self.slowest) / (Self.fastest - Self.slowest), 0), 1)
+        let zoom = 17.5 - 2 * pace
+        let pitch = scene.northUp ? 0 : 50 + 10 * pace
+        let target = (drive.ahead?.position ?? drive.position).coordinate
+        let camera = MLNMapCamera(
+            lookingAtCenter: target,
+            altitude: MLNAltitudeForZoomLevel(zoom, pitch, target.latitude, bounds.size),
+            pitch: pitch, heading: scene.northUp ? 0 : bearing)
+        // As long as the last reading took to come, so the map arrives when the next one does.
+        let since = lastFix.map { Date().timeIntervalSince($0) } ?? 1
+        lastFix = Date()
+        map.setCamera(
+            camera, withDuration: glide ? min(max(since, 0.3), 2) : 0,
+            animationTimingFunction: CAMediaTimingFunction(name: .linear), edgePadding: edges, completionHandler: nil)
+    }
+
+    private func center(on user: MLNUserLocation?) {
+        guard scene.drive == nil, let here = user?.location else { return }
+        wantsHere = false
+        map.setCenter(here.coordinate, zoomLevel: 15, animated: true)
+    }
+
+    // MARK: What is drawn on the map
+
+    private func addLayers(to style: MLNStyle) {
+        let names = style.layers.first { $0 is MLNSymbolStyleLayer }
+        func add(_ layer: MLNStyleLayer, underNames: Bool) {
+            if underNames, let names { style.insertLayer(layer, below: names) } else { style.addLayer(layer) }
+        }
+
+        let route = MLNShapeSource(identifier: Name.route, shape: nil, options: [.lineDistanceMetrics: true])
+        style.addSource(route)
+        for (name, widths) in [
+            (Name.casing, [12: 8, 15: 13, 17: 18, 19: 24]), (Name.line, [12: 5, 15: 9, 17: 13, 19: 18]),
+        ] {
+            let layer = MLNLineStyleLayer(identifier: name, source: route)
+            layer.lineCap = NSExpression(forConstantValue: "round")
+            layer.lineJoin = NSExpression(forConstantValue: "round")
+            layer.lineWidth = NSExpression(
+                format: "mgl_interpolate:withCurveType:parameters:stops:($zoomLevel, 'linear', nil, %@)", widths)
+            add(layer, underNames: true)
+        }
+
+        let marks = MLNShapeSource(identifier: Name.marks, shape: nil)
+        style.addSource(marks)
+        for (kind, symbol, color) in Self.markLooks { style.setImage(Self.mark(symbol, color), forName: kind) }
+        let signs = MLNSymbolStyleLayer(identifier: Name.marks, source: marks)
+        signs.iconImageName = NSExpression(forKeyPath: "kind")
+        signs.minimumZoomLevel = 13
+        add(signs, underNames: false)
+
+        let places = MLNShapeSource(identifier: Name.places, shape: nil)
+        style.addSource(places)
+        let dots = MLNCircleStyleLayer(identifier: Name.places, source: places)
+        dots.circleRadius = NSExpression(forConstantValue: 6)
+        dots.circleColor = NSExpression(forConstantValue: UIColor.white)
+        dots.circleStrokeColor = NSExpression(forConstantValue: UIColor(Palette.navy))
+        dots.circleStrokeWidth = NSExpression(forConstantValue: 3)
+        add(dots, underNames: false)
+
+        let here = MLNShapeSource(identifier: Name.vehicle, shape: nil)
+        style.addSource(here)
+        style.setImage(Self.arrow, forName: Name.vehicle)
+        let arrow = MLNSymbolStyleLayer(identifier: Name.vehicle, source: here)
+        arrow.iconImageName = NSExpression(forConstantValue: Name.vehicle)
+        arrow.iconRotation = NSExpression(forKeyPath: "bearing")
+        arrow.iconRotationAlignment = NSExpression(forConstantValue: "map")
+        // Seen from above on a tilted map too, and never squashed.
+        arrow.iconPitchAlignment = NSExpression(forConstantValue: "viewport")
+        arrow.iconAllowsOverlap = NSExpression(forConstantValue: true)
+        add(arrow, underNames: false)
+    }
+
+    private func source(_ name: String) -> MLNShapeSource? {
+        map.style?.source(withIdentifier: name) as? MLNShapeSource
+    }
+
+    private func drawRoute() {
+        guard let route = scene.route, route.geometry.count > 1 else {
+            for name in [Name.route, Name.places, Name.marks] { source(name)?.shape = nil }
+            return
+        }
+        var line = route.geometry.map(\.coordinate)
+        source(Name.route)?.shape = MLNPolylineFeature(coordinates: &line, count: UInt(line.count))
+        let ends = [route.geometry.first, route.geometry.last].compactMap { $0 }
+        source(Name.places)?.shape = Self.features(ends + route.stops + route.places.map(\.position))
+        source(Name.marks)?.shape = marksShape()
+        drawDriven()
+    }
+
+    /// The line in its color, and gray as far as it was driven.
+    private func drawDriven() {
+        guard let style = map.style, let route = scene.route, route.lengthM > 0 else { return }
+        let colors = Palette.route(night: night)
+        let share = scene.drive.map { min(max(1 - $0.remainingM / route.lengthM, 0), 1) } ?? 0
+        for (name, color) in [(Name.line, colors.line), (Name.casing, colors.casing)] {
+            guard let layer = style.layer(withIdentifier: name) as? MLNLineStyleLayer else { continue }
+            let driven = UIColor(name == Name.line ? Palette.driven : colors.casing)
+            let stops = [0: share > 0 ? driven : UIColor(color), max(share, 0.000_001): UIColor(color)]
+            layer.lineGradient = NSExpression(
+                format: "mgl_step:from:stops:($lineProgress, %@, %@)", driven, stops as NSDictionary)
+        }
+    }
+
+    private func drawVehicle() {
+        guard let drive = scene.drive, !following else {
+            source(Name.vehicle)?.shape = nil
+            return
+        }
+        let here = MLNPointFeature()
+        here.coordinate = drive.position.coordinate
+        here.attributes = ["bearing": drive.bearingDeg]
+        source(Name.vehicle)?.shape = here
+    }
+
+    private func marksShape() -> MLNShape? {
+        guard let marks = scene.marks else { return nil }
+        let kinds = [
+            ("camera", marks.cameras + marks.zones), ("red", marks.redLights), ("signal", marks.signals),
+            ("bump", marks.bumps), ("crossing", marks.crossings),
+        ]
+        return MLNShapeCollectionFeature(shapes: kinds.flatMap { kind, points in Self.points(points, kind: kind) })
+    }
+
+    private static func features(_ points: [DrawnwayCore.Point]) -> MLNShape {
+        MLNShapeCollectionFeature(shapes: self.points(points, kind: ""))
+    }
+
+    private static func points(_ points: [DrawnwayCore.Point], kind: String) -> [MLNPointFeature] {
+        points.map { point in
+            let feature = MLNPointFeature()
+            feature.coordinate = point.coordinate
+            feature.attributes = ["kind": kind]
+            return feature
+        }
+    }
+
+    // MARK: Pictures
+
+    private static let markLooks: [(String, String, UIColor)] = [
+        ("camera", "camera.fill", .systemRed), ("red", "camera.metering.spot", .systemRed),
+        ("signal", "light.beacon.max.fill", .systemGreen), ("bump", "triangle.fill", .systemOrange),
+        ("crossing", "tram.fill", .systemOrange),
+    ]
+
+    private static func mark(_ symbol: String, _ color: UIColor) -> UIImage {
+        let size = CGSize(width: 24, height: 24)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            UIColor.white.setFill()
+            UIBezierPath(ovalIn: CGRect(origin: .zero, size: size)).fill()
+            color.setFill()
+            UIBezierPath(ovalIn: CGRect(origin: .zero, size: size).insetBy(dx: 1.5, dy: 1.5)).fill()
+            let look = UIImage.SymbolConfiguration(pointSize: 10, weight: .bold)
+            guard let picture = UIImage(systemName: symbol, withConfiguration: look)?.withTintColor(.white) else {
+                return
+            }
+            picture.draw(
+                at: CGPoint(x: (size.width - picture.size.width) / 2, y: (size.height - picture.size.height) / 2))
+        }
+    }
+
+    /// The arrow of the brand, white inside a dark outline, pointing up.
+    private static let arrow: UIImage = {
+        let size = CGSize(width: vehicleSize, height: vehicleSize)
+        return UIGraphicsImageRenderer(size: size).image { context in
+            let path = UIBezierPath()
+            path.move(to: CGPoint(x: 28, y: 5))
+            path.addLine(to: CGPoint(x: 48, y: 50))
+            path.addLine(to: CGPoint(x: 28, y: 40))
+            path.addLine(to: CGPoint(x: 8, y: 50))
+            path.close()
+            path.lineJoinStyle = .round
+            path.lineWidth = 6
+            context.cgContext.setShadow(
+                offset: CGSize(width: 0, height: 2), blur: 4, color: UIColor.black.withAlphaComponent(0.4).cgColor)
+            UIColor(Palette.navy).setStroke()
+            path.stroke()
+            context.cgContext.setShadow(offset: .zero, blur: 0, color: nil)
+            UIColor.white.setFill()
+            path.fill()
+        }
+    }()
+}
+
+extension MapBox: MLNMapViewDelegate {
+    func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
+        addLayers(to: style)
+        drawRoute()
+        drawVehicle()
+    }
+
+    func mapView(_ mapView: MLNMapView, regionWillChangeWith reason: MLNCameraChangeReason, animated: Bool) {
+        let byHand: MLNCameraChangeReason = [
+            .gesturePan, .gesturePinch, .gestureRotate, .gestureZoomIn, .gestureZoomOut, .gestureOneFingerZoom,
+            .gestureTilt,
+        ]
+        if scene.drive != nil, following, !reason.isDisjoint(with: byHand) { letGo() }
+    }
+
+    /// The first position found shows where the driver is, unless a route is open.
+    func mapView(_ mapView: MLNMapView, didUpdate userLocation: MLNUserLocation?) {
+        if wantsHere || (mapView.zoomLevel < 10 && scene.route == nil) { center(on: userLocation) }
+    }
+}
+
+extension DrawnwayCore.Point {
+    fileprivate var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: lat, longitude: lng) }
+}

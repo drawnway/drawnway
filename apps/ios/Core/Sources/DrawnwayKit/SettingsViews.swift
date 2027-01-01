@@ -1,0 +1,175 @@
+import DrawnwayCore
+import SwiftUI
+
+struct SettingsSheet: View {
+    @Bindable var settings: Settings
+    let allowLookups: (Bool) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section(L("voice")) {
+                    Toggle(L("mute"), isOn: $settings.muted)
+                    Picker(L("voice"), selection: $settings.spoken) {
+                        ForEach(Spoken.allCases, id: \.self) { Text($0.text) }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                }
+                Section {
+                    Toggle(L("speedometer"), isOn: $settings.speedometer)
+                    ForEach(Warning.allCases, id: \.self) { warning in
+                        Toggle(
+                            warning.text,
+                            isOn: Binding {
+                                settings.isOn(warning)
+                            } set: {
+                                settings.set(warning, on: $0)
+                            }
+                        )
+                    }
+                    Toggle(L("cameras_only_over"), isOn: $settings.camerasOnlyOver)
+                    Toggle(
+                        L("lookups_switch"),
+                        isOn: Binding {
+                            settings.lookups == true
+                        } set: {
+                            allowLookups($0)
+                        })
+                } header: {
+                    Text(L("settings_alerts"))
+                } footer: {
+                    Text(L("camera_law_note"))
+                }
+                Section(L("settings_map")) {
+                    Picker(L("theme"), selection: $settings.look) {
+                        ForEach(Look.allCases, id: \.self) { Text($0.text) }
+                    }
+                    Toggle(L("north_up"), isOn: $settings.northUp)
+                    Picker(L("units"), selection: $settings.imperial) {
+                        Text(L("units_metric")).tag(false)
+                        Text(L("units_imperial")).tag(true)
+                    }
+                }
+                Section(L("about")) {
+                    NavigationLink(L("terms_heading")) { LegalPage(text: .terms) }
+                    NavigationLink(L("privacy_heading")) { LegalPage(text: .privacy) }
+                    NavigationLink(L("about_licenses")) { LicensesPage() }
+                    Text(L("map_credit")).foregroundStyle(.secondary)
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle(L("settings_more"))
+            .toolbar { Button(L("close")) { dismiss() } }
+        }
+    }
+}
+
+/// What has to be read and agreed to before anything else. Nothing is sent before it.
+struct FirstRun: View {
+    let agree: () -> Void
+
+    private static let points = [
+        ("eye.fill", L("first_road")), ("signpost.right.fill", L("first_signs")),
+        ("point.bottomleft.forward.to.point.topright.scurvepath", L("first_route")),
+        ("camera.fill", L("first_cameras")), ("hand.raised.fill", L("first_liability")),
+        ("network", L("first_data")),
+    ]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Text(L("first_title")).font(.largeTitle.bold())
+                    ForEach(Self.points, id: \.0) { symbol, text in
+                        HStack(alignment: .firstTextBaseline, spacing: 14) {
+                            Image(systemName: symbol)
+                                .foregroundStyle(Palette.deepGreen)
+                                .frame(width: 28)
+                                .accessibilityHidden(true)
+                            Text(text)
+                        }
+                    }
+                    NavigationLink(L("first_read_terms")) { LegalPage(text: .terms) }.frame(minHeight: 44)
+                    NavigationLink(L("first_read_privacy")) { LegalPage(text: .privacy) }.frame(minHeight: 44)
+                }
+                .padding(24)
+                .frame(maxWidth: 640, alignment: .leading)
+            }
+            .safeAreaInset(edge: .bottom) {
+                Button(L("first_agree"), action: agree)
+                    .buttonStyle(MainButton())
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 12)
+                    .background(.bar)
+            }
+        }
+    }
+}
+
+enum LegalText {
+    case terms, privacy
+
+    /// The paragraphs in the order of the Android app, without those of what is not on the iPhone.
+    fileprivate var names: [String] {
+        switch self {
+        case .terms:
+            [
+                "terms_01", "terms_02", "terms_03", "terms_04", "terms_05", "terms_06", "terms_07", "terms_08",
+                "terms_09", "terms_10", "terms_11", "terms_12", "terms_13", "terms_13_5", "terms_13_6", "terms_14",
+                "terms_15", "terms_16", "terms_17", "terms_17_1", "terms_18", "terms_19", "terms_19_keeps", "terms_20",
+                "terms_21", "terms_22", "terms_23", "terms_24",
+            ]
+        case .privacy:
+            [
+                "privacy_intro", "privacy_responsible", "privacy_requests", "privacy_row_map", "privacy_row_squares",
+                "privacy_row_share", "privacy_cameras_alone", "privacy_stays", "privacy_speech", "privacy_basis",
+                "privacy_countries", "privacy_retention", "privacy_rights", "privacy_children", "privacy_changes",
+            ]
+        }
+    }
+
+    /// The limits the law wants set apart.
+    fileprivate static let strong: Set = ["terms_13_5", "terms_13_6", "terms_19", "terms_19_keeps"]
+}
+
+struct LegalPage: View {
+    let text: LegalText
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(L("legal_version", Settings.termsVersion, L("legal_effective_date"))).font(.headline)
+                ForEach(text.names, id: \.self) { name in
+                    Text(Self.paragraph(name)).fontWeight(LegalText.strong.contains(name) ? .bold : nil)
+                }
+            }
+            .textSelection(.enabled)
+            .padding(20)
+        }
+        .navigationTitle(text == .terms ? L("terms_heading") : L("privacy_heading"))
+    }
+
+    private static func paragraph(_ name: String) -> String {
+        switch name {
+        case "terms_01", "privacy_responsible": L(name, L("publisher_name"), L("publisher_contact"))
+        case "terms_24": L(name, L("publisher_contact"))
+        default: L(name)
+        }
+    }
+}
+
+private struct LicensesPage: View {
+    private static let files = ["notice", "apache-2.0", "mit-bsd", "mpl-2.0", "rust-crates"]
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 24) {
+                ForEach(Self.files, id: \.self) { Text(SharedFiles.license($0)).font(.footnote.monospaced()) }
+            }
+            .padding(20)
+        }
+        .navigationTitle(L("about_licenses"))
+    }
+}

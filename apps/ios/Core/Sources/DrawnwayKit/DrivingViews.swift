@@ -1,0 +1,254 @@
+import DrawnwayCore
+import SwiftUI
+
+/// The next turn, read in one glance. A touch says it again.
+struct TurnCard: View {
+    let drive: DriveState?
+    let signalLost: Bool
+    let units: Units
+    let sayAgain: () -> Void
+    let sayWhatFollows: () -> Void
+
+    private var off: Bool { drive?.offRoute == true && !signalLost }
+
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+            .foregroundStyle(off ? Palette.navy : .white)
+            .background(off ? Palette.amber : Palette.navy, in: .rect(cornerRadius: 22))
+            .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
+            .contentShape(.rect)
+            .onTapGesture(perform: sayAgain)
+            .onLongPressGesture(perform: sayWhatFollows)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint(L("repeat_instruction"))
+            .accessibilityAction(.default, sayAgain)
+            .accessibilityAction(named: L("what_follows"), sayWhatFollows)
+    }
+
+    @ViewBuilder private var content: some View {
+        if signalLost {
+            notice("location.slash", L("signal_lost_title"))
+        } else if let drive, drive.offRoute {
+            backToRoute(drive)
+        } else if let next = drive?.next {
+            turn(next)
+        } else {
+            notice("location", L("waiting_for_gps"))
+        }
+    }
+
+    private func notice(_ symbol: String, _ text: String) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: symbol).font(.title)
+            Text(text).font(.title3.bold())
+        }
+        .frame(minHeight: 52)
+    }
+
+    private func backToRoute(_ drive: DriveState) -> some View {
+        HStack(spacing: 16) {
+            Image(systemName: "location.north.fill")
+                .font(.system(size: 38, weight: .bold))
+                .rotationEffect(.degrees(drive.turnTowardDeg ?? 0))
+                .accessibilityHidden(true)
+            Text(drive.offRouteByM.map { L("off_route_by", Shown.distance($0, units)) } ?? L("off_route"))
+                .font(.title3.bold())
+        }
+        .frame(minHeight: 52)
+    }
+
+    private func turn(_ next: NextTurn) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 16) {
+                Image(systemName: next.sign.symbol)
+                    .font(.system(size: 42, weight: .heavy))
+                    .frame(width: 56)
+                    .accessibilityLabel(next.sign.text)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Shown.distance(next.distanceM, units))
+                        .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                        .monospacedDigit()
+                    if let destination = leadsTo(next) {
+                        Text(destination).font(.title3.weight(.semibold)).lineLimit(2)
+                    }
+                }
+            }
+            if let then = next.then {
+                Label("\(L("then_label")) \(then.text)", systemImage: then.symbol)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Palette.quiet)
+            }
+        }
+    }
+
+    private func leadsTo(_ next: NextTurn) -> String? {
+        let exit =
+            next.exitNumber.map { L("banner_exit", $0) }
+            ?? next.roundaboutExit.map { L("banner_roundabout_exit", Int($0)) }
+        let street = next.street ?? next.toward.map { L("banner_toward", $0) }
+        let parts = [exit, street].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+/// What the driver is warned of now: one thing, the nearest, as the core orders them.
+struct WarningPill: View {
+    let drive: DriveState
+    let units: Units
+
+    var body: some View {
+        if let (symbol, text) = shown {
+            Label(text, systemImage: symbol)
+                .font(.headline)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 44)
+                .foregroundStyle(Palette.navy)
+                .background(Palette.amber, in: .capsule)
+                .shadow(color: .black.opacity(0.2), radius: 5, y: 2)
+        }
+    }
+
+    private var shown: (String, String)? {
+        switch firstAhead(camera: drive.camera, hazard: drive.hazard, own: drive.own) {
+        case .camera: camera
+        case .hazard: hazard
+        default: zone ?? school
+        }
+    }
+
+    private var camera: (String, String)? {
+        drive.camera.map { camera in
+            let name = camera.kind == .redLight ? L("red_light_ahead") : L("camera_ahead")
+            let limit = camera.limitKph.map { "\(Shown.speed(Double($0), units)) \(Shown.speedUnit(units))" }
+            let away = camera.distanceM.map { Shown.distance($0, units) }
+            return ("camera.fill", [name, limit, away].compactMap { $0 }.joined(separator: " · "))
+        }
+    }
+
+    private var hazard: (String, String)? {
+        drive.hazard.map { hazard in
+            let name =
+                switch hazard.kind {
+                case .speedBump: L("bump_ahead")
+                case .levelCrossing: L("crossing_ahead")
+                case .unpaved: L("unpaved_ahead")
+                case .roughPaving: L("rough_paving_ahead")
+                case .closedRoad: L("closed_ahead")
+                case .flood: L("flood_ahead")
+                }
+            return ("exclamationmark.triangle.fill", "\(name) · \(Shown.distance(hazard.distanceM, units))")
+        }
+    }
+
+    private var zone: (String, String)? {
+        drive.zone.map { zone in
+            let average = zone.averageKph.map {
+                L("zone_average", "\(Shown.speed($0, units)) \(Shown.speedUnit(units))")
+            }
+            return ("gauge.with.needle", average ?? L("zone_title"))
+        }
+    }
+
+    private var school: (String, String)? {
+        drive.schoolM.map { _ in ("figure.and.child.holdinghands", L("school_zone")) }
+    }
+}
+
+/// When the driver arrives, how fast they go, and what they can do. Nothing else.
+struct DrivePanel: View {
+    let model: DriveModel
+    @State private var ending = false
+
+    var body: some View {
+        VStack(spacing: 14) {
+            if model.simulated || model.paused {
+                Text(model.paused ? L("paused") : L("demo_drive"))
+                    .font(.subheadline.bold())
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack(spacing: 16) {
+                if model.settings.speedometer { SpeedCircle(drive: model.drive, units: model.settings.units) }
+                progress
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 12) {
+                RoundButton(
+                    text: model.settings.muted ? L("unmute") : L("mute"),
+                    symbol: model.settings.muted ? "speaker.slash.fill" : "speaker.wave.2.fill"
+                ) { model.settings.muted.toggle() }
+                RoundButton(
+                    text: model.paused ? L("resume_continue") : L("pause"),
+                    symbol: model.paused ? "play.fill" : "pause.fill"
+                ) { model.paused ? model.resume() : model.pause() }
+                Button(L("stop")) { if model.simulated { model.stop() } else { ending = true } }
+                    .buttonStyle(MainButton())
+            }
+        }
+        .confirmationDialog(L("end_trip_title"), isPresented: $ending, titleVisibility: .visible) {
+            Button(L("stop"), role: .destructive) { model.stop() }
+            Button(L("keep_driving"), role: .cancel) {}
+        }
+    }
+
+    @ViewBuilder private var progress: some View {
+        if let drive = model.drive {
+            let left = Shown.distance(drive.remainingM, model.settings.units)
+            VStack(alignment: .leading, spacing: 2) {
+                if let seconds = drive.timeLeftS {
+                    Text(Shown.clock(Date(timeIntervalSinceNow: seconds)))
+                        .font(.title.bold())
+                        .monospacedDigit()
+                        .accessibilityLabel(L("arrival_at", Shown.clock(Date(timeIntervalSinceNow: seconds))))
+                    Text("\(Shown.duration(seconds)) · \(left)").foregroundStyle(.secondary)
+                } else {
+                    Text(L("remaining", left)).font(.title2.bold())
+                }
+            }
+            .lineLimit(2)
+        }
+    }
+}
+
+private struct SpeedCircle: View {
+    let drive: DriveState?
+    let units: Units
+
+    var body: some View {
+        let over = drive?.speeding == true
+        let speed = drive.map { String(Shown.speed($0.speedKph, units)) }
+        VStack(spacing: -2) {
+            Text(speed ?? "\u{2013}").font(.system(size: 26, weight: .bold, design: .rounded)).monospacedDigit()
+            Text(Shown.speedUnit(units)).font(.system(size: 11, weight: .medium))
+        }
+        .frame(width: 66, height: 66)
+        .foregroundStyle(over ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+        .background(over ? AnyShapeStyle(Palette.red) : AnyShapeStyle(.primary.opacity(0.08)), in: .circle)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(speed.map { "\($0) \(Shown.speedUnit(units))" } ?? L("speed_unknown"))
+    }
+}
+
+struct ArrivalPanel: View {
+    let totals: TripTotals
+    let units: Units
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label(L("arrived"), systemImage: "flag.checkered").font(.title2.bold())
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(Shown.distance(totals.distanceM, units)) · \(Shown.duration(totals.durationS))")
+                Text(L("trip_speeds", speed(totals.averageKph), speed(totals.topKph)))
+            }
+            .foregroundStyle(.secondary)
+            Button(L("close"), action: close).buttonStyle(MainButton())
+        }
+    }
+
+    private func speed(_ kph: Double) -> String { "\(Shown.speed(kph, units)) \(Shown.speedUnit(units))" }
+}

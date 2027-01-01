@@ -9,7 +9,9 @@ struct DrawnwayApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(model: Self.model) { scene, following in
-                MapView(scene: scene, following: following, pressed: Self.model.press)
+                MapView(scene: scene, following: following, pressed: Self.model.press) {
+                    Self.model.maps?.visible = $0
+                }
             }
         }
     }
@@ -17,7 +19,7 @@ struct DrawnwayApp: App {
     /// The core fails to start only when what it carries inside is broken, which no driver can mend.
     private static func makeModel() -> DriveModel {
         do {
-            return try DriveModel(settings: Settings())
+            return try DriveModel(settings: Settings(), store: MapLibrary())
         } catch {
             fatalError("The core did not start: \(error)")
         }

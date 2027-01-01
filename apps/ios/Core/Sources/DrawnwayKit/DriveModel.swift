@@ -101,6 +101,8 @@ public final class DriveModel {
     /// The limits the core holds, and of which route.
     @ObservationIgnored private var known: (load: UInt64, limits: Data)?
     @ObservationIgnored let positions: any PositionSource
+    /// Nothing where there is no map library, as in a test.
+    public let maps: OfflineMaps?
     @ObservationIgnored private let voice = VoiceOut()
     @ObservationIgnored private let now: () -> UInt64
     /// How long a second of the clock takes: one, except in a test.
@@ -117,7 +119,8 @@ public final class DriveModel {
     private static let marksAgainS = 60
     private static let marksTries = 45
 
-    public convenience init(settings: Settings) throws {
+    /// `store` is where the map library keeps parts of the map.
+    public convenience init(settings: Settings, store: any MapStore) throws {
         var support = URL.applicationSupportDirectory.appending(path: "Drawnway")
         #if DEBUG
             // A screen test begins with nothing kept by the one before.
@@ -128,7 +131,7 @@ public final class DriveModel {
         let caches = URL.cachesDirectory.appending(path: "roadside")
         try self.init(
             settings: settings, shelf: RouteShelf(folder: support), roadside: Roadside(folder: caches),
-            service: RoadService.recorded ?? RoadService())
+            service: RoadService.recorded ?? RoadService(), maps: OfflineMaps(store: store))
     }
 
     init(
@@ -139,8 +142,10 @@ public final class DriveModel {
         now: @escaping @Sendable () -> UInt64 = TripClock.nowMs,
         second: Duration = .seconds(1),
         positions: (any PositionSource)? = nil,
-        service: RoadService = RoadService()
+        service: RoadService = RoadService(),
+        maps: OfflineMaps? = nil
     ) throws {
+        self.maps = maps
         self.settings = settings
         self.shelf = shelf
         self.roadside = roadside
@@ -185,6 +190,7 @@ public final class DriveModel {
         if !saved.load() { tell(L("saved_places_lost")) }
         if !avoided.load() { tell(L("refused_list_lost")) }
         await refresh()
+        await maps?.load()
         if let trip = settings.underway { unfinished = routes.first { $0.id == trip.route } }
         if unfinished == nil { settings.underway = nil }
     }
@@ -366,6 +372,7 @@ public final class DriveModel {
     func delete(_ kept: KeptRoute) async {
         do {
             try await shelf.delete(kept.id)
+            await maps?.forget(kept.id)
             if route?.kept?.id == kept.id { closeRoute() }
             if unfinished?.id == kept.id { letUnfinishedGo() }
         } catch {

@@ -121,6 +121,7 @@ struct RoutePanel: View {
                 }
                 .accessibilityAddTraits(route.reversed ? .isSelected : [])
             }
+            RouteMapRow(model: model, route: route)
         }
     }
 

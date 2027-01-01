@@ -9,12 +9,15 @@ struct MapView: UIViewRepresentable {
     @Binding var following: Bool
     /// Takes the place a finger was held on.
     var pressed: @MainActor (DrawnwayCore.Point) -> Void = { _ in }
+    /// Told what part of the map is on the screen when it stands still.
+    var shown: @MainActor (MapArea) -> Void = { _ in }
 
     func makeUIView(context: Context) -> MapBox { MapBox(night: scene.night) }
 
     func updateUIView(_ box: MapBox, context: Context) {
         box.letGo = { following = false }
         box.pressed = pressed
+        box.shown = shown
         box.show(scene, following: following)
     }
 }
@@ -52,6 +55,7 @@ final class MapBox: UIView {
     private var wantsHere = false
     var letGo: () -> Void = {}
     var pressed: @MainActor (DrawnwayCore.Point) -> Void = { _ in }
+    var shown: @MainActor (MapArea) -> Void = { _ in }
 
     init(night: Bool) {
         self.night = night
@@ -419,6 +423,14 @@ extension MapBox: @preconcurrency MLNMapViewDelegate {
             .gestureTilt,
         ]
         if scene.drive != nil, following, !reason.isDisjoint(with: byHand) { letGo() }
+    }
+
+    func mapView(_ mapView: MLNMapView, regionDidChangeAnimated animated: Bool) {
+        let bounds = mapView.visibleCoordinateBounds
+        shown(
+            MapArea(
+                south: bounds.sw.latitude, west: bounds.sw.longitude, north: bounds.ne.latitude,
+                east: bounds.ne.longitude))
     }
 
     /// The first position found shows where the driver is, unless a route is open.

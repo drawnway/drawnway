@@ -66,7 +66,7 @@ struct Corner {
         _ settings: Settings? = nil, positions: (any PositionSource)? = nil,
         service: RoadService = RoadService { _ in throw URLError(.notConnectedToInternet) },
         roads: @escaping @Sendable (URL) async throws -> Data? = { _ in Data() },
-        maps: OfflineMaps? = nil, reminders: any Reminding = NoReminders()
+        maps: OfflineMaps? = nil, reminders: any Reminding = NoReminders(), ear: (any Hearing)? = nil
     ) throws -> DriveModel {
         try DriveModel(
             settings: settings ?? self.settings,
@@ -79,6 +79,7 @@ struct Corner {
             service: service,
             maps: maps,
             reminders: reminders,
+            ear: ear,
             lists: folder.appending(path: "lists")
         )
     }

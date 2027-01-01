@@ -47,8 +47,9 @@ extension DriveModel {
             problem = L("command_no_route")
             return
         }
-        let drove = driving
-        if drove {
+        // A simulation is followed by no real trip.
+        let drove = driving && !simulated
+        if driving {
             stop()
             closeArrival()
         }

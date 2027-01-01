@@ -16,7 +16,13 @@ import Testing
 
     init(_ lines: [Heard]...) { self.lines = lines }
 
-    func ready() async -> HearingTrouble? { trouble }
+    /// What happens while the driver is asked.
+    var asked: () -> Void = {}
+
+    func ready() async -> HearingTrouble? {
+        asked()
+        return trouble
+    }
 
     func words() -> AsyncStream<Heard> {
         let (words, out) = AsyncStream.makeStream(of: Heard.self)
@@ -38,7 +44,11 @@ import Testing
 @MainActor private final class Tape: Recording {
     var takes: [[Int16]?]
     init(_ takes: [Int16]?...) { self.takes = takes }
-    func record() async -> [Int16]? { takes.isEmpty ? nil : takes.removeFirst() }
+    var during: () -> Void = {}
+    func record() async -> [Int16]? {
+        during()
+        return takes.isEmpty ? nil : takes.removeFirst()
+    }
     func stop() {}
 }
 
@@ -91,6 +101,77 @@ private func tone(_ count: Int, _ level: Int16 = 5_000) -> [Int16] { [Int16](rep
         #expect(listening.stage == .idle)
         #expect(ear.cancels > 0)
     }
+}
+
+@MainActor struct TalkingAndListeningTests {
+    private let corner = Corner()
+
+    private func listening(_ model: DriveModel) -> Task<String?, Never> { Task { await model.listening.listen() } }
+
+    /// Guidance that waits for the microphone would come after the turn.
+    @Test func theMicrophoneIsOffBeforeAnythingIsSaid() async throws {
+        let ear = Script([.some("find parking")])
+        ear.open = true
+        let model = try corner.model(ear: ear)
+        let heard = listening(model)
+        while model.listening.said.isEmpty { await Task.yield() }
+        #expect(model.voice.listens && ear.cancels == 0)
+        model.voice.say("Turn left", language: "en")
+        #expect(!model.voice.listens && ear.cancels == 1)
+        // What was understood until then is not lost, and the sound is not given back a second time.
+        #expect(await heard.value == "find parking")
+        #expect(ear.cancels == 1)
+    }
+
+    @Test func theAppDoesNotHearItself() async throws {
+        let ear = Script([.all("yes")])
+        let model = try corner.model(ear: ear)
+        let clip = FakeClip()
+        model.voice.open = { _ in clip }
+        let sentence = Recorded(files: [URL(filePath: "/a")])
+        model.voice.say("Turn left", language: "en", id: 900, recorded: sentence)
+        let heard = listening(model)
+        for _ in 0..<50 { await Task.yield() }
+        #expect(ear.lines.count == 1 && !model.voice.listens)
+        model.voice.played(ObjectIdentifier(clip), whole: true)
+        #expect(await heard.value == "yes")
+        // What only answers the driver ends at once.
+        ear.lines = [[.all("no")]]
+        model.voice.sample("Which route?", language: "en", recorded: sentence)
+        #expect(await model.listening.listen() == "no")
+        #expect(!model.voice.talking)
+    }
+
+    @Test func endedBeforeItBeganItHearsNothing() async {
+        let ear = Script([.all("pause")])
+        let listening = Listening(ear: ear)
+        ear.asked = { listening.end() }
+        #expect(await listening.listen() == nil)
+        #expect(listening.stage == .idle && ear.lines.count == 1)
+    }
+
+    @Test func anEmptyEndDoesNotUndoWhatWasUnderstood() async {
+        #expect(await Listening(ear: Script([.some("pause"), .all("")])).listen() == "pause")
+    }
+
+    @Test func theSpeedIsHeardOnlyWhenAskedForAndNeverMuted() {
+        let settings = corner.settings
+        #expect(!settings.speedIsHeard)
+        (settings.speedSound, settings.muted) = (true, false)
+        #expect(settings.speedIsHeard)
+        settings.muted = true
+        #expect(!settings.speedIsHeard)
+    }
+}
+
+@MainActor private final class FakeClip: Clip {
+    private(set) var plays = 0
+    var works = true
+    func play() -> Bool {
+        plays += 1
+        return works
+    }
+    func stop() {}
 }
 
 @MainActor struct CommandTests {
@@ -192,8 +273,8 @@ private func tone(_ count: Int, _ level: Int16 = 5_000) -> [Int16] { [Int16](rep
         let file = try corner.file()
         await #expect(throws: PackProblem.NotAPack) { try await packs.bring(file) }
         // A sound by its first bytes that the system cannot open.
-        let broken = Data("RIFF\0\0\0\0WAVE".utf8)
-        let silent = try archive([("\(known(1)[0]).wav", broken)])
+        let broken = Data("OggS".utf8) + Data(count: 25) + Data("vorbis".utf8)
+        let silent = try archive([("\(known(1)[0]).ogg", broken)])
         await #expect(throws: PackProblem.NoClips) { try await packs.bring(silent) }
         #expect(!packs.busy && packs.all.isEmpty)
         let left = (try? FileManager.default.contentsOfDirectory(atPath: folder.appending(path: "voices").path())) ?? []
@@ -238,21 +319,44 @@ private func tone(_ count: Int, _ level: Int16 = 5_000) -> [Int16] { [Int16](rep
     }
 
     /// The core waits for the end of a sentence before it says the next one.
-    @Test func clipsArePlayedOneAfterTheOther() async throws {
+    @Test func clipsArePlayedOneAfterTheOther() {
         let out = VoiceOut()
-        try FileManager.default.createDirectory(at: corner.folder, withIntermediateDirectories: true)
-        let clips = try ["a", "b"].map { name in
-            let file = corner.folder.appending(path: "\(name).wav")
-            try WaveAudio.file(tone(800, 1)).write(to: file)
-            return file
+        let clips = [FakeClip(), FakeClip(), FakeClip()]
+        var opened = 0
+        out.open = { _ in
+            defer { opened += 1 }
+            return clips[opened]
         }
-        var ended: [UInt64: Bool] = [:]
-        out.finished = { ended[$0] = $1 }
-        out.say("", language: "en", id: 1, recorded: Recorded(files: clips))
-        out.say("", language: "en", id: 2, recorded: Recorded(files: [clips[0]]))
-        for _ in 0..<400 where ended.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
-        // A machine with no sound to play on tells so, and then both still end.
-        #expect(ended.count == 2)
+        var ended: [UInt64] = []
+        out.finished = { if $1 { ended.append($0) } }
+        let file = URL(filePath: "/a")
+        out.say("", language: "en", id: 1, recorded: Recorded(files: [file, file]))
+        out.say("", language: "en", id: 2, recorded: Recorded(files: [file]))
+        #expect(clips.map(\.plays) == [1, 0, 0])
+        out.played(ObjectIdentifier(clips[0]), whole: true)
+        #expect(clips.map(\.plays) == [1, 1, 0] && ended.isEmpty)
+        out.played(ObjectIdentifier(clips[1]), whole: true)
+        #expect(clips.map(\.plays) == [1, 1, 1] && ended == [1])
+        // Told of a sound that ended long ago it does nothing.
+        out.played(ObjectIdentifier(clips[0]), whole: true)
+        out.played(ObjectIdentifier(clips[2]), whole: true)
+        #expect(ended == [1, 2] && !out.talking)
+    }
+
+    @Test func aClipThatDoesNotPlayEndsItsSentence() {
+        let out = VoiceOut()
+        let clips = [FakeClip(), FakeClip()]
+        clips[1].works = false
+        var opened = 0
+        out.open = { _ in
+            defer { opened += 1 }
+            return clips[opened]
+        }
+        var ended: [Bool] = []
+        out.finished = { ended.append($1) }
+        out.say("", language: "en", id: 1, recorded: Recorded(files: [URL(filePath: "/a"), URL(filePath: "/b")]))
+        out.played(ObjectIdentifier(clips[0]), whole: true)
+        #expect(ended == [false] && !out.talking)
     }
 
     @Test func whatIsStoppedIsToldOnce() {
@@ -292,6 +396,17 @@ private func tone(_ count: Int, _ level: Int16 = 5_000) -> [Int16] { [Int16](rep
         #expect(later.at == later.clips.count - 1)
     }
 
+    @Test func halfASentenceIsNotKept() async throws {
+        let tape = Tape(tone(3_000), tone(500))
+        let one = studio(tape)
+        await one.record()
+        let file = try #require(one.file)
+        tape.during = { one.move(by: 1) }
+        await one.record()
+        #expect(try Data(contentsOf: file) == WaveAudio.file(tone(3_000)))
+        #expect(one.recorded.count == 1 && one.at == 1 && !one.failed && !one.recording)
+    }
+
     @Test func theSilenceAroundAVoiceIsCut() {
         let room = tone(20_000, 100)
         let margin = WaveAudio.rate * 12 / 100
@@ -322,6 +437,9 @@ private func tone(_ count: Int, _ level: Int16 = 5_000) -> [Int16] { [Int16](rep
         await model.use(second)
         #expect(model.driving && model.route?.name == "Second" && model.arrived == nil)
         model.stop()
+        model.simulate()
+        await model.use(first)
+        #expect(!model.driving && model.route?.name == "First")
         await model.use(NamedRoute(id: "gone", name: "Gone"))
         #expect(model.problem == L("command_no_route"))
     }

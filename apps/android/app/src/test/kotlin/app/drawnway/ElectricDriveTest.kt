@@ -7,6 +7,7 @@ import app.drawnway.core.LiveCharge
 import app.drawnway.core.NearbyKind
 import app.drawnway.core.NearbyPlace
 import app.drawnway.core.Point
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -16,6 +17,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.coroutines.CoroutineContext
 
 class ElectricDriveTest {
     /** Loses one percent at each position. */
@@ -24,7 +26,12 @@ class ElectricDriveTest {
         private var next: ChargerAhead? = null,
         /** What an answer of the map service tells it. */
         private val found: ChargerAhead? = next,
+        private val log: MutableList<String> = mutableListOf(),
     ) : TripMeter {
+        override fun close() {
+            log += "close"
+        }
+
         private fun live() = LiveCharge(percent, percent, false, false, 0.0, next)
 
         override fun moved(
@@ -43,6 +50,7 @@ class ElectricDriveTest {
             needs: ChargerNeeds,
         ): LiveCharge {
             next = found
+            log += "chargers"
             return live()
         }
 
@@ -52,6 +60,22 @@ class ElectricDriveTest {
         }
 
         override fun ratio(left: Double): Double = 1.0
+    }
+
+    /** Work that waits until it is told to run. */
+    private class Held : CoroutineDispatcher() {
+        private val waiting = ArrayDeque<Runnable>()
+
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            waiting += block
+        }
+
+        fun run() {
+            while (waiting.isNotEmpty()) waiting.removeFirst().run()
+        }
     }
 
     private fun driving(demo: Boolean) =
@@ -101,7 +125,10 @@ class ElectricDriveTest {
         scope: TestScope,
         next: ChargerAhead? = null,
         found: ChargerAhead? = next,
+        compute: CoroutineDispatcher = StandardTestDispatcher(scope.testScheduler),
     ) {
+        /** What the meter was asked. */
+        val asked = mutableListOf<String>()
         val state = MutableStateFlow(driving(demo))
         val drive = MutableStateFlow<DriveState?>(null)
         val charge = ChargeActions(service = { byteArrayOf(1) }, startPercent = 40)
@@ -116,8 +143,8 @@ class ElectricDriveTest {
                 charge,
                 ElectricOutside({}, { told += "stop $it" }, { waysAsked++ }, state::showCharger, {}, { kept += it }, { told += "drop" }),
                 scope.backgroundScope,
-                DriveDispatchers(dispatcher, dispatcher, dispatcher, dispatcher),
-            ) { _, battery, _, _ -> Meter(battery.nowPercent, next, found) }
+                DriveDispatchers(dispatcher, dispatcher, dispatcher, compute),
+            ) { _, battery, _, _ -> Meter(battery.nowPercent, next, found, asked) }
 
         fun go(scope: TestScope) {
             electric.follow()
@@ -202,6 +229,34 @@ class ElectricDriveTest {
             )
             trip.electric.actions.go()
             assertEquals(place, trip.electric.view.value.target)
+        }
+
+    /** The meter lives in the core: asked once it is closed, it takes the app down. */
+    @Test
+    fun aMeterIsAskedNothingOnceItIsClosed() =
+        runTest {
+            val later = Held()
+            val trip = Trip(demo = false, this, compute = later)
+            trip.electric.follow()
+            testScheduler.runCurrent()
+            trip.drive.value = after(0.0)
+            testScheduler.runCurrent()
+            later.run()
+            testScheduler.runCurrent()
+
+            val line =
+                trip.state.value.route!!
+                    .line
+            trip.charge.chargers(line)
+            testScheduler.runCurrent()
+            // The answer for another line comes while the first is being told.
+            trip.charge.chargers(line.reversed())
+            testScheduler.runCurrent()
+            trip.state.value = trip.state.value.copy(phase = Phase.Ready)
+            testScheduler.runCurrent()
+            later.run()
+
+            assertEquals(listOf("close"), trip.asked)
         }
 
     @Test

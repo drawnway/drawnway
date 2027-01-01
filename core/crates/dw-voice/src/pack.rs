@@ -14,6 +14,7 @@ use crate::{Catalog, Locale, Units};
 
 const MEGABYTE: usize = 1024 * 1024;
 const MANIFEST: &str = "voice.json";
+const MANIFEST_STEM: &str = "voice";
 const FORMAT: u64 = 1;
 /// The most characters of a name, an author or a licence.
 pub const PACK_TEXT_CHARS: usize = 60;
@@ -104,7 +105,7 @@ impl PackManifest {
 
     /// The language of the app the pack speaks, if any.
     fn locale(&self) -> Option<Locale> {
-        let primary = |tag: &str| tag.split(['-', '_']).next().map(str::to_ascii_lowercase);
+        let primary = |tag: &str| tag.split('-').next().map(str::to_ascii_lowercase);
         let wanted = primary(&self.language)?;
         Locale::ALL
             .into_iter()
@@ -115,7 +116,8 @@ impl PackManifest {
         let text = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
         let values: Map<String, Value> =
             serde_json::from_slice(text).map_err(|_| PackProblem::BadManifest)?;
-        if values.get("format").and_then(Value::as_u64) != Some(FORMAT) {
+        let flat = values.values().all(|it| !it.is_array() && !it.is_object());
+        if !flat || values.get("format").and_then(Value::as_u64) != Some(FORMAT) {
             return Err(PackProblem::BadManifest);
         }
         let text = |key: &str| values.get(key).and_then(Value::as_str).map(str::to_owned);
@@ -207,12 +209,20 @@ fn read_within(
 }
 
 fn unpacked(archive: &[u8], limits: &Limits) -> Result<BTreeMap<String, Vec<u8>>, PackProblem> {
+    // Before the list is read: it takes memory for as many as it says.
+    if said_entries(archive).is_some_and(|said| said > limits.entries) {
+        return Err(PackProblem::TooLarge);
+    }
     let mut zip = ZipArchive::new(Cursor::new(archive)).map_err(|_| PackProblem::NotAPack)?;
     if zip.is_empty() {
         return Err(PackProblem::NotAPack);
     }
     if zip.len() > limits.entries {
         return Err(PackProblem::TooLarge);
+    }
+    // Only the last one of a name could be reached.
+    if zip.has_duplicate_names() {
+        return Err(PackProblem::BadEntry);
     }
     let mut files = BTreeMap::new();
     let mut stems = HashSet::new();
@@ -225,7 +235,7 @@ fn unpacked(archive: &[u8], limits: &Limits) -> Result<BTreeMap<String, Vec<u8>>
             .into_owned();
         let stem = match clip_id(&name) {
             Some((id, _)) => id.to_owned(),
-            None if name == MANIFEST => MANIFEST.to_owned(),
+            None if name == MANIFEST => MANIFEST_STEM.to_owned(),
             None => return Err(PackProblem::BadEntry),
         };
         // One clip in two formats would leave which one is heard to chance.
@@ -247,20 +257,29 @@ fn unpacked(archive: &[u8], limits: &Limits) -> Result<BTreeMap<String, Vec<u8>>
     Ok(files)
 }
 
-/// Writes a pack as the archive that [`read_pack`] reads. Sound is stored as it is.
+/// How many files the end of the archive says there are. An archive with more than fit in that
+/// place says the most that does.
+fn said_entries(archive: &[u8]) -> Option<usize> {
+    const MARK: &[u8] = b"PK\x05\x06";
+    const RECORD: usize = 22;
+    const COUNT_AT: usize = 10;
+    let window = RECORD + usize::from(u16::MAX);
+    let tail = archive.get(archive.len().saturating_sub(window)..)?;
+    let at = tail.windows(MARK.len()).rposition(|part| part == MARK)?;
+    let count = tail.get(at + COUNT_AT..at + COUNT_AT + 2)?;
+    Some(usize::from(u16::from_le_bytes(count.try_into().ok()?)))
+}
+
+/// Writes a pack as the archive that [`read_pack`] reads.
 ///
 /// # Errors
-/// Those of [`PackManifest::checked`], [`PackProblem::BadEntry`] for a clip with a name that is
-/// not one of a clip, [`PackProblem::NoClips`] with none, [`PackProblem::TooLarge`].
-pub fn write_pack(pack: VoicePack) -> Result<Vec<u8>, PackProblem> {
+/// The [`PackProblem`] that reading it would give: an archive nobody can read is not handed out.
+pub fn write_pack(pack: VoicePack, catalog: &Catalog) -> Result<Vec<u8>, PackProblem> {
     let manifest = pack.manifest.checked()?;
-    if pack.clips.is_empty() {
-        return Err(PackProblem::NoClips);
-    }
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
-    let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    let packed = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
     let mut add = |name: &str, content: &[u8]| -> Result<(), PackProblem> {
-        zip.start_file(name, stored)
+        zip.start_file(name, packed)
             .map_err(|_| PackProblem::BadEntry)?;
         zip.write_all(content).map_err(|_| PackProblem::TooLarge)
     };
@@ -270,8 +289,13 @@ pub fn write_pack(pack: VoicePack) -> Result<Vec<u8>, PackProblem> {
         add(&clip.file, &clip.audio)?;
     }
     let archive = zip.finish().map_err(|_| PackProblem::TooLarge)?;
-    Ok(archive.into_inner())
+    let archive = archive.into_inner();
+    read_pack(&archive, catalog)?;
+    Ok(archive)
 }
+
+/// What a WAV file has before its samples.
+const WAVE_HEADER: usize = 44;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Sound {
@@ -284,7 +308,14 @@ impl Sound {
     fn is_in(self, audio: &[u8]) -> bool {
         let says = |at: usize, mark: &[u8]| audio.get(at..at + mark.len()) == Some(mark);
         match self {
-            Self::Wave => says(0, b"RIFF") && says(8, b"WAVE"),
+            // One channel of plain 16 bit samples, the only kind both apps read.
+            Self::Wave => {
+                says(0, b"RIFF")
+                    && says(8, b"WAVEfmt ")
+                    && says(20, &[1, 0, 1, 0])
+                    && says(34, &[16, 0])
+                    && audio.len() > WAVE_HEADER
+            }
             Self::Vorbis => says(0, b"OggS") && says(29, b"vorbis"),
         }
     }
@@ -310,7 +341,9 @@ fn clip_id(file: &str) -> Option<(&str, Sound)> {
 mod tests {
     use super::*;
 
-    const WAVE: &[u8] = b"RIFF\x24\0\0\0WAVEfmt ";
+    /// A sound of two samples.
+    const WAVE: &[u8] = b"RIFF\x28\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x44\xac\0\0\x88\x58\x01\0\
+        \x02\0\x10\0data\x04\0\0\0\x01\0\x02\0";
 
     fn manifest() -> PackManifest {
         PackManifest {
@@ -353,7 +386,7 @@ mod tests {
             manifest: manifest(),
             clips: vec![clip(&format!("{}.wav", known()), WAVE)],
         };
-        let archive = write_pack(pack.clone()).unwrap();
+        let archive = write_pack(pack.clone(), &Catalog::new().unwrap()).unwrap();
         assert_eq!(read_pack(&archive, &Catalog::new().unwrap()), Ok(pack));
     }
 
@@ -473,9 +506,16 @@ mod tests {
                 .locale(),
             Some(Locale::ZhCn)
         );
+        let nested = r#"{"format":1,"name":"a","language":"pt","author":"a","license":"a","x":[]}"#;
+        assert_eq!(
+            bad(&|it| it.language = "pt_BR".to_owned()),
+            Err(PackProblem::UnsupportedLanguage)
+        );
+        assert!(bad(&|it| it.name = "𠮷".repeat(60)).is_ok());
         for text in [
             "",
             "[]",
+            nested,
             r#"{"format":2,"name":"a","language":"pt","author":"a","license":"a"}"#,
         ] {
             assert_eq!(
@@ -485,11 +525,85 @@ mod tests {
             );
         }
         assert_eq!(
-            write_pack(VoicePack {
-                manifest: manifest(),
-                clips: Vec::new()
-            }),
+            write_pack(
+                VoicePack {
+                    manifest: manifest(),
+                    clips: Vec::new()
+                },
+                &Catalog::new().unwrap()
+            ),
             Err(PackProblem::NoClips)
         );
+    }
+
+    #[test]
+    fn what_nobody_could_read_is_not_written() {
+        let catalog = Catalog::new().unwrap();
+        let written = |files: &[(&str, &[u8])]| {
+            let clips = files
+                .iter()
+                .map(|(name, audio)| clip(name, audio))
+                .collect();
+            write_pack(
+                VoicePack {
+                    manifest: manifest(),
+                    clips,
+                },
+                &catalog,
+            )
+            .map(|_| ())
+        };
+        let id = known();
+        let (wave, other) = (format!("{id}.wav"), format!("{id}.ogg"));
+        assert_eq!(
+            written(&[(&wave, WAVE), (&other, WAVE)]),
+            Err(PackProblem::BadEntry)
+        );
+        assert_eq!(written(&[(&wave, b"no sound")]), Err(PackProblem::NoClips));
+        let long = [WAVE, &vec![0; 2 * MEGABYTE]].concat();
+        assert_eq!(written(&[(&wave, &long)]), Err(PackProblem::TooLarge));
+        assert_eq!(
+            written(&[("voice.wav", WAVE), (&wave, WAVE)]),
+            Err(PackProblem::BadEntry)
+        );
+    }
+
+    /// Each of a name of its own where it is written, and of one name where the list is read.
+    #[test]
+    fn two_files_of_one_name_are_refused() {
+        let json = manifest().written();
+        let good = format!("{}.wav", known());
+        let twin = format!("{}x.wav", &good[..good.len() - 5]);
+        let mut archive = zipped(&[(MANIFEST, json.as_bytes()), (&good, WAVE), (&twin, WAVE)]);
+        while let Some(at) = archive
+            .windows(twin.len())
+            .position(|part| part == twin.as_bytes())
+        {
+            archive[at..at + good.len()].copy_from_slice(good.as_bytes());
+        }
+        let catalog = Catalog::new().unwrap();
+        assert_eq!(read_pack(&archive, &catalog), Err(PackProblem::BadEntry));
+    }
+
+    #[test]
+    fn a_list_said_to_be_too_long_is_not_read() {
+        let json = manifest().written();
+        let mut archive = zipped(&[(MANIFEST, json.as_bytes()), ("a.wav", WAVE)]);
+        assert_eq!(said_entries(&archive), Some(2));
+        let count = archive.len() - 12;
+        archive[count..count + 2].copy_from_slice(&501_u16.to_le_bytes());
+        let catalog = Catalog::new().unwrap();
+        assert_eq!(read_pack(&archive, &catalog), Err(PackProblem::TooLarge));
+    }
+
+    #[test]
+    fn only_sound_that_both_apps_read_is_taken() {
+        for (at, byte) in [(20, 3), (22, 2), (34, 8)] {
+            let mut sound = WAVE.to_vec();
+            sound[at] = byte;
+            assert!(!Sound::Wave.is_in(&sound), "{at}");
+        }
+        assert!(Sound::Wave.is_in(WAVE));
+        assert!(!Sound::Wave.is_in(&WAVE[..WAVE_HEADER]));
     }
 }

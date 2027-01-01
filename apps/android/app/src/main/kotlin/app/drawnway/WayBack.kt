@@ -195,7 +195,8 @@ internal class WayBack(
         turn++
         work?.cancel()
         awaited = false
-        _shown.update { it.copy(asking = false) }
+        // Nor does anything told of it before it was taken stay.
+        _shown.update { it.copy(asking = false, entered = emptyList(), through = false) }
         scope.launch(main) { core.failed() }
     }
 
@@ -253,8 +254,13 @@ internal class WayBack(
         // On its own, as the engine on the phone cannot be stopped: only the wait for it can.
         val asked = scope.async(main) { core.request(past)?.let { aroundOrThrough(it, route(it.around)) } }
         // The driver goes on meanwhile: the first way is worth more than a better one too late.
-        val again = withTimeoutOrNull(SECOND_ASK_MS) { asked.await() }
-        if (again == null) asked.cancel()
+        val again =
+            try {
+                withTimeoutOrNull(SECOND_ASK_MS) { asked.await() }
+            } finally {
+                // Too late, or dropped with the first. Nothing to one that has answered.
+                asked.cancel()
+            }
         return again?.let { given(it) }?.takeIf { core.spares(first.bytes, it.bytes) && first.entered.containsAll(it.entered) }
     }
 

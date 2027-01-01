@@ -261,6 +261,7 @@ public final class Settings {
 
     static let firstAlert = 80
     private static let alertSpeeds = 20...200
+    var speedIsHeard: Bool { speedSound && !muted }
     var warnsOfSpeed: Bool { speedAlert != nil || (roadLimits && signWarning) }
 
     /// The warning speed one step up or down, 10 km/h or 5 mph, on a round number of the driver's units.

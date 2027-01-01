@@ -291,8 +291,10 @@ public final class DriveModel {
         }
         commands.say = { [weak self] in self?.say(answer: $0) }
         // What guides the driver does not wait for what they say.
-        voice.begins = { [weak listening] in listening?.end() }
+        voice.begins = { [weak listening] in listening?.giveWay() }
         listening.changed = { [weak self] in self?.voice.listens = $0 }
+        listening.talking = { [weak self] in self?.voice.talking == true }
+        listening.silent = { [weak self] in await self?.voice.silent() }
         settings.changed = { [weak self] in self?.applySettings() }
         ownAlerts.changed = { [weak self] in self?.tellOwnAlerts() }
         planned.clock = { [weak self] in self?.clock() ?? Date() }
@@ -1035,7 +1037,7 @@ public final class DriveModel {
             case .signalLost: signalLost = true
             case .signalBack: signalLost = false
             // Mute means no sound of the app at all. The speed still turns red.
-            case .speeding: if settings.speedSound, !settings.muted { voice.beep() }
+            case .speeding: if settings.speedIsHeard { voice.beep() }
             case .recovered: Self.log.error("The core failed on an input and started over")
             case .arrived:
                 arrived = core.tripTotals()

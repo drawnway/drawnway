@@ -121,7 +121,13 @@ internal class ElectricDrive(
     fun follow() {
         scope.launch(dispatchers.main) { drive.collect { now -> now?.let { step(it) } } }
         // The driver may have left while the chargers of the route were on their way.
-        scope.launch(dispatchers.main) { charge.answers.collect { telling = scope.launch(dispatchers.main) { tellMeter() } } }
+        scope.launch(dispatchers.main) {
+            charge.answers.collect {
+                // Only the last is called off with its meter.
+                telling?.cancel()
+                telling = scope.launch(dispatchers.main) { tellMeter() }
+            }
+        }
         scope.launch(dispatchers.main) { charge.percent.drop(1).collect { outside.keepPercent(it) } }
         scope.launch(dispatchers.main) { state.map { it.phase }.distinctUntilChanged().collect { phase(it) } }
     }

@@ -176,7 +176,7 @@ struct Word {
 }
 
 fn understood(text: &str, grammar: &Grammar, routes: &[NamedRoute]) -> Option<Heard> {
-    if text.len() > MAX_HEARD {
+    if text.chars().count() > MAX_HEARD {
         return None;
     }
     let all = words(text);
@@ -652,6 +652,7 @@ mod tests {
                 refused(plain(action), IDLE),
                 Some(CommandRefusal::OnlyOnTrip)
             );
+            assert_eq!(refused(plain(action), DRIVING), None);
         }
         for action in [SpokenAction::Search, SpokenAction::AvoidedPlaces] {
             assert_eq!(

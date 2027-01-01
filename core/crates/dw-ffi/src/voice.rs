@@ -183,10 +183,12 @@ pub fn write_voice_pack(pack: VoicePack) -> Result<Vec<u8>, PackProblem> {
         file: clip.file,
         audio: clip.audio,
     });
-    Ok(dw_voice::write_pack(dw_voice::VoicePack {
+    let pack = dw_voice::VoicePack {
         manifest: pack.manifest.into(),
         clips: clips.collect(),
-    })?)
+    };
+    let catalog = Catalog::new().map_err(|_| PackProblem::Failed)?;
+    Ok(dw_voice::write_pack(pack, &catalog)?)
 }
 
 /// What a pack says of itself, as it may be shown.

@@ -284,6 +284,8 @@ private struct StudioSheet: View {
     @State private var studio: VoiceStudio?
     @State private var allowed: Bool?
     @State private var saving = false
+    /// What the voice is called, once the driver has said it.
+    @State private var made: PackManifest?
     @State private var trouble: PackProblem?
 
     var body: some View {
@@ -311,23 +313,31 @@ private struct StudioSheet: View {
             allowed = await PhoneRecorder.allowed()
         }
         .onDisappear {
-            studio?.stop()
+            studio?.abandon()
             model.voice.hush()
         }
-        .sheet(isPresented: $saving) {
+        // Kept once that sheet is gone: nothing is shown over one that closes.
+        .sheet(isPresented: $saving, onDismiss: keep) {
             SaveVoiceSheet { name, author, license in
                 guard let studio else { return }
-                let manifest = PackManifest(
+                made = PackManifest(
                     name: name, language: studio.language, author: author, license: license, url: nil)
-                do {
-                    model.take(try await model.packs.make(manifest, of: studio.files))
-                    dismiss()
-                } catch {
-                    trouble = PackProblem(error)
-                }
             }
         }
         .alert(trouble?.text ?? "", isPresented: .present($trouble)) { Button(L("close"), role: .cancel) {} }
+    }
+
+    private func keep() {
+        guard let made, let studio else { return }
+        self.made = nil
+        Task {
+            do {
+                model.take(try await model.packs.make(made, of: studio.files))
+                dismiss()
+            } catch {
+                trouble = PackProblem(error)
+            }
+        }
     }
 }
 
@@ -380,7 +390,7 @@ struct StudioSteps: View {
 }
 
 private struct SaveVoiceSheet: View {
-    let save: (_ name: String, _ author: String, _ license: String) async -> Void
+    let save: (_ name: String, _ author: String, _ license: String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var author = ""
@@ -407,9 +417,8 @@ private struct SaveVoiceSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button(L("cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L("save")) {
-                        let (name, author, license) = (name, author, license)
+                        save(name, author, license)
                         dismiss()
-                        Task { await save(name, author, license) }
                     }
                     .disabled(!complete)
                 }

@@ -226,6 +226,16 @@ class VoicePackStoreTest {
         assertArrayEquals(WAVE, back.filesFor(listOf("meters-300"))?.single()?.readBytes())
     }
 
+    /** The core counts letters this way, and writes packs this phone must read. */
+    @Test
+    fun aNameIsMeasuredInLettersAndNotInHowTheyAreStored() {
+        val letter = "\uD842\uDFB7"
+        assertEquals(letter.repeat(60), packText(letter.repeat(60), 60))
+        assertNull(packText(letter.repeat(61), 60))
+        assertEquals("a", packText(" \uDB40\uDC01a\u202E ", 60))
+        assertNull(packText("\uDB40\uDC01", 60))
+    }
+
     @Test
     fun anArchiveFetchedToAFileInstallsOnePackAndNothingElseStays() {
         val store = store()

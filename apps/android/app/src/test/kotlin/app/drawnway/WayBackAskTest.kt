@@ -12,6 +12,7 @@ import app.drawnway.core.RouteProblem
 import app.drawnway.core.StreetStretch
 import app.drawnway.nav.RoadAnswer
 import app.drawnway.nav.RoadProblem
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -140,6 +141,49 @@ class WayBackAskTest {
 
             assertEquals(listOf("asked", "failed", "asked", "take new"), told)
             assertEquals(listOf(Point(1.0, 1.0)), wayBack.shown.value.path)
+        }
+
+    /** The engine on the phone goes on with what nobody calls off, and what a way enters is told before it is taken. */
+    @Test
+    fun aWayDroppedWhileItIsAskedForOnceMoreLeavesNothingBehind() =
+        runTest {
+            val area = Entered(ProblemKind.REFUSED_AREA, "Area 1", 1u)
+            val second = CompletableDeferred<RoadAnswer>()
+            val taking = CompletableDeferred<Unit>()
+            var loops = true
+            var calledOff = false
+            val core =
+                WayBackCore(
+                    request = { past -> WayBackRequest("past $past") },
+                    take = {
+                        taking.await()
+                        emptyList()
+                    },
+                    loops = { 600.0.takeIf { loops } },
+                    entered = { listOf(area) },
+                )
+            val wayBack =
+                WayBack(this, StandardTestDispatcher(testScheduler), core) { body ->
+                    try {
+                        if (body == "past null") RoadAnswer(bytes = byteArrayOf()) else second.await()
+                    } catch (stop: CancellationException) {
+                        calledOff = true
+                        throw stop
+                    }
+                }
+            wayBack.ask()
+            testScheduler.runCurrent()
+            wayBack.drop()
+            testScheduler.runCurrent()
+            assertEquals(true, calledOff)
+
+            loops = false
+            wayBack.ask()
+            testScheduler.runCurrent()
+            assertEquals(WayBackShown(asking = true, entered = listOf(area)), wayBack.shown.value)
+            wayBack.drop()
+            testScheduler.runCurrent()
+            assertEquals(WayBackShown(), wayBack.shown.value)
         }
 
     @Test

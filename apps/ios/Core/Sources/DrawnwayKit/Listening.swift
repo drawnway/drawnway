@@ -2,6 +2,7 @@ import AVFoundation
 import Foundation
 import Observation
 import Speech
+import SwiftUI
 import os
 
 enum HearingTrouble: Equatable, Sendable {
@@ -49,10 +50,17 @@ final class Listening {
     private(set) var said = ""
     /// Told when the microphone goes on and off.
     @ObservationIgnored var changed: (_ on: Bool) -> Void = { _ in }
+    /// Whether the app is saying something, which the microphone would hear, and the wait for its end.
+    @ObservationIgnored var talking: () -> Bool = { false }
+    @ObservationIgnored var silent: () async -> Void = {}
     @ObservationIgnored private let ear: any Hearing
     @ObservationIgnored private let second: Duration
     @ObservationIgnored private var quiet: Task<Void, Never>?
     @ObservationIgnored private var turn = 0
+    /// The microphone is on, and the driver has not ended it.
+    @ObservationIgnored private var live = false
+    /// Ended before the microphone was on.
+    @ObservationIgnored private var ended = false
 
     /// How long is waited for a first word, and after the last one.
     private static let firstWordS = 7.0
@@ -75,9 +83,18 @@ final class Listening {
         let mine = turn
         stage = .listening
         said = ""
+        ended = false
         let trouble = await ear.ready()
         guard mine == turn else { return nil }
         if let trouble { return over(trouble) }
+        // Nothing may come between the last look and the microphone.
+        while talking() { await silent() }
+        guard mine == turn else { return nil }
+        guard !ended, !Task.isCancelled else {
+            stage = .idle
+            return nil
+        }
+        live = true
         changed(true)
         var (text, problem) = (String?.none, HearingTrouble.noMatch)
         let words = ear.words()
@@ -102,10 +119,11 @@ final class Listening {
             }
         }
         guard mine == turn else { return nil }
-        ear.cancel()
-        quiet?.cancel()
-        changed(false)
-        let whole = (text ?? said).trimmingCharacters(in: .whitespacesAndNewlines)
+        release()
+        // The last answer can be empty although words were understood before it.
+        let whole =
+            [text ?? "", said].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty } ?? ""
         if Task.isCancelled {
             stage = .idle
             return nil
@@ -118,22 +136,31 @@ final class Listening {
     /// The driver has said it all.
     func end() {
         guard on else { return }
-        endAfter(0)
+        if live { endAfter(0) } else { ended = true }
     }
+
+    /// The app has something to say, and it does not wait: the microphone is off when this returns. What was
+    /// understood until now still counts.
+    func giveWay() { release() }
 
     /// Nobody waits for it any more.
     func cancel() {
         turn += 1
-        quiet?.cancel()
-        if on {
-            ear.cancel()
-            changed(false)
-        }
+        release()
         stage = .idle
+    }
+
+    private func release() {
+        guard live else { return }
+        live = false
+        quiet?.cancel()
+        ear.cancel()
+        changed(false)
     }
 
     private func over(_ trouble: HearingTrouble) -> String? {
         stage = .failed(trouble)
+        AccessibilityNotification.Announcement(trouble.text).post()
         return nil
     }
 

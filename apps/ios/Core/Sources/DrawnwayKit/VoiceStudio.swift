@@ -23,6 +23,8 @@ final class VoiceStudio {
     /// The last recording gave nothing that could be kept.
     private(set) var failed = false
     let language: String
+    /// What is being recorded was left halfway.
+    @ObservationIgnored private var abandoned = false
     @ObservationIgnored private let folder: URL
     @ObservationIgnored private let microphone: any Recording
 
@@ -49,7 +51,7 @@ final class VoiceStudio {
     var files: [URL] { clips.filter { recorded.contains($0.id) }.map { draft($0.id) } }
 
     func move(by steps: Int) {
-        stop()
+        abandon()
         at = min(max(at + steps, 0), max(clips.count - 1, 0))
         failed = false
     }
@@ -57,9 +59,11 @@ final class VoiceStudio {
     /// Records the clip on the screen, in place of what was recorded of it before.
     func record() async {
         guard let clip, !recording else { return }
-        (recording, failed) = (true, false)
+        (recording, failed, abandoned) = (true, false, false)
         let samples = WaveAudio.trimmed(await microphone.record() ?? [])
         recording = false
+        // Half a sentence does not take the place of a whole one.
+        guard !abandoned else { return }
         guard !samples.isEmpty else {
             failed = true
             return
@@ -75,6 +79,13 @@ final class VoiceStudio {
     }
 
     func stop() { if recording { microphone.stop() } }
+
+    /// Ends without keeping it.
+    func abandon() {
+        guard recording else { return }
+        abandoned = true
+        microphone.stop()
+    }
 
     private func draft(_ id: String) -> URL { folder.appending(path: "\(id).wav") }
 }

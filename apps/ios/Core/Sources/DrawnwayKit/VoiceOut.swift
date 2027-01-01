@@ -2,6 +2,14 @@ import AVFoundation
 import Foundation
 import os
 
+/// A sound that can be played.
+@MainActor protocol Clip: AnyObject {
+    func play() -> Bool
+    func stop()
+}
+
+extension AVAudioPlayer: Clip {}
+
 /// Says what the core asks with a recorded voice or with that of the phone, over the music, which goes quiet
 /// meanwhile. One sentence after the other, and never one of them in two voices.
 @MainActor
@@ -16,7 +24,7 @@ final class VoiceOut: NSObject {
 
     private struct Saying {
         let sentence: Sentence
-        var players: [AVAudioPlayer] = []
+        var players: [any Clip] = []
         var spoken: AVSpeechUtterance?
     }
 
@@ -24,10 +32,18 @@ final class VoiceOut: NSObject {
     private var waiting: [Sentence] = []
     private var saying: Saying?
     private var beeper: AVAudioPlayer?
+    private var waiters: [CheckedContinuation<Void, Never>] = []
     /// The voice of the phone the driver chose.
     var chosen: String?
     /// The microphone is on, and the sound of the phone is its own.
     var listens = false
+    /// Opens a recording. `played` is then told of its end.
+    lazy var open: (URL) throws -> any Clip = { [weak self] file in
+        let player = try AVAudioPlayer(contentsOf: file)
+        player.delegate = self
+        player.prepareToPlay()
+        return player
+    }
     /// Called before anything is said.
     var begins: () -> Void = {}
     /// Called when a sentence ended, said whole or not.
@@ -78,6 +94,15 @@ final class VoiceOut: NSObject {
             drop()
             next()
         }
+    }
+
+    var talking: Bool { saying != nil }
+
+    /// Waits for the end of what guides the driver. What is only tried out ends here.
+    func silent() async {
+        hush()
+        guard talking else { return }
+        await withCheckedContinuation { waiters.append($0) }
     }
 
     /// The sound that says the speed went over the limit.
@@ -134,14 +159,10 @@ final class VoiceOut: NSObject {
 
     /// All the files are opened first: a sentence that stops halfway is worse than another voice.
     private func play(_ files: [URL], of sentence: Sentence) -> Bool {
-        let players = files.compactMap { try? AVAudioPlayer(contentsOf: $0) }
+        let players = files.compactMap { try? open($0) }
         guard let first = players.first, players.count == files.count else {
             Self.log.error("A recorded voice could not be opened")
             return false
-        }
-        for player in players {
-            player.delegate = self
-            player.prepareToPlay()
         }
         saying = Saying(sentence: sentence, players: players)
         if first.play() { return true }
@@ -149,7 +170,7 @@ final class VoiceOut: NSObject {
         return false
     }
 
-    private func played(_ player: ObjectIdentifier, whole: Bool) {
+    func played(_ player: ObjectIdentifier, whole: Bool) {
         if let beeper, ObjectIdentifier(beeper) == player { return release() }
         guard let first = saying?.players.first, ObjectIdentifier(first) == player else { return }
         saying?.players.removeFirst()
@@ -171,7 +192,11 @@ final class VoiceOut: NSObject {
     }
 
     private func release() {
-        if saying == nil, beeper?.isPlaying != true { session(active: false) }
+        guard saying == nil else { return }
+        if beeper?.isPlaying != true { session(active: false) }
+        let done = waiters
+        waiters = []
+        for waiter in done { waiter.resume() }
     }
 
     /// Held only while something is said, so that the music comes back right after.

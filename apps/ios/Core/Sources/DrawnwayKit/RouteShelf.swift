@@ -57,9 +57,12 @@ actor RouteShelf {
     }
 
     /// Keeps a route calculated to a place, instead of the one before to the same place.
+    /// `place` is the one it was searched for, when the route takes over from a kept one.
     /// `sparing` is never let go: a trip may still have to go on with it.
-    func keepSearched(_ bytes: Data, name: String, info: RouteInfo, sparing: UUID?) throws -> KeptRoute {
-        let searched = info.geometry.last.map { Searched(name: name, lat: $0.lat, lng: $0.lng) }
+    func keepSearched(
+        _ bytes: Data, name: String, info: RouteInfo, place: Searched? = nil, sparing: UUID?
+    ) throws -> KeptRoute {
+        let searched = place ?? info.geometry.last.map { Searched(name: name, lat: $0.lat, lng: $0.lng) }
         return try keep(bytes, name: name, info: info, searched: searched, sparing: sparing)
     }
 

@@ -248,16 +248,18 @@ final class MapBox: UIView {
     }
 
     private func drawOthers() {
-        source(Name.others)?.shape = MLNShapeCollectionFeature(
-            shapes: scene.others.map { line in
-                var line = line.map(\.coordinate)
-                return MLNPolylineFeature(coordinates: &line, count: UInt(line.count))
-            })
+        source(Name.others)?.shape = MLNShapeCollectionFeature(shapes: scene.others.compactMap(Self.line))
     }
 
     private func drawWayBack() {
-        var line = scene.wayBack.map(\.coordinate)
-        source(Name.back)?.shape = MLNPolylineFeature(coordinates: &line, count: UInt(line.count))
+        source(Name.back)?.shape = Self.line(scene.wayBack)
+    }
+
+    /// MapLibre ends the app for a line with no point in it.
+    private static func line(_ points: [Point]) -> MLNPolylineFeature? {
+        guard points.count > 1 else { return nil }
+        var places = points.map(\.coordinate)
+        return MLNPolylineFeature(coordinates: &places, count: UInt(places.count))
     }
 
     private func drawRoute() {
@@ -265,8 +267,7 @@ final class MapBox: UIView {
             for name in [Name.route, Name.places, Name.marks] { source(name)?.shape = nil }
             return
         }
-        var line = route.geometry.map(\.coordinate)
-        source(Name.route)?.shape = MLNPolylineFeature(coordinates: &line, count: UInt(line.count))
+        source(Name.route)?.shape = Self.line(route.geometry)
         let ends = [route.geometry.first, route.geometry.last].compactMap { $0 }
         source(Name.places)?.shape = Self.features(ends + route.stops + route.places.map(\.position))
         source(Name.marks)?.shape = marksShape()

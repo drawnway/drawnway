@@ -68,7 +68,6 @@ final class WayBack {
     /// The trip is over.
     func end() {
         work?.cancel()
-        work = nil
         path = []
         asking = false
         awaited = false

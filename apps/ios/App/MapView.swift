@@ -11,6 +11,8 @@ struct MapView: UIViewRepresentable {
     var pressed: @MainActor (DrawnwayCore.Point) -> Void = { _ in }
     /// Takes a place touched shortly.
     var touched: @MainActor (DrawnwayCore.Point) -> Void = { _ in }
+    /// Takes what a finger did to the line being drawn.
+    var drew: @MainActor (DrawTouch) -> Void = { _ in }
     /// Told what part of the map is on the screen when it stands still.
     var shown: @MainActor (MapArea) -> Void = { _ in }
     /// Told the middle of what the cards leave of the map, while something is marked on it.
@@ -22,6 +24,7 @@ struct MapView: UIViewRepresentable {
         box.letGo = { following = false }
         box.pressed = pressed
         box.touched = touched
+        box.drew = drew
         box.shown = shown
         box.aimed = aimed
         box.show(scene, following: following)
@@ -60,11 +63,14 @@ final class MapBox: UIView {
     /// What was free of the system's own bars. In a car the cards of a trip change it.
     private var framedIn = CGRect.zero
     private var lastFix: Date?
+    /// What the finger on the map has hold of, while a route is drawn.
+    private var hold: Hold?
     private var showsHere = false
     private var wantsHere = false
     var letGo: () -> Void = {}
     var pressed: @MainActor (DrawnwayCore.Point) -> Void = { _ in }
     var touched: @MainActor (DrawnwayCore.Point) -> Void = { _ in }
+    var drew: @MainActor (DrawTouch) -> Void = { _ in }
     var shown: @MainActor (MapArea) -> Void = { _ in }
     var aimed: @MainActor (DrawnwayCore.Point) -> Void = { _ in }
 
@@ -88,6 +94,11 @@ final class MapBox: UIView {
             }
         }
         map.addGestureRecognizer(tap)
+        let drag = UIPanGestureRecognizer(target: self, action: #selector(dragged))
+        // With two fingers the map moves, also while one of them would draw.
+        drag.maximumNumberOfTouches = 1
+        drag.delegate = self
+        map.addGestureRecognizer(drag)
         addSubview(map)
         vehicle.isHidden = true
         addSubview(vehicle)
@@ -97,15 +108,129 @@ final class MapBox: UIView {
     required init?(coder: NSCoder) { nil }
 
     @objc private func held(_ press: UILongPressGestureRecognizer) {
-        if press.state == .began { pressed(place(under: press)) }
+        if scene.drawn != nil {
+            draw(with: press, from: press.location(in: map))
+        } else if press.state == .began {
+            pressed(place(under: press))
+        }
+    }
+
+    // MARK: Drawing
+
+    /// A finger that holds a point moves it, one that rests on the line pulls it, and the pen draws.
+    private enum Hold {
+        case point(Int)
+        case leg(Int)
+        case pen([DrawnwayCore.Point])
+    }
+
+    /// Half of the smallest target a finger can be asked to hit.
+    private static let reach = 24.0
+    /// A pen that hardly moved since its last point draws none.
+    private static let penStep = 4.0
+
+    @objc private func dragged(_ drag: UIPanGestureRecognizer) {
+        let (now, moved) = (drag.location(in: map), drag.translation(in: map))
+        draw(with: drag, from: CGPoint(x: now.x - moved.x, y: now.y - moved.y))
+    }
+
+    private func draw(with finger: UIGestureRecognizer, from start: CGPoint) {
+        guard let drawn = scene.drawn else {
+            hold = nil
+            return
+        }
+        let now = finger.location(in: map)
+        switch finger.state {
+        case .began:
+            hold = taken(at: start, of: drawn, resting: finger is UILongPressGestureRecognizer)
+            if finger is UILongPressGestureRecognizer, hold != nil {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            }
+            preview(drawn, at: now)
+        case .changed: preview(drawn, at: now)
+        case .ended:
+            let at = place(at: now)
+            switch hold {
+            case .point(let index): drew(now == start ? .select(index) : .move(index, to: at))
+            case .leg(let index): drew(.insert(index, at: at))
+            case .pen(let line): if line.count > 1 { drew(.drawn(line)) }
+            case nil: break
+            }
+            hold = nil
+            restoreDrawn()
+        default:
+            hold = nil
+            restoreDrawn()
+        }
+    }
+
+    /// What changes nothing leaves the line as it was.
+    private func restoreDrawn() {
+        drawRoute()
+        drawMarked()
+    }
+
+    private func taken(at start: CGPoint, of drawn: DrawnScene, resting: Bool) -> Hold? {
+        if drawn.byHand { return .pen([place(at: start)]) }
+        if let index = point(near: start, of: drawn) { return .point(index) }
+        guard resting else { return nil }
+        let within = map.metersPerPoint(atLatitude: place(at: start).lat) * Self.reach
+        return drawn.leg(near: place(at: start), withinM: within).map { .leg($0) }
+    }
+
+    private func point(near finger: CGPoint, of drawn: DrawnScene) -> Int? {
+        drawn.points.enumerated()
+            .map { index, point in
+                let at = map.convert(point.coordinate, toPointTo: map)
+                return (index: index, away: hypot(at.x - finger.x, at.y - finger.y))
+            }
+            .filter { $0.away <= Self.reach }
+            .min { $0.away < $1.away }?
+            .index
+    }
+
+    /// The line follows the finger, and the drawing changes when the finger lets go.
+    private func preview(_ drawn: DrawnScene, at finger: CGPoint) {
+        let at = place(at: finger)
+        switch hold {
+        case .point(let index):
+            // Another finger may have taken the point away.
+            guard drawn.points.indices.contains(index), drawn.isFree(index) else { return }
+            var points = drawn.points
+            points[index] = at
+            source(Name.places)?.shape = Self.features(points)
+            source(Name.dots)?.shape = Self.features([at])
+        case .leg(let index):
+            guard drawn.legs.indices.contains(index) else { return }
+            var points = drawn.points
+            points.insert(at, at: index + 1)
+            source(Name.places)?.shape = Self.features(points)
+            source(Name.dots)?.shape = Self.features([at])
+        case .pen(let line):
+            guard line.count < DrawnScene.mostByHand, let last = line.last else { return }
+            let before = map.convert(last.coordinate, toPointTo: map)
+            guard hypot(before.x - finger.x, before.y - finger.y) >= Self.penStep else { return }
+            hold = .pen(line + [at])
+            source(Name.route)?.shape = Self.line(drawn.line + line + [at])
+        case nil: break
+        }
     }
 
     @objc private func tapped(_ tap: UITapGestureRecognizer) {
-        if scene.marking, tap.state == .ended { touched(place(under: tap)) }
+        guard tap.state == .ended else { return }
+        if let drawn = scene.drawn {
+            if let index = point(near: tap.location(in: map), of: drawn) {
+                drew(.select(index))
+            } else if !drawn.byHand {
+                touched(place(under: tap))
+            }
+        } else if scene.marking {
+            touched(place(under: tap))
+        }
     }
 
     private func aim() {
-        guard scene.marking, bounds.height > 0 else { return }
+        guard scene.marking || scene.drawn != nil, bounds.height > 0 else { return }
         let free = bounds.inset(
             by: UIEdgeInsets(
                 top: safeAreaInsets.top, left: leading, bottom: scene.coveredBottom + safeAreaInsets.bottom, right: 0))
@@ -154,7 +279,13 @@ final class MapBox: UIView {
         if old.pinned != scene.pinned || (scene.drive == nil && old.coveredBottom != scene.coveredBottom) {
             lookAtPinned()
         }
-        if old.route != scene.route || old.marks != scene.marks { drawRoute() }
+        if old.route != scene.route || old.marks != scene.marks || old.drawn != scene.drawn { drawRoute() }
+        // Once more when the cards have their size, and not under the finger that draws.
+        if let drawn = scene.drawn,
+            old.drawn?.id != drawn.id || (drawn.untouched && old.coveredBottom != scene.coveredBottom)
+        {
+            fit(drawn.line)
+        }
         if old.drive != scene.drive { drawDriven() }
         if scene.showsHere, !showsHere {
             showsHere = true
@@ -191,7 +322,12 @@ final class MapBox: UIView {
         guard framed != route.load || framedIn != free else { return }
         framed = route.load
         framedIn = free
-        var points = (route.geometry + scene.others.flatMap(\.self)).map(\.coordinate)
+        fit(route.geometry + scene.others.flatMap(\.self))
+    }
+
+    private func fit(_ line: [DrawnwayCore.Point]) {
+        guard line.count > 1, bounds.height > 0 else { return }
+        var points = line.map(\.coordinate)
         let edges = UIEdgeInsets(
             top: safeAreaInsets.top + 32, left: leading + 32, bottom: scene.coveredBottom + safeAreaInsets.bottom + 72,
             right: 32)
@@ -408,6 +544,12 @@ final class MapBox: UIView {
     }
 
     private func drawRoute() {
+        if let drawn = scene.drawn {
+            source(Name.route)?.shape = Self.line(drawn.line)
+            source(Name.places)?.shape = Self.features(drawn.points)
+            source(Name.marks)?.shape = nil
+            return drawDriven()
+        }
         guard let route = scene.route, route.geometry.count > 1 else {
             for name in [Name.route, Name.places, Name.marks] { source(name)?.shape = nil }
             return
@@ -421,9 +563,12 @@ final class MapBox: UIView {
 
     /// The line in its color, and gray as far as it was driven.
     private func drawDriven() {
-        guard let style = map.style, let route = scene.route, route.lengthM > 0 else { return }
+        guard let style = map.style else { return }
         let colors = Palette.route(night: night)
-        let share = scene.drive.map { min(max(1 - $0.remainingM / route.lengthM, 0), 1) } ?? 0
+        var share = 0.0
+        if let drive = scene.drive, let route = scene.route, route.lengthM > 0 {
+            share = min(max(1 - drive.remainingM / route.lengthM, 0), 1)
+        }
         for (name, color) in [(Name.line, colors.line), (Name.casing, colors.casing)] {
             guard let layer = style.layer(withIdentifier: name) as? MLNLineStyleLayer else { continue }
             let driven = UIColor(name == Name.line ? Palette.driven : colors.casing)
@@ -515,6 +660,18 @@ final class MapBox: UIView {
 
 // The library calls its delegate on the main thread and does not say so in its types. This makes a
 // call from any other thread stop the app instead of passing unseen.
+extension MapBox: UIGestureRecognizerDelegate {
+    /// Only a touch on a point, or any while the pen draws, is not the map's.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard let drawn = scene.drawn else { return false }
+        return drawn.byHand || point(near: touch.location(in: map), of: drawn) != nil
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
+    ) -> Bool { other is UIPanGestureRecognizer }
+}
+
 extension MapBox: @preconcurrency MLNMapViewDelegate {
     func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
         addLayers(to: style)

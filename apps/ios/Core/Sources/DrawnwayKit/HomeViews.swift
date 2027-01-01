@@ -21,6 +21,8 @@ struct HomePanel: View {
             QuickPlaces(model: model, set: setPlace, showAll: showPlaces).buttonStyle(.plain)
             Button(action: openFile) { Label(L("open_route"), systemImage: "square.and.arrow.down") }
                 .buttonStyle(MainButton())
+            Button(action: model.startDrawing) { Label(L("draw_route"), systemImage: "scribble") }
+                .buttonStyle(SideButton())
             if model.routes.isEmpty {
                 Button(L("sample_trip")) { Task { await model.openSample() } }.buttonStyle(SideButton())
             } else {
@@ -126,6 +128,9 @@ struct RoutePanel: View {
                 }
                 .accessibilityAddTraits(route.reversed ? .isSelected : [])
             }
+            if let kept = route.kept, !route.reversed {
+                more(L("plan_change"), "scribble") { Task { await model.change(kept) } }
+            }
             RouteMapRow(model: model, route: route)
         }
     }
@@ -171,6 +176,10 @@ struct RoutesSheet: View {
                 }
                 .contextMenu {
                     Button(L("rename"), systemImage: "pencil") { rename(kept) }
+                    Button(L("plan_change"), systemImage: "scribble") {
+                        dismiss()
+                        Task { await model.change(kept) }
+                    }
                     ShareLink(item: SharedRoute(model: model, kept: kept), preview: SharePreview(kept.name)) {
                         Label(L("share_gpx"), systemImage: "square.and.arrow.up")
                     }

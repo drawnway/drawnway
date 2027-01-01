@@ -11,6 +11,7 @@ struct DrawnwayApp: App {
             RootView(model: Self.model) { scene, following in
                 MapView(
                     scene: scene, following: following, pressed: Self.model.press, touched: Self.model.touch,
+                    drew: Self.model.drew,
                     shown: { Self.model.maps?.visible = $0 }, aimed: { Self.model.middle = $0 })
             }
         }

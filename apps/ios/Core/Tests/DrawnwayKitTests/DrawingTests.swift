@@ -1,0 +1,273 @@
+import DrawnwayCore
+import Foundation
+import Testing
+
+@testable import DrawnwayKit
+
+private func at(_ lat: Double, _ lng: Double = 2.35) -> Point { Point(lat: lat, lng: lng) }
+
+struct DrawingTests {
+    private let road: [Point] = [at(48.85), at(48.855, 2.351), at(48.86)]
+
+    /// Three points, with the two roads between them found.
+    private var drawn: Drawing {
+        var drawing = Drawing()
+        for lat in [48.85, 48.86, 48.87] { drawing.add(at(lat)) }
+        drawing.solved(0, .road(road, seconds: 60))
+        drawing.solved(1, .road([at(48.86), at(48.865, 2.351), at(48.87)], seconds: 60))
+        return drawing
+    }
+
+    @Test func eachPointAsksForOneRoadAndKeepsTheOthers() {
+        var drawing = Drawing()
+        drawing.add(at(48.85))
+        #expect(drawing.pending == nil && !drawing.whole)
+        drawing.add(at(48.86))
+        #expect(drawing.pending == LegRequest(id: 0, from: at(48.85), to: at(48.86)))
+        drawing.solved(0, .road(road, seconds: 60))
+        drawing.add(at(48.87))
+        #expect(drawing.pending?.id == 1)
+        #expect(drawing.trace.lines[0] == road)
+        #expect(drawing.trace.line.count == 4)
+    }
+
+    @Test func movingAPointChangesOnlyTheLegsThatTouchIt() {
+        var drawing = drawn
+        drawing.move(2, to: at(48.88))
+        #expect(drawing.trace.lines[0] == road)
+        #expect(drawing.trace.legs.map(\.isWaiting) == [false, true])
+        drawing.move(1, to: at(48.861))
+        #expect(drawing.trace.legs.map(\.isWaiting) == [true, true])
+    }
+
+    @Test(arguments: [(0, 1), (1, 1), (2, 1)])
+    func aPointTakenAwayLeavesOneLeg(_ index: Int, _ legs: Int) {
+        var drawing = drawn
+        drawing.remove(index)
+        #expect(drawing.trace.spots.count == 2 && drawing.trace.legs.count == legs)
+        // Only the one in the middle leaves a road to find.
+        #expect(drawing.waiting == (index == 1))
+        drawing.remove(0)
+        drawing.remove(0)
+        #expect(drawing.trace == Trace())
+    }
+
+    @Test func anAnswerReachesALegThatWasUndone() {
+        var drawing = Drawing()
+        drawing.add(at(48.85))
+        drawing.add(at(48.86))
+        drawing.undo()
+        drawing.solved(0, .road(road, seconds: nil))
+        drawing.redo()
+        #expect(!drawing.waiting && drawing.trace.line == road)
+        drawing.undo()
+        drawing.undo()
+        #expect(!drawing.canUndo && drawing.trace == Trace())
+    }
+
+    @Test func aLockedLegHoldsItsEnds() {
+        var drawing = drawn
+        drawing.toggleLock(0)
+        let before = drawing
+        drawing.move(0, to: at(48.8))
+        drawing.move(1, to: at(48.8))
+        drawing.remove(1)
+        drawing.insert(on: 0, at: at(48.8))
+        #expect(drawing == before)
+        #expect(drawing.isFree(2))
+    }
+
+    @Test func aLegBeforeALockedOneJoinsTheWayItRuns() {
+        var drawing = Drawing()
+        drawing.add(at(48.84))
+        drawing.add(at(48.85))
+        drawing.addByHand([at(48.851), at(48.852)])
+        #expect(drawing.pending?.onto == [at(48.85), at(48.851), at(48.852)])
+        var locked = drawn
+        locked.toggleLock(1)
+        locked.insert(on: 0, at: at(48.855, 2.36))
+        #expect(locked.pending?.onto.isEmpty == true)
+        locked.solved(locked.pending?.id ?? -1, .noRoad)
+        #expect(locked.pending?.onto == [at(48.86), at(48.865, 2.351), at(48.87)])
+    }
+
+    @Test func aLineDrawnByHandIsKeptAsItIs() {
+        var drawing = Drawing()
+        drawing.addByHand([at(48.85), at(48.85), at(48.851, 2.352), at(48.86)])
+        #expect(drawing.whole && drawing.trace.line == [at(48.85), at(48.851, 2.352), at(48.86)])
+        drawing.addByHand([at(48.861), at(48.87)])
+        #expect(drawing.trace.lines[1] == [at(48.86), at(48.861), at(48.87)])
+        let before = drawing
+        drawing.addByHand([])
+        drawing.addByHand([at(48.87)])
+        #expect(drawing == before)
+    }
+
+    @Test func aRoadThatIsNotThereIsToldApartFromNoAnswer() {
+        var drawing = Drawing()
+        drawing.add(at(48.85))
+        drawing.add(at(48.86))
+        drawing.solved(0, .nobody)
+        #expect(drawing.unanswered && !drawing.roadMissed && drawing.whole)
+        drawing.askAgain()
+        #expect(drawing.pending?.id == 0)
+        drawing.solved(0, .noRoad)
+        #expect(!drawing.unanswered && drawing.roadMissed)
+    }
+
+    @Test func noMoreThanTheMostPointsAndStops() {
+        var drawing = Drawing()
+        drawing.followRoads = false
+        for index in 0...Drawing.mostPoints { drawing.add(at(48 + Double(index) * 0.001)) }
+        #expect(drawing.trace.spots.count == Drawing.mostPoints && !drawing.canAdd)
+        let before = drawing.trace
+        drawing.insert(on: 0, at: at(47))
+        drawing.addByHand([at(47), at(46)])
+        #expect(drawing.trace == before)
+        for index in 1...9 { drawing.toggleStop(index) }
+        #expect(drawing.trace.spots.count(where: \.stop) == Trace.mostStops)
+        drawing.toggleStop(1)
+        #expect(drawing.trace.takesStops)
+    }
+
+    @Test func stepsGoRoundThePoints() {
+        var drawing = drawn
+        drawing.selectNext(by: -1)
+        #expect(drawing.selected == 2)
+        drawing.selectNext(by: 1)
+        #expect(drawing.selected == 0)
+        var empty = Drawing()
+        empty.selectNext(by: 1)
+        #expect(empty.selected == nil)
+    }
+
+    @Test func whatIsWrittenIsReadBackTheSame() throws {
+        var drawing = drawn
+        drawing.toggleStop(1)
+        drawing.toggleLock(0)
+        drawing.addByHand([at(48.871), at(48.872)])
+        drawing.followRoads = false
+        drawing.add(at(48.88))
+        let file = try plannedRouteFile(plan: drawing.plan(named: "Home & back"), before: nil)
+        let plan = try #require(readPlannedRoute(bytes: file))
+        #expect(plan.name == "Home & back")
+        let again = Drawing(plan).trace
+        #expect(
+            again.legs.map(\.way) == drawing.trace.legs.map(\.way)
+                && again.legs.map(\.locked) == [true, false, false, false])
+        #expect(again.spots == drawing.trace.spots)
+    }
+}
+
+@MainActor
+struct DrawerTests {
+    private let corner = Corner()
+
+    private func model(_ service: RoadService? = nil) throws -> DriveModel {
+        try corner.model(service: service ?? Services().service)
+    }
+
+    private func draw(_ model: DriveModel) async throws -> Drawer {
+        model.startDrawing()
+        let drawer = try #require(model.drawer)
+        model.touch(at(48.85))
+        model.touch(at(48.87))
+        await drawer.solved()
+        return drawer
+    }
+
+    @Test func aDrawnRouteIsKeptAndOpened() async throws {
+        let model = try model()
+        let drawer = try await draw(model)
+        #expect(drawer.drawing.whole)
+        await model.saveDrawing(as: "  Museum  ")
+        #expect(model.drawer == nil)
+        #expect(model.route?.name == "Museum" && model.routes.map(\.name) == ["Museum"])
+        #expect(model.route?.calculated == false)
+        #expect(await model.shelf.draft() == nil)
+    }
+
+    @Test func aRouteDrawnHereIsChangedInItsPlace() async throws {
+        let model = try model()
+        _ = try await draw(model)
+        await model.saveDrawing(as: "")
+        let first = try #require(model.routes.first)
+        #expect(first.name == L("draw_unnamed"))
+        await model.change(first)
+        let drawer = try #require(model.drawer)
+        #expect(drawer.drawing.whole && !drawer.losesWork && drawer.name == first.name)
+        drawer.byHand = true
+        model.drew(.drawn([at(48.871), at(48.88)]))
+        await model.saveDrawing(as: "Longer")
+        #expect(model.routes.map(\.id) == [first.id] && model.routes.map(\.name) == ["Longer"])
+        #expect(model.routes[0].lengthM > first.lengthM + 500)
+        #expect(model.route?.kept == model.routes[0])
+    }
+
+    /// The line somebody else made stays as it came, and what is drawn on it is another route.
+    @Test func aRouteThatWasBroughtStaysAndAnotherIsKept() async throws {
+        let model = try model()
+        await model.open(file: try corner.file())
+        let brought = try #require(model.routes.first)
+        let line = model.route?.info.geometry
+        await model.change(brought)
+        let drawer = try #require(model.drawer)
+        #expect(drawer.drawing.trace.line == line)
+        #expect(!drawer.drawing.isFree(0) && !drawer.drawing.isFree(1))
+        drawer.edit { $0.addByHand([at(48.86), at(48.87)]) }
+        await model.saveDrawing(as: "Mine")
+        #expect(model.routes.map(\.name) == ["Mine", brought.name])
+        #expect(model.route?.name == "Mine")
+        await model.open(brought)
+        #expect(model.route?.info.geometry == line)
+    }
+
+    @Test func whatIsBeingDrawnComesBackAfterTheAppWasClosed() async throws {
+        let model = try model()
+        let drawer = try await draw(model)
+        await drawer.drafted()
+        // Nobody closed it: the system did.
+        let services = Services()
+        let again = try self.model(services.service)
+        await again.restoreDrawing()
+        let back = try #require(again.drawer)
+        #expect(back.restored && back.losesWork && back.drawing.trace.line == drawer.drawing.trace.line)
+        await back.solved()
+        // A road already found is not asked for again.
+        #expect(await services.asked.isEmpty)
+        await again.closeDrawing()
+        let later = try self.model()
+        await later.restoreDrawing()
+        #expect(later.drawer == nil)
+    }
+
+    @Test func aRoadNobodyAnsweredForIsAskedForAgain() async throws {
+        let town = Town(.none)
+        let model = try model(town.service)
+        let drawer = try await draw(model)
+        #expect(drawer.drawing.roadMissed && !drawer.drawing.unanswered)
+        let offline = try corner.model()
+        let other = try await draw(offline)
+        #expect(other.drawing.unanswered && other.drawing.whole)
+    }
+
+    @Test func whatIsAvoidedIsKeptOffALeg() async throws {
+        let town = Town()
+        let model = try model(town.service)
+        try model.avoided.add(.spot(point: at(48.86)), name: nil)
+        _ = try await draw(model)
+        #expect(await town.last.contains("exclude_locations"))
+    }
+
+    @Test func aFingerTakesHoldOfTheLegUnderIt() async throws {
+        let model = try model()
+        let drawer = try await draw(model)
+        let scene = DrawnScene(drawer)
+        #expect(scene.leg(near: at(48.86, 2.3501), withinM: 20) == 0)
+        #expect(scene.leg(near: at(48.86, 2.36), withinM: 20) == nil)
+        model.drew(.insert(0, at: at(48.86, 2.36)))
+        #expect(drawer.drawing.trace.spots.count == 3 && drawer.drawing.selected == 1)
+        drawer.edit { $0.followRoads = false }
+        #expect(DrawnScene(drawer).points.count == 3)
+    }
+}

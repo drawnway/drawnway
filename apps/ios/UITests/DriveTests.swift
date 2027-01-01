@@ -181,6 +181,67 @@ final class DriveTests: XCTestCase {
         picture("36-search-while-driving")
     }
 
+    /// No road is asked for: the lines are straight, or as the finger draws them.
+    func testARouteIsDrawnKeptAndChanged() throws {
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 48.8590, longitude: 2.2934))
+        launch("en-US", ["-agreed", "4", "-lookups", "0"])
+        tap("Where am I")
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
+        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        sleep(5)
+        tap("Draw route")
+        flip("Follow the roads")
+        touch(0.3, 0.3)
+        touch(0.5, 0.2)
+        touch(0.7, 0.3)
+        XCTAssertTrue(sees("3 points"))
+        picture("37-three-points")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).press(
+            forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)))
+        XCTAssertTrue(sees("Point 2 of 3"))
+        // Resting on the line between two points pulls it.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.21)).press(
+            forDuration: 1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.18)))
+        XCTAssertTrue(sees("4 points"))
+        picture("38-a-point-moved-and-the-line-pulled")
+        tap("Undo")
+        XCTAssertTrue(sees("3 points"))
+        flip("Draw by hand")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.3)).press(
+            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.15)))
+        XCTAssertTrue(sees("4 points"))
+        picture("39-drawn-by-hand")
+        tap("Save")
+        let name = app.alerts.textFields.firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        name.typeText("By the tower")
+        app.alerts.buttons["Save"].tap()
+        XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 20))
+        XCTAssertTrue(sees("By the tower"))
+        sleep(3)
+        picture("40-the-drawn-route")
+        tap("Change the route")
+        XCTAssertTrue(sees("4 points"))
+        sleep(3)
+        picture("41-changing-it")
+        // Nothing was changed, so nothing is asked.
+        tap("Close")
+        XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 10))
+    }
+
+    private func touch(_ x: Double, _ y: Double) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
+        // Two touches in a row would bring the map nearer.
+        sleep(1)
+    }
+
+    private func flip(_ name: String) {
+        let toggle = app.switches[name].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        // The switch is at the end of its row.
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+    }
+
     private func find(_ text: String, _ row: String) {
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))

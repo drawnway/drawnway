@@ -201,7 +201,8 @@ extension DriveModel {
 
     /// A touch of the map. It means something only while marking.
     public func touch(_ place: Point) {
-        if let marker, !driving { marker.change { $0.tap(place) } }
+        guard !driving else { return }
+        if let drawer { drawer.edit { $0.add(place) } } else { marker?.change { $0.tap(place) } }
     }
 
     /// Marks the middle of the map in sight, for those who cannot point at it.

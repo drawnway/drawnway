@@ -54,8 +54,8 @@ final class Planner {
 
     private static let rounds = 3
 
-    @ObservationIgnored private let service: RoadService
-    @ObservationIgnored private let avoided: Avoided
+    @ObservationIgnored let service: RoadService
+    @ObservationIgnored let avoided: Avoided
     @ObservationIgnored private let language: String
     @ObservationIgnored private var lookingUp: Task<Void, Never>?
     @ObservationIgnored private var calculation: Task<String?, Never>?

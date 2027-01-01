@@ -37,7 +37,7 @@ extension Searched {
 }
 
 enum ShelfError: Error {
-    case nameTaken
+    case nameTaken, gone
 }
 
 /// The routes kept on the phone: each file exactly as it was brought, and a list of what they are.
@@ -104,6 +104,34 @@ actor RouteShelf {
         }
         return route
     }
+
+    /// Puts a changed file in the place of a kept one. What was found along the line of before goes.
+    func replace(_ id: UUID, with bytes: Data, name: String, info: RouteInfo) throws -> KeptRoute {
+        var routes = try routes()
+        guard let at = routes.firstIndex(where: { $0.id == id }) else { throw ShelfError.gone }
+        try bytes.write(to: path(id), options: .atomic)
+        forgetBeside(of: id)
+        routes[at] = KeptRoute(
+            id: id, name: Self.free(name, among: routes.filter { $0.id != id }.map(\.name)), keptAt: routes[at].keptAt,
+            lengthM: info.lengthM, turns: Int(info.turns))
+        try write(routes)
+        return routes[at]
+    }
+
+    // MARK: The drawing under way
+
+    private var draftPath: URL { folder.appending(path: "drawing.json") }
+
+    func keepDraft(_ draft: Draft) throws {
+        try Self.make(folder)
+        try JSONEncoder().encode(draft).write(to: draftPath, options: .atomic)
+    }
+
+    func draft() -> Draft? {
+        (try? Data(contentsOf: draftPath)).flatMap { try? JSONDecoder().decode(Draft.self, from: $0) }
+    }
+
+    func forgetDraft() { try? FileManager.default.removeItem(at: draftPath) }
 
     func rename(_ id: UUID, to name: String) throws {
         var routes = try routes()

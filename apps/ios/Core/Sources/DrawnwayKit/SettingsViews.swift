@@ -163,7 +163,8 @@ enum LegalText {
             [
                 "privacy_intro", "privacy_responsible", "privacy_requests", "privacy_row_map",
                 "privacy_row_download", "privacy_row_search",
-                "privacy_row_route", "privacy_row_way_back", "privacy_row_line", "privacy_row_squares",
+                "privacy_row_route", "privacy_row_drawing", "privacy_row_way_back", "privacy_row_line",
+                "privacy_row_squares",
                 "privacy_row_overpass", "privacy_row_lists",
                 "privacy_row_share", "privacy_cameras_alone", "privacy_stays", "privacy_speech", "privacy_basis",
                 "privacy_countries", "privacy_retention", "privacy_rights", "privacy_children", "privacy_changes",

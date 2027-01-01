@@ -96,6 +96,8 @@ public final class DriveModel {
     var pressed: Point?
     /// A stretch or an area being marked on the map, to avoid it.
     var marker: Marker?
+    /// The route being drawn.
+    var drawer: Drawer?
     /// The middle of what the cards leave of the map, while something is marked on it.
     @ObservationIgnored public var middle: Point?
     let wayBack: WayBack
@@ -119,7 +121,7 @@ public final class DriveModel {
     @ObservationIgnored private let voice = VoiceOut()
     @ObservationIgnored private let now: () -> UInt64
     /// How long a second of the clock takes: one, except in a test.
-    @ObservationIgnored private let second: Duration
+    @ObservationIgnored let second: Duration
     @ObservationIgnored private var wake: Task<Void, Never>?
     @ObservationIgnored private var rehearsing: Task<Void, Never>?
     @ObservationIgnored private var marking: Task<Void, Never>?
@@ -211,6 +213,8 @@ public final class DriveModel {
         await maps?.load()
         if let trip = settings.underway { unfinished = routes.first { $0.id == trip.route } }
         if unfinished == nil { settings.underway = nil }
+        // Before the yes to the Terms no road is asked for.
+        if settings.hasAgreed { await restoreDrawing() }
     }
 
     /// Opens a file the driver picked or another app handed over.
@@ -246,6 +250,33 @@ public final class DriveModel {
                 model.problem = L("error_library")
             }
         }
+    }
+
+    /// Opens a route that was just drawn. Returns whether it is kept and on the screen.
+    func openDrawn(_ bytes: Data, name: String) async -> Bool {
+        leaveRequest()
+        let before = route?.info.load
+        await inTurn { await $0.load(bytes, name: name) }
+        return route?.kept != nil && route?.info.load != before
+    }
+
+    /// Puts a route that was changed in the place of the kept one, and opens it. Returns whether it is kept.
+    func openChanged(_ bytes: Data, name: String, insteadOf id: UUID) async -> Bool {
+        let asked = leaveRequest()
+        var changed: KeptRoute?
+        await inTurn { model in
+            guard let info = try? await Task.detached(operation: { try routeInfo(bytes: bytes) }).value else { return }
+            changed = try? await model.shelf.replace(id, with: bytes, name: name, info: info)
+            guard changed != nil else { return }
+            // What was kept for the line of before is not for this one.
+            await model.maps?.forget(id)
+            model.nearby.forget(id)
+            if model.unfinished?.id == id { model.letUnfinishedGo() }
+            await model.refresh()
+        }
+        guard let changed else { return false }
+        if asked == request { await open(changed) }
+        return true
     }
 
     /// The route on the screen turned around, or back to how it was drawn.

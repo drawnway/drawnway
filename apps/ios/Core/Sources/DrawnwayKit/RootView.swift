@@ -18,6 +18,8 @@ public struct MapScene: Equatable {
     public var marking = false
     public var dots: [DrawnwayCore.Point] = []
     public var areas: [[DrawnwayCore.Point]] = []
+    /// The route being drawn.
+    public var drawn: DrawnScene?
     /// The place looked at, and what it is near to.
     public var pinned: [DrawnwayCore.Point] = []
     public var night = false
@@ -53,6 +55,13 @@ public struct MapScene: Equatable {
             problems = [marker.part?.line ?? (marker.marking.kind == .corners ? outline : [])]
         }
         pinned = model.pinned
+        if let drawer = model.drawer, !model.driving {
+            drawn = DrawnScene(drawer)
+            // The open route waits under it.
+            (route, marks) = (nil, nil)
+            (others, problems, pinned) = ([], [], [])
+            dots = drawer.drawing.selected.map { [drawer.drawing.trace.spots[$0].at] } ?? []
+        }
         showsHere = model.locationAllowed
         hereAsked = model.hereAsked
         northUp = model.settings.northUp
@@ -104,7 +113,8 @@ public struct RootView<Map: View>: View {
             .tint(Palette.tint(model.chosenScheme ?? systemScheme))
             .task { await model.start() }
             .onOpenURL { file in
-                if model.settings.hasAgreed { open(file) } else { waiting = file }
+                // Nor does it take the place of what is being drawn.
+                if model.settings.hasAgreed, model.drawer == nil { open(file) } else { waiting = file }
             }
             .onReceive(timeChanges) { _ in model.tellTime() }
     }
@@ -116,8 +126,16 @@ public struct RootView<Map: View>: View {
 
     private func agree() {
         model.settings.agree()
-        if let waiting { open(waiting) }
-        waiting = nil
+        Task {
+            await model.restoreDrawing()
+            openWaiting()
+        }
+    }
+
+    private func openWaiting() {
+        guard let waiting, model.drawer == nil else { return }
+        open(waiting)
+        self.waiting = nil
     }
 
     private func open(_ file: URL) { Task { await model.open(file: file) } }
@@ -144,6 +162,7 @@ public struct RootView<Map: View>: View {
         }
         .sheet(isPresented: $showsPlaces) { SavedPlacesSheet(model: model) }
         .sheet(isPresented: $showsNearby) { NearbySheet(model: model) }
+        .onChange(of: model.drawer == nil) { openWaiting() }
         .onChange(of: model.pinned) { _, pinned in if !pinned.isEmpty { following = false } }
         // Back at the vehicle the place is not looked at any more.
         .onChange(of: following) { _, back in if back, model.driving { model.nearby.unpin() } }
@@ -282,6 +301,8 @@ public struct RootView<Map: View>: View {
     @ViewBuilder private var now: some View {
         if model.driving {
             DrivePanel(model: model)
+        } else if let drawer = model.drawer {
+            DrawPanel(model: model, drawer: drawer).id(drawer.id)
         } else if let marker = model.marker {
             MarkingPanel(model: model, marker: marker)
         } else if let totals = model.arrived {
@@ -310,7 +331,8 @@ public struct RootView<Map: View>: View {
     }
 
     private var asksLookups: Bool {
-        model.route != nil && !model.driving && model.settings.lookups == nil && model.problem == nil
+        model.route != nil && model.drawer == nil && !model.driving && model.settings.lookups == nil
+            && model.problem == nil
     }
 
     /// What the core reads. The phone knows no name for most of them, so they go by the ending.

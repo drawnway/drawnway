@@ -360,12 +360,15 @@ struct StudioSteps: View {
                     systemImage: studio.recording ? "stop.fill" : "mic.fill")
             }
             .buttonStyle(MainButton())
+            // The car's screen can begin a trip meanwhile: its guidance and the microphone do not go together.
+            .disabled(model.driving)
             if let file = studio.file, !studio.recording {
                 Button(L("voice_pack_play")) {
                     model.voice.sample(
                         studio.clip?.text ?? "", language: studio.language, recorded: Recorded(files: [file]))
                 }
                 .buttonStyle(SideButton())
+                .disabled(model.driving)
             }
             HStack(spacing: 12) {
                 Button(L("voice_record_previous")) { studio.move(by: -1) }.disabled(studio.at == 0)
@@ -377,6 +380,7 @@ struct StudioSteps: View {
                 Button(L("voice_record_save"), action: save).buttonStyle(SideButton())
             }
         }
+        .onChange(of: model.driving) { _, driving in if driving { studio.stop() } }
     }
 }
 

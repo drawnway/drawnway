@@ -358,7 +358,8 @@ public final class DriveModel {
         }
         planner.clearWays()
         route = OpenRoute(
-            kept: before.kept, name: before.name, reversed: false, info: info, file: way.choice.gpx, replaced: true)
+            kept: before.kept, name: before.name, reversed: false, info: info, file: way.choice.gpx,
+            calculated: before.kept == nil, replaced: before.kept != nil)
         take(update)
         findMarks(info.load)
         await keepRerouted(way.choice.gpx, info)

@@ -45,11 +45,12 @@ final class Planner {
                 try Task.checkCancellation()
                 planner.found = places
             } catch let trouble as RoadProblem {
-                planner.problem = trouble.text
+                // Nobody waits for the answer to a question that was ended.
+                if !Task.isCancelled { planner.problem = trouble.text }
             } catch is CancellationError {
                 return
             } catch {
-                planner.problem = L("error_generic")
+                if !Task.isCancelled { planner.problem = L("error_generic") }
             }
         }
     }
@@ -67,11 +68,12 @@ final class Planner {
                 planner.ways = ways
                 planner.chosen = planner.ways.first?.id
             } catch let trouble as RoadProblem {
-                planner.problem = trouble.text
+                // Nobody waits for the answer to a question that was ended.
+                if !Task.isCancelled { planner.problem = trouble.text }
             } catch is CancellationError {
                 return
             } catch {
-                planner.problem = L("error_no_road")
+                if !Task.isCancelled { planner.problem = L("error_no_road") }
             }
         }
     }

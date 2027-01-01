@@ -167,7 +167,7 @@ struct GuidanceTests {
         try await leave(model)
         try await wait(model) { model.wayBack.asking }
         answer.yield()
-        while !model.loading {
+        while !model.loading, model.wayBack.asking {
             try Task.checkCancellation()
             await Task.yield()
         }
@@ -183,6 +183,27 @@ struct GuidanceTests {
         for step in 0...9 { try await give(Point(lat: 48.852 + Double(step) * 0.0001, lng: 2.35), heading: 0) }
         #expect(model.drive?.offRoute == false)
         #expect(abs((model.drive?.remainingM ?? 0) - 1900) < 60)
+        model.stop()
+    }
+
+    @Test func aNewRouteThatWasNeverKeptIsKeptAtTheNextStart() async throws {
+        let services = Services()
+        let model = try corner.model(positions: positions, service: services.service)
+        try await toTheMuseum(model)
+        // No folder can be made where a file is.
+        let shelf = corner.folder.appending(path: "shelf")
+        try FileManager.default.createDirectory(at: corner.folder, withIntermediateDirectories: true)
+        try Data().write(to: shelf)
+        let first = model.route?.info.load
+        await services.send(Self.again)
+        try await leave(model, to: { model.route?.info.load != first })
+        try await wait(model) { model.route?.info.load != first && !model.wayBack.asking }
+        #expect(model.route?.kept == nil)
+        model.stop()
+
+        try FileManager.default.removeItem(at: shelf)
+        await model.go()
+        #expect(model.route?.sameKept != nil && model.routes.count == 1)
         model.stop()
     }
 

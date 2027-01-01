@@ -34,6 +34,7 @@ struct ChargeSection: View {
                 }, in: 5...100, step: 5
             )
             .accessibilityLabel(text)
+            .accessibilityValue(Text(Double(electric.percent) / 100, format: .percent))
         }
     }
 

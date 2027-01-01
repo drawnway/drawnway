@@ -80,6 +80,20 @@ final class WayBack {
 
     func ask() { start(tapped: true) }
 
+    /// Asks for the way to somewhere else than before: an answer still on its way would lead to the old place.
+    func askAnew() {
+        drop()
+        ask()
+    }
+
+    /// Nobody waits for the way asked for any more.
+    func drop() {
+        guard asking else { return }
+        work?.cancel()
+        (asking, awaited) = (false, false)
+        handOn(core.wayBackFailed(nowMs: now()))
+    }
+
     /// Called when the core says a request is due.
     func askByItself() { start(tapped: false) }
 

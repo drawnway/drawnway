@@ -91,7 +91,10 @@ final class RoadRules {
             let answer = await service.tolls(along: line, own: own)
             guard let self, !Task.isCancelled else { return }
             asked = answer == nil ? .failed : .no
-            if let (answer, tolls) = answer { passes = (route.load, line, answer, tolls) }
+            guard let (answer, tolls) = answer else { return }
+            passes = (route.load, line, answer, tolls)
+            // A price was set right while the answer was on its way.
+            if paid() != own { price(route.load) }
         }
     }
 
@@ -141,6 +144,7 @@ final class RoadRules {
         if let (fresh, tolls) = read {
             if !Task.isCancelled { found = (load, fresh, tolls) }
             if !Task.isCancelled { if let file { keep(fresh, in: file) } else { unkept = fresh } }
+            if !Task.isCancelled, paid() != own { _ = await take(load, fresh) }
             return true
         }
         // Old rules are better than none, and are asked for again later.

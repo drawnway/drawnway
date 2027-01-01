@@ -31,13 +31,14 @@ struct ElectricTests {
         return settings
     }
 
-    private func model(_ settings: Settings) throws -> DriveModel {
+    private func model(_ settings: Settings, held: Gate? = nil) throws -> DriveModel {
         try corner.model(
             settings, positions: positions,
             service: RoadService(between: 0) { [asked] request in
                 let question = request.url?.lastPathComponent ?? ""
                 let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
                 asked.withLock { $0.append("\(question) \(body)") }
+                await held?.pass()
                 switch question {
                 case "interpreter": return (Data(Self.charger.utf8), 200)
                 case "route": return (Data(Self.way.utf8), 200)
@@ -127,6 +128,8 @@ struct ElectricTests {
         // It is broken, and there is no other.
         model.electric.taken()
         #expect(model.electric.none && model.electric.heading == .nowhere)
+        // The way to it is not followed any more.
+        #expect(model.drive?.wayBack == false)
         model.electric.back()
         #expect(model.electric.heading == .line)
         model.stop()
@@ -147,7 +150,69 @@ struct ElectricTests {
         let model = try model(settings())
         await model.open(file: try corner.file(meters: 2000))
         model.simulate()
+        while model.driving, (model.electric.live?.nowPercent ?? 100) >= 80 {
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        #expect(model.driving && model.electric.percent == 80)
         model.stop()
         #expect(model.electric.percent == 80)
+    }
+
+    @Test func aWayAskedForAnewTakesThePlaceOfTheOneStillAskedFor() async throws {
+        let held = Gate()
+        let model = try model(settings(), held: held)
+        try await drive(model)
+        model.electric.go()
+        await model.electric.ended()
+        for away in stride(from: 0, through: 150, by: 10) {
+            positions.give(Point(lat: 48.8518, lng: 2.35 - Double(away) / 73_000), at: corner.clock.step())
+            try await Task.sleep(for: .milliseconds(1))
+            await model.wayBack.ended()
+        }
+        await held.close()
+        model.electric.back()
+        try await held.waited(1)
+        model.electric.go()
+        try await held.waited(2)
+        #expect(model.electric.target?.name == "Blue Plug" && model.wayBack.asking)
+        await held.open()
+        await model.wayBack.ended()
+        #expect(asked.withLock { $0.last { $0.hasPrefix("route") } }?.contains("2.3503") == true)
+        #expect(model.wayBack.path.last?.lng == 2.3503)
+    }
+
+    @Test func chargersFoundAfterLeavingAreKnownOnTheWay() async throws {
+        let held = Gate()
+        await held.close()
+        let model = try model(settings(), held: held)
+        await model.open(file: try corner.file(meters: 2000))
+        model.electric.findChargers()
+        try await held.waited(1)
+        await model.go()
+        for at in stride(from: 0.0, through: 200, by: 10) {
+            positions.give(Point(lat: 48.85 + at / 111_195, lng: 2.35), at: corner.clock.step())
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        #expect(model.electric.live != nil && model.electric.live?.next == nil)
+        await held.open()
+        await model.electric.ended()
+        #expect(model.electric.live?.next?.place.name == "Blue Plug")
+        model.electric.go()
+        #expect(model.electric.target?.name == "Blue Plug" && !model.electric.none)
+    }
+
+    @Test func whatIsAskedOfOneRouteIsNotToldOfTheNext() async throws {
+        let held = Gate()
+        await held.close()
+        let model = try model(settings(), held: held)
+        await model.open(file: try corner.file(meters: 2000))
+        model.electric.countHills()
+        model.electric.findChargers()
+        try await held.waited(2)
+        await model.open(file: try corner.file("other", meters: 300))
+        await held.open()
+        await model.electric.ended()
+        #expect(!model.electric.knowsChargers && !model.electric.countsHills)
+        #expect(model.electric.asked == .no && !model.electric.hillsFailed)
     }
 }

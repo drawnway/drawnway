@@ -24,6 +24,12 @@ enum Costs {
         return kept(units == .imperial ? value / kmInAMile : value)
     }
 
+    /// What the `text` means. As long as it says what was `worked` out, that is kept whole and not as rounded to show.
+    static func perKm(_ text: String, _ units: Units, worked: Int64?) -> Int64? {
+        if let worked, text == self.text(perKm: worked, units) { return worked }
+        return perKm(text, units)
+    }
+
     fileprivate static func kept(_ perKm: Decimal) -> Int64? {
         // One too large for the number kept would wrap around.
         guard perKm <= 1000 else { return nil }

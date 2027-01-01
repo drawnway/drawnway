@@ -172,15 +172,48 @@ struct CostTests {
     }
 
     @Test func theTollsOfOneRouteAreNotToldOfAnother() async throws {
+        let held = Gate()
+        await held.close()
         let service = RoadService(between: 0) { request in
-            request.url?.lastPathComponent == "interpreter" ? (Data(Self.booths.utf8), 200) : (Data(), 500)
+            await held.pass()
+            return request.url?.lastPathComponent == "interpreter" ? (Data(Self.booths.utf8), 200) : (Data(), 500)
         }
         let model = try corner.model(corner.settings, service: service)
         await model.open(file: try corner.file(meters: 2000))
         model.askTolls()
+        try await held.waited(1)
         await model.open(file: try corner.file("other", meters: 300))
+        #expect(model.rules.asked == .no)
+        await held.open()
         await model.rules.ended()
         #expect(model.rules.asked == .no && (model.tolls?.points ?? 0) == 0)
+    }
+
+    @Test func aPriceSetRightWhileTheTollsAreAskedForIsKept() async throws {
+        let held = Gate()
+        await held.close()
+        let service = RoadService(between: 0) { request in
+            await held.pass()
+            return request.url?.lastPathComponent == "interpreter" ? (Data(Self.booths.utf8), 200) : (Data(), 500)
+        }
+        let model = try corner.model(corner.settings, service: service)
+        await model.open(file: try corner.file(meters: 2000))
+        model.askTolls()
+        try await held.waited(1)
+        // The second plaza of the answer.
+        model.paid(TollSum(amount: 3, currency: "EUR"), at: Point(lat: 48.862, lng: 2.35))
+        await held.open()
+        await model.rules.ended()
+        await model.rules.ended()
+        #expect(model.tolls?.priced == 2)
+    }
+
+    @Test func aCostWorkedOutIsKeptWhole() {
+        #expect(Costs.text(perKm: 62_137, .metric) == "0.06")
+        #expect(Costs.perKm("0.06", .metric, worked: 62_137) == 62_137)
+        #expect(Costs.perKm("0.07", .metric, worked: 62_137) == 70_000)
+        #expect(Costs.perKm("0.00", .metric, worked: 4_000) == 4_000)
+        #expect(Costs.perKm("", .metric, worked: 62_137) == nil)
     }
 
     @Test func aTollThatCannotBeLookedUpSaysSo() async throws {

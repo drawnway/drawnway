@@ -76,6 +76,7 @@ final class ElectricDrive {
     @ObservationIgnored private var search: Task<Void, Never>?
     @ObservationIgnored private var planning: Task<Void, Never>?
     @ObservationIgnored private var looking: Task<Void, Never>?
+    @ObservationIgnored private var climbing: Task<Void, Never>?
 
     init(model: DriveModel) { self.model = model }
 
@@ -100,7 +101,7 @@ final class ElectricDrive {
 
     /// For the tests.
     func ended() async {
-        for work in [building, search, planning, looking] { await work?.value }
+        for work in [building, search, planning, looking, climbing] { await work?.value }
     }
 
     // MARK: The open route
@@ -139,6 +140,8 @@ final class ElectricDrive {
     /// Another route is on the screen.
     func routeChanged() {
         looking?.cancel()
+        climbing?.cancel()
+        plan = nil
         (asked, countingHills, hillsFailed) = (.no, false, false)
         replan()
     }
@@ -158,14 +161,17 @@ final class ElectricDrive {
             let answer = await self?.chargers(beside: route)
             guard let self, !Task.isCancelled else { return }
             asked = answer == nil ? .failed : .no
-            if answer != nil { replan() }
+            guard answer != nil else { return }
+            replan()
+            // The driver may have left while the answer was on its way.
+            await tellMeter()
         }
     }
 
     func countHills() {
         guard let model, let route = model.route?.info, !countingHills else { return }
         (countingHills, hillsFailed) = (true, false)
-        looking = Task { [weak self, service = model.service] in
+        climbing = Task { [weak self, service = model.service] in
             let found = await service.heights(along: route.geometry)
             guard let self, !Task.isCancelled else { return }
             (countingHills, hillsFailed) = (false, found == nil)
@@ -173,6 +179,14 @@ final class ElectricDrive {
             heights = (route.load, found)
             replan()
         }
+    }
+
+    /// The chargers known of the route, for a meter made before they were.
+    private func tellMeter() async {
+        guard let meter, let chargers, chargers.load == built?.load, let needs = car?.needs else { return }
+        let live = await Task.detached { try? meter.chargers(answer: chargers.answer, needs: needs) }.value
+        guard let live, meter === self.meter, model?.driving == true else { return }
+        publish(live)
     }
 
     private func chargers(beside route: RouteInfo) async -> Data? {
@@ -232,6 +246,7 @@ final class ElectricDrive {
             guard let self, !Task.isCancelled else { return }
             if made == nil { Self.log.error("The charge of the trip cannot be told") }
             meter = made
+            if ground.chargers == nil { await tellMeter() }
         }
     }
 
@@ -316,7 +331,7 @@ final class ElectricDrive {
     private func head(to place: NearbyPlace) {
         (target, atCharger, none, holding, failed) = (place, false, false, false, false)
         model?.setChargerStop(true)
-        model?.wayBack.ask()
+        model?.wayBack.askAnew()
     }
 
     /// The charger is taken or broken.
@@ -327,6 +342,9 @@ final class ElectricDrive {
             head(to: next)
         } else {
             (self.target, atCharger, none, holding) = (nil, false, true, true)
+            // The way to it is not followed any more, nor waited for.
+            model?.wayBack.drop()
+            model?.setChargerStop(true)
         }
     }
 
@@ -334,7 +352,7 @@ final class ElectricDrive {
     func back() {
         (target, atCharger, none, holding) = (nil, false, false, false)
         model?.setChargerStop(false)
-        model?.wayBack.ask()
+        model?.wayBack.askAnew()
     }
 
     /// What was left at the end, to learn the use of the car. Nothing when not said.

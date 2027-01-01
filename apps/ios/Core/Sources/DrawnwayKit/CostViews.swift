@@ -207,12 +207,14 @@ private struct KilometerCostForm: View {
     let settings: Settings
     let title: String
     @State private var typed = ""
+    /// What the typed text stands for when it was not typed.
+    @State private var worked: Int64?
     @State private var by = FuelUse.litersPer100Km
     @State private var use = ""
     @State private var price = ""
 
     private var isEmpty: Bool { typed.trimmingCharacters(in: .whitespaces).isEmpty }
-    private var micros: Int64? { Costs.perKm(typed, settings.units) }
+    private var micros: Int64? { Costs.perKm(typed, settings.units, worked: worked) }
 
     var body: some View {
         ShortForm(title: title, canSave: isEmpty || micros != nil) {
@@ -235,6 +237,7 @@ private struct KilometerCostForm: View {
             }
         }
         .onAppear {
+            worked = settings.costPerKmMicros
             typed = settings.costPerKmMicros.map { Costs.text(perKm: $0, settings.units) } ?? ""
             by = .usual(electric: settings.electricCar.on, country: Locale.current.region?.identifier)
         }
@@ -242,6 +245,7 @@ private struct KilometerCostForm: View {
             guard let use = Costs.typed(use), let price = Costs.typed(price),
                 let cost = by.perKm(use: use, price: price)
             else { return }
+            worked = cost
             typed = Costs.text(perKm: cost, settings.units)
         }
     }

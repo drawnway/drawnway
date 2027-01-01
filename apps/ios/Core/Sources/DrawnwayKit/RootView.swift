@@ -10,6 +10,8 @@ public struct MapScene: Equatable {
     public var marks: RoadMarks?
     /// The other routes offered to the same place.
     public var others: [[DrawnwayCore.Point]] = []
+    /// The path back to the route, while it is followed.
+    public var wayBack: [DrawnwayCore.Point] = []
     public var night = false
     public var northUp = false
     /// Where the phone is can be shown: the driver allowed it.
@@ -142,6 +144,7 @@ public struct RootView<Map: View>: View {
             TurnCard(
                 drive: model.drive, signalLost: model.signalLost, units: model.settings.units,
                 sayAgain: model.sayAgain, sayWhatFollows: model.sayWhatFollows)
+            if model.drive?.wayBackOffered == true { WayBackOffer(wayBack: model.wayBack) }
             if let drive = model.drive { WarningPill(drive: drive, units: model.settings.units) }
         }
         .onGeometryChange(for: Double.self) {
@@ -222,6 +225,7 @@ public struct RootView<Map: View>: View {
         if !model.driving {
             scene.others = model.planner.ways.filter { $0.id != model.planner.chosen }.map(\.choice.line)
         }
+        if model.drive?.wayBack == true { scene.wayBack = model.wayBack.path }
         scene.night = (chosenScheme ?? systemScheme) == .dark
         scene.showsHere = model.locationAllowed
         scene.hereAsked = model.hereAsked

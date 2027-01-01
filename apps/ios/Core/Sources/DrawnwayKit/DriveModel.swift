@@ -47,10 +47,15 @@ public final class DriveModel {
 
     public let settings: Settings
     let planner: Planner
+    let wayBack: WayBack
 
     @ObservationIgnored private let core: Core
     @ObservationIgnored private let shelf: RouteShelf
     @ObservationIgnored private let roadside: Roadside
+    @ObservationIgnored private let limits: RoadLimits
+    @ObservationIgnored private var limiting: Task<Void, Never>?
+    /// The route whose limits the core holds.
+    @ObservationIgnored private var limited: UInt64?
     @ObservationIgnored let positions: any PositionSource
     @ObservationIgnored private let voice = VoiceOut()
     @ObservationIgnored private let now: () -> UInt64
@@ -80,7 +85,7 @@ public final class DriveModel {
         shelf: RouteShelf,
         roadside: Roadside,
         language: String = shownLanguage,
-        now: @escaping () -> UInt64 = TripClock.nowMs,
+        now: @escaping @Sendable () -> UInt64 = TripClock.nowMs,
         second: Duration = .seconds(1),
         positions: (any PositionSource)? = nil,
         service: RoadService = RoadService()
@@ -93,6 +98,9 @@ public final class DriveModel {
         self.positions = positions ?? Positions()
         planner = Planner(service: service, language: language)
         core = try Core(languageTag: language)
+        wayBack = WayBack(core: core, service: service, now: now) { settings.routeOptions }
+        limits = RoadLimits(core: core, service: service, shelf: shelf, now: now)
+        wayBack.handOn = { [weak self] in self?.take($0) }
         voice.finished = { [weak self] id, said in
             guard let self else { return }
             take(core.speechFinished(id: id, succeeded: said, nowMs: self.now()))
@@ -196,6 +204,7 @@ public final class DriveModel {
             if way == nil { planner.clearWays() }
             route = OpenRoute(kept: entry, name: entry?.name ?? title, reversed: reversed, info: info, way: way)
             findMarks(info.load)
+            findLimits()
         } catch let error as CoreError {
             problem = error.text
         } catch {
@@ -208,6 +217,7 @@ public final class DriveModel {
         leaveRequest()
         planner.clearWays()
         marking?.cancel()
+        limiting?.cancel()
         route = nil
         marks = nil
         arrived = nil
@@ -271,6 +281,8 @@ public final class DriveModel {
             unfinished = nil
             settings.underway = route.kept.map { Underway(route: $0.id, reversed: route.reversed) }
             positions.start { [weak self] in self?.took($0) }
+            // It may have been opened with no network.
+            if limited != route.info.load { findLimits() }
         } catch {
             problem = L("error_navigation_start")
         }
@@ -383,6 +395,7 @@ public final class DriveModel {
         drive = nil
         paused = false
         signalLost = false
+        wayBack.end()
         wake?.cancel()
         rehearsing?.cancel()
         positions.stop()
@@ -409,6 +422,7 @@ public final class DriveModel {
         drive = update.drive
         paused = update.paused
         wait(until: update.wakeAtMs)
+        if update.drive?.wayBackDue == true { wayBack.askByItself() }
         for event in update.events {
             switch event {
             case .signalLost: signalLost = true
@@ -438,6 +452,19 @@ public final class DriveModel {
     }
 
     // MARK: What stands beside the route
+
+    /// Ends when the limits of the open route are known, or cannot be had.
+    func limitsFound() async { await limiting?.value }
+
+    private func findLimits() {
+        limiting?.cancel()
+        guard settings.lookups == true, let route else { return }
+        let load = route.info.load
+        limiting = Task { [weak self] in
+            guard let found = await self?.limits.find(load, kept: route.kept, reversed: route.reversed) else { return }
+            if found, !Task.isCancelled { self?.limited = load }
+        }
+    }
 
     private func findMarks(_ load: UInt64) {
         marking?.cancel()
@@ -474,6 +501,7 @@ public final class DriveModel {
     func allowLookups(_ allowed: Bool) {
         settings.lookups = allowed
         if let route { findMarks(route.info.load) }
+        findLimits()
     }
 
     // MARK: Off the main thread

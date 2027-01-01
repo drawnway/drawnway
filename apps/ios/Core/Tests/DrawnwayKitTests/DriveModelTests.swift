@@ -72,10 +72,11 @@ final class NoPositions: PositionSource {
         return place
     }
 
-    func give(_ place: Point) {
+    func give(_ place: Point, speedMps: Double = 10, bearingDeg: Double = 0) {
         let now = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1000
         onFix?(
-            LocationFix(lat: place.lat, lng: place.lng, accuracyM: 5, speedMps: 10, bearingDeg: 0, timeMs: now))
+            LocationFix(
+                lat: place.lat, lng: place.lng, accuracyM: 5, speedMps: speedMps, bearingDeg: bearingDeg, timeMs: now))
     }
 }
 

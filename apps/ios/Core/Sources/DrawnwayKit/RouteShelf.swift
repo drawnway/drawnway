@@ -85,7 +85,10 @@ actor RouteShelf {
         try bytes.write(to: path(route.id), options: .atomic)
         routes.insert(route, at: 0)
         try write(routes)
-        for one in older { try? FileManager.default.removeItem(at: path(one.id)) }
+        for one in older {
+            try? FileManager.default.removeItem(at: path(one.id))
+            forgetLimits(of: one.id)
+        }
         return route
     }
 
@@ -103,6 +106,25 @@ actor RouteShelf {
     func delete(_ id: UUID) throws {
         try write(routes().filter { $0.id != id })
         try FileManager.default.removeItem(at: path(id))
+        forgetLimits(of: id)
+    }
+
+    /// What is known of the roads under a route. Driven backwards it has its limits the other way round.
+    func limits(of id: UUID, reversed: Bool) -> Data? { try? Data(contentsOf: limitsPath(id, reversed)) }
+
+    /// Losing them costs only another question to the service.
+    func keep(limits: Data, of id: UUID, reversed: Bool) {
+        // The route may have been deleted while the service answered.
+        guard FileManager.default.fileExists(atPath: path(id).path) else { return }
+        try? limits.write(to: limitsPath(id, reversed), options: .atomic)
+    }
+
+    private func forgetLimits(of id: UUID) {
+        for reversed in [false, true] { try? FileManager.default.removeItem(at: limitsPath(id, reversed)) }
+    }
+
+    private func limitsPath(_ id: UUID, _ reversed: Bool) -> URL {
+        folder.appending(path: "\(id.uuidString)\(reversed ? "-back" : "").limits")
     }
 
     /// A name of its own: "Work", then "Work (2)".

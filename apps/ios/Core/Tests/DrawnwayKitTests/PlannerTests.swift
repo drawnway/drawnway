@@ -5,7 +5,7 @@ import Testing
 @testable import DrawnwayKit
 
 /// The public services, answering what a test gives them and remembering what they were asked.
-private actor Services {
+actor Services {
     private(set) var asked: [URLRequest] = []
     private let places: String
     private var routes: (String, Int)
@@ -49,7 +49,7 @@ private actor Services {
         """
 
     /// A line as the router writes it.
-    private static func shape(_ line: [(Double, Double)]) -> String {
+    static func shape(_ line: [(Double, Double)]) -> String {
         var before = (0, 0)
         return line.map { lat, lng in
             let here = (Int((lat * 1e6).rounded()), Int((lng * 1e6).rounded()))

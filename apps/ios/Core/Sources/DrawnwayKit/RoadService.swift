@@ -87,8 +87,13 @@ actor RoadService {
     }
 
     /// Calculates a route from a request the core wrote.
-    func route(_ body: String) async throws -> Data {
-        guard let url = URL(string: "https://valhalla1.openstreetmap.de/route") else { throw RoadProblem.nothing }
+    func route(_ body: String) async throws -> Data { try await router("route", body) }
+
+    /// The roads under a line, with what is known of them.
+    func match(_ body: String) async throws -> Data { try await router("trace_attributes", body) }
+
+    private func router(_ question: String, _ body: String) async throws -> Data {
+        guard let url = URL(string: "https://valhalla1.openstreetmap.de/\(question)") else { throw RoadProblem.nothing }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.httpBody = Data(body.utf8)
@@ -160,7 +165,7 @@ extension RoadService {
         #if DEBUG
             guard let folder = ProcessInfo.processInfo.environment["DW_ANSWERS"] else { return nil }
             return RoadService(between: 0) { request in
-                let name = request.httpMethod == "POST" ? "route.json" : "places.json"
+                let name = request.httpMethod == "POST" ? "\(request.url?.lastPathComponent ?? "").json" : "places.json"
                 return (try Data(contentsOf: URL(filePath: folder).appending(path: name)), 200)
             }
         #else

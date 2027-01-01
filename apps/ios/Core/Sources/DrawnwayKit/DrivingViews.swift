@@ -9,7 +9,8 @@ struct TurnCard: View {
     let sayAgain: () -> Void
     let sayWhatFollows: () -> Void
 
-    private var off: Bool { drive?.offRoute == true && !signalLost }
+    /// Off the route with nothing to follow back to it: the route is pointed at.
+    private var off: Bool { drive.map { $0.offRoute && !$0.wayBack } == true && !signalLost }
 
     var body: some View {
         content
@@ -32,7 +33,7 @@ struct TurnCard: View {
     @ViewBuilder private var content: some View {
         if signalLost {
             notice("location.slash", L("signal_lost_title"))
-        } else if let drive, drive.offRoute {
+        } else if let drive, off {
             backToRoute(drive)
         } else if let next = drive?.next {
             turn(next)
@@ -89,7 +90,9 @@ struct TurnCard: View {
         let exit =
             next.exitNumber.map { L("banner_exit", $0) }
             ?? next.roundaboutExit.map { L("banner_roundabout_exit", Int($0)) }
-        let street = next.street ?? next.toward.map { L("banner_toward", $0) }
+        let street =
+            next.street ?? next.toward.map { L("banner_toward", $0) }
+            ?? (drive?.wayBack == true ? L("back_to_route") : nil)
         let parts = [exit, street].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
@@ -176,6 +179,9 @@ struct DrivePanel: View {
             }
             HStack(spacing: 16) {
                 if model.settings.speedometer { SpeedCircle(drive: model.drive, units: model.settings.units) }
+                if let limit = model.drive?.roadLimit {
+                    LimitSign(limit: limit, american: model.drive?.signStyle == .mutcd, units: model.settings.units)
+                }
                 progress
                 Spacer(minLength: 0)
             }

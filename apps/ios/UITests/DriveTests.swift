@@ -184,8 +184,8 @@ final class DriveTests: XCTestCase {
     /// No road is asked for: the lines are straight, or as the finger draws them.
     func testARouteIsDrawnKeptAndChanged() throws {
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 48.8590, longitude: 2.2934))
-        launch("en-US", ["-agreed", "4", "-lookups", "0"])
-        tap("Where am I")
+        launch("en-US", ["-agreed", "4", "-lookups", "ask"])
+        tap("Show where I am")
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
         if allow.waitForExistence(timeout: 5) { allow.tap() }
         sleep(5)
@@ -216,6 +216,7 @@ final class DriveTests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 10))
         name.typeText("By the tower")
         app.alerts.buttons["Save"].tap()
+        tap("Not now")
         XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 20))
         XCTAssertTrue(sees("By the tower"))
         sleep(3)

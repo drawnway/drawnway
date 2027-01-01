@@ -125,6 +125,18 @@ actor RouteShelf {
         try? limits.write(to: limitsPath(id, reversed, corrected), options: .atomic)
     }
 
+    /// The banned turns along a route, as the core wrote them.
+    func rules(of id: UUID, reversed: Bool, corrected: Bool) -> String? {
+        try? String(contentsOf: rulesPath(id, reversed, corrected), encoding: .utf8)
+    }
+
+    /// Losing them costs only another question to the service.
+    func keep(rules: String, of id: UUID, reversed: Bool, corrected: Bool) {
+        // The route may have been deleted while the service answered.
+        guard FileManager.default.fileExists(atPath: path(id).path) else { return }
+        try? Data(rules.utf8).write(to: rulesPath(id, reversed, corrected), options: .atomic)
+    }
+
     /// What was made of a route driven one way. Nothing for what cannot be read: the driver is asked again.
     func beside(_ id: UUID, reversed: Bool) -> Beside {
         guard let kept = try? Data(contentsOf: besidePath(id, reversed)) else { return Beside() }
@@ -139,6 +151,7 @@ actor RouteShelf {
         // The roads of another corrected line are not those of this one.
         if self.beside(id, reversed: reversed).corrected?.gpx != beside.corrected?.gpx {
             try? FileManager.default.removeItem(at: limitsPath(id, reversed, true))
+            try? FileManager.default.removeItem(at: rulesPath(id, reversed, true))
         }
         do {
             try JSONEncoder().encode(beside).write(to: besidePath(id, reversed), options: .atomic)
@@ -150,7 +163,10 @@ actor RouteShelf {
 
     private func forgetBeside(of id: UUID) {
         for reversed in [false, true] {
-            for path in [limitsPath(id, reversed, false), limitsPath(id, reversed, true), besidePath(id, reversed)] {
+            for path in [
+                limitsPath(id, reversed, false), limitsPath(id, reversed, true), besidePath(id, reversed),
+                rulesPath(id, reversed, false), rulesPath(id, reversed, true),
+            ] {
                 try? FileManager.default.removeItem(at: path)
             }
         }
@@ -158,6 +174,10 @@ actor RouteShelf {
 
     private func limitsPath(_ id: UUID, _ reversed: Bool, _ corrected: Bool) -> URL {
         folder.appending(path: "\(id.uuidString)\(reversed ? "-back" : "")\(corrected ? "-fixed" : "").limits")
+    }
+
+    private func rulesPath(_ id: UUID, _ reversed: Bool, _ corrected: Bool) -> URL {
+        folder.appending(path: "\(id.uuidString)\(reversed ? "-back" : "")\(corrected ? "-fixed" : "").rules")
     }
 
     private func besidePath(_ id: UUID, _ reversed: Bool) -> URL {

@@ -79,6 +79,7 @@ public final class DriveModel {
     @ObservationIgnored var minute = Duration.seconds(60)
     /// The files of the roads that close at some hours along the route of a load.
     @ObservationIgnored var closings: Closings?
+    @ObservationIgnored var turns: TurnRules?
     /// The time of day, by which roads close.
     @ObservationIgnored var clock: () -> Date = { Date() }
 
@@ -93,7 +94,8 @@ public final class DriveModel {
     let wayBack: WayBack
 
     @ObservationIgnored private let core: Core
-    @ObservationIgnored private let shelf: RouteShelf
+    @ObservationIgnored let shelf: RouteShelf
+    @ObservationIgnored let service: RoadService
     @ObservationIgnored private let roadside: Roadside
     @ObservationIgnored let closedRoads: Roadside
     @ObservationIgnored private let limits: RoadLimits
@@ -158,6 +160,7 @@ public final class DriveModel {
         saved = SavedPlaces(folder: shelf.folder)
         let avoided = Avoided(folder: shelf.folder)
         self.avoided = avoided
+        self.service = service
         planner = Planner(service: service, avoided: avoided, language: language)
         core = try Core(languageTag: language)
         wayBack = WayBack(core: core, service: service, now: now) {

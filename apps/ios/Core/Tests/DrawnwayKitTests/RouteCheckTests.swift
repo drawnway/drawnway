@@ -14,6 +14,9 @@ actor Streets {
 
     private(set) var ways: [String] = []
     private(set) var looks = 0
+    /// What the map services were asked of the turns, and what they say.
+    private(set) var turnsAsked: [String] = []
+    private var turns: String? = #"{"elements":[]}"#
     private var middle: String
     private var answers: Ways
 
@@ -23,6 +26,16 @@ actor Streets {
     }
 
     func now(_ answers: Ways) { self.answers = answers }
+    /// Nothing: no service answers.
+    func now(turns: String?) { self.turns = turns }
+
+    /// Nobody may go straight on in the middle of the street.
+    static let noStraightOn = """
+        {"elements":[{"type":"relation","id":1,"tags":{"type":"restriction","restriction":"no_straight_on"},"members":[
+        {"type":"way","ref":10,"role":"from","geometry":[{"lat":48.85,"lon":2.35},{"lat":48.8518,"lon":2.35}]},
+        {"type":"node","ref":11,"role":"via","lat":48.8518,"lon":2.35},
+        {"type":"way","ref":12,"role":"to","geometry":[{"lat":48.8518,"lon":2.35},{"lat":48.8536,"lon":2.35}]}]}]}
+        """
 
     nonisolated var service: RoadService { RoadService(between: 0) { try await self.answer($0) } }
 
@@ -31,6 +44,11 @@ actor Streets {
         if request.url?.lastPathComponent == "trace_attributes" {
             looks += 1
             return (Data(try roads(body).utf8), 200)
+        }
+        if request.url?.lastPathComponent == "interpreter" {
+            turnsAsked.append(request.url?.host() ?? "")
+            guard let turns else { return (Data(), 504) }
+            return (Data(turns.utf8), 200)
         }
         ways.append(String(decoding: body, as: UTF8.self))
         switch answers {
@@ -376,5 +394,64 @@ struct RouteCheckTests {
         model.closeRoute()
         await going.value
         #expect(model.route == nil && model.correction == .none && !model.busy)
+    }
+
+    // MARK: Banned turns
+
+    @Test func aTripDoesNotStartThroughABannedTurn() async throws {
+        let streets = Streets(middle: Streets.fine)
+        await streets.now(turns: Streets.noStraightOn)
+        let model = try model(streets)
+        try await open(model)
+        #expect(model.question.map(\.kind) == [.bannedTurn])
+        #expect(model.checked?.found.turnsChecked == true && !model.mayStart)
+        #expect(await streets.turnsAsked.count == 1)
+    }
+
+    @Test func whatIsKnownOfTheTurnsIsKeptWithTheRoute() async throws {
+        let streets = Streets(middle: Streets.fine)
+        await streets.now(turns: Streets.noStraightOn)
+        try await open(try model(streets))
+        await streets.now(turns: nil)
+        let again = try model(streets)
+        try await open(again)
+        #expect(again.problems.map(\.kind) == [.bannedTurn])
+        #expect(await streets.turnsAsked.count == 1)
+    }
+
+    @Test func withNoMapServiceTheRouteStillStartsAndTheOtherOneWasAsked() async throws {
+        let streets = Streets(middle: Streets.fine)
+        await streets.now(turns: nil)
+        let model = try model(streets)
+        try await open(model)
+        #expect(await streets.turnsAsked == ["overpass.private.coffee", "overpass.openstreetmap.fr"])
+        #expect(model.checked?.found.turnsChecked == false && model.mayStart)
+        // Both are left alone for a while.
+        model.lookAtRoute()
+        await model.looked()
+        #expect(await streets.turnsAsked.count == 2)
+    }
+
+    @Test func noMapServiceIsAskedOfTheTurnsWithoutAYes() async throws {
+        let streets = Streets(middle: Streets.fine)
+        let model = try model(streets, lookups: false)
+        try await open(model)
+        #expect(await streets.turnsAsked.isEmpty)
+    }
+
+    @Test func aCalculatedRouteIsNotAskedAbout() async throws {
+        let services = Services()
+        let settings = corner.settings
+        settings.lookups = true
+        let positions = NoPositions()
+        positions.place = Point(lat: 48.85, lng: 2.35)
+        let model = try corner.model(settings, positions: positions, service: services.service)
+        await model.routes(
+            to: FoundPlace(
+                name: "Museum", detail: "", point: Point(lat: 48.87, lng: 2.35), awayM: nil, isStreet: false,
+                approximate: false))
+        await looked(model)
+        #expect(model.route != nil)
+        #expect(await !services.asked.contains { $0.url?.lastPathComponent == "interpreter" })
     }
 }

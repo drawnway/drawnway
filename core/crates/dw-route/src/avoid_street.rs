@@ -7,6 +7,7 @@
 
 use dw_geo::{LatLng, Meters, Polyline};
 use serde_json::Value;
+use unicode_normalization::UnicodeNormalization;
 
 use crate::provider::{FoundPlace, places_of};
 use crate::xml::{check_size, clean_name};
@@ -129,24 +130,26 @@ pub fn street_points(bytes: &[u8], name: &str, near: LatLng) -> Result<Vec<LatLn
 }
 
 /// A name as it is typed in a hurry: small letters, without the accents of the Latin ones.
-fn search_key(text: &str) -> String {
+#[must_use]
+pub fn search_key(text: &str) -> String {
+    // Letters that are no others with a sign on them.
     let plain = |letter: char| match letter {
-        'á' | 'à' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => 'a',
-        'ç' | 'ć' | 'č' => 'c',
-        'é' | 'è' | 'ê' | 'ë' | 'ē' | 'ė' | 'ę' | 'ě' => 'e',
-        'í' | 'ì' | 'î' | 'ï' | 'ī' | 'ı' => 'i',
-        'ñ' | 'ń' | 'ň' => 'n',
-        'ó' | 'ò' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ő' => 'o',
-        'ú' | 'ù' | 'û' | 'ü' | 'ū' | 'ů' | 'ű' => 'u',
-        'ş' | 'ś' | 'š' | 'ș' => 's',
-        'ź' | 'ż' | 'ž' => 'z',
+        'ı' => 'i',
+        'ø' => 'o',
+        'ł' => 'l',
+        'đ' => 'd',
         other => other,
     };
-    text.trim()
+    let signless: String = text
+        .trim()
         .chars()
         .flat_map(char::to_lowercase)
+        .nfd()
+        .filter(|letter| !matches!(letter, '\u{300}'..='\u{36f}'))
         .map(plain)
-        .collect()
+        .collect();
+    // Written again as one sign what only falls apart in this form, as the syllables of Korean.
+    signless.nfc().collect()
 }
 
 /// Whether two texts name the same street, whatever the case of their letters.
@@ -311,6 +314,20 @@ mod tests {
             points: points.to_vec(),
             missed: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_name_is_found_however_its_letters_are_marked() {
+        for (name, typed) in [
+            ("Hà Nội", "ha noi"),
+            ("Dvořákova", "dvorakova"),
+            ("Dag\u{306} Yolu", "dag yolu"),
+            ("Đường Łódzka Ørsted Işık", "duong lodzka orsted isik"),
+            ("강남대로", "강남대로"),
+        ] {
+            assert_eq!(search_key(name), typed);
+        }
+        assert_eq!(search_key("Йорк"), search_key("йорк"));
     }
 
     #[test]

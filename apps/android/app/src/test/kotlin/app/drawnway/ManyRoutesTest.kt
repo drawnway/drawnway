@@ -20,11 +20,12 @@ class ManyRoutesTest {
     private fun many(
         state: MutableStateFlow<UiState>,
         full: Boolean = false,
+        more: Boolean = false,
     ) = ManyRoutes<String>(
         state,
         scope,
         read = { null },
-        linesOf = { listOf("Coast", null, "Hills").map { LineFile(it, byteArrayOf(1)) } },
+        linesOf = { FileLines(listOf("Coast", null, "Hills").map { LineFile(it, byteArrayOf(1)) }, more) },
         keep = { _, name, _ ->
             kept += name
             !full
@@ -57,6 +58,17 @@ class ManyRoutesTest {
         }
 
     @Test
+    fun aFileWithMoreLinesThanAreReadSaysSo() =
+        scope.runTest {
+            val state = MutableStateFlow(UiState(tracks = threeLines))
+
+            many(state, more = true).openEachTrack(emptyList())
+            advanceUntilIdle()
+
+            assertEquals(RoutesBrought(added = 3, refused = 1), state.value.brought)
+        }
+
+    @Test
     fun aTripIsNotDisturbed() =
         scope.runTest {
             val driving = UiState(phase = Phase.Driving, tracks = threeLines)
@@ -82,7 +94,7 @@ class ManyRoutesTest {
                 state,
                 scope,
                 read = { files[it] },
-                linesOf = { listOf(LineFile(null, it)) },
+                linesOf = { FileLines(listOf(LineFile(null, it))) },
                 keep = { bytes, name, folder ->
                     val id = bytes.joinToString()
                     state.update { s -> if (s.saved.any { it.id == id }) s else s.copy(saved = s.saved + saved(id, name)) }

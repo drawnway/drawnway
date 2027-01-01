@@ -47,6 +47,7 @@ class FloodsTest {
     private var rain: Forecast? = Forecast(emptyList(), null)
     private var official: Warnings? = null
     private val asked = mutableListOf<String>()
+    private var place = PLACE
 
     private val finder by lazy {
         val dispatcher = StandardTestDispatcher(scope.testScheduler)
@@ -57,7 +58,7 @@ class FloodsTest {
                 fetch = { path ->
                     asked += path
                     // The tile at the place where the equator meets Greenwich.
-                    (if (path == "tiles.txt") listOf("osm/64/64", "other/64/64", "osm/1/1").joinToString("\n") else PLACE).toByteArray()
+                    (if (path == "tiles.txt") listOf("osm/64/64", "other/64/64", "osm/1/1").joinToString("\n") else place).toByteArray()
                 },
                 mayAsk = { preferences.onlineLookups },
                 wallClock = System::currentTimeMillis,
@@ -69,7 +70,7 @@ class FloodsTest {
                 warnings = { _, _ -> official.also { asked += "warnings" } },
                 openWarnings = { _, _ -> official.also { asked += "open warnings" } },
             )
-        FloodFinder(weather, files, { preferences }, dispatcher)
+        FloodFinder(weather, files, { preferences }, dispatcher, notRead = {})
     }
 
     private val way = FloodWay(LINE, 1_000.0, LENGTH_M)
@@ -99,6 +100,22 @@ class FloodsTest {
             )
             assertEquals(listOf("tiles.txt", "osm/64/64.json", "other/64/64.json"), asked.filter { "/" in it || "." in it })
             assertEquals(true, found.byForecast)
+        }
+
+    @Test
+    fun aFileThatCannotBeReadIsAskedForAgain() =
+        scope.runTest {
+            rain = Forecast(listOf(heavy(0.0, LENGTH_M)), null)
+            place = "{"
+            assertNull(finder.on(listOf(way)))
+            place = PLACE
+
+            assertEquals(
+                1,
+                checkNotNull(finder.on(listOf(way)))
+                    .single()
+                    .floods.ahead.size,
+            )
         }
 
     @Test

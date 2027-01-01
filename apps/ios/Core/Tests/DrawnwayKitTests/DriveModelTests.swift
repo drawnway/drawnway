@@ -66,7 +66,7 @@ struct Corner {
         _ settings: Settings? = nil, positions: (any PositionSource)? = nil,
         service: RoadService = RoadService { _ in throw URLError(.notConnectedToInternet) },
         roads: @escaping @Sendable (URL) async throws -> Data? = { _ in Data() },
-        maps: OfflineMaps? = nil, reminders: any Reminding = NoReminders()
+        maps: OfflineMaps? = nil, reminders: any Reminding = NoReminders(), ear: (any Hearing)? = nil
     ) throws -> DriveModel {
         try DriveModel(
             settings: settings ?? self.settings,
@@ -79,6 +79,7 @@ struct Corner {
             service: service,
             maps: maps,
             reminders: reminders,
+            ear: ear,
             lists: folder.appending(path: "lists")
         )
     }
@@ -207,6 +208,19 @@ struct DriveModelTests {
         await model.openSample()
         #expect(model.route != nil)
         #expect(model.routes.isEmpty)
+    }
+
+    /// It is there to be seen, by whoever opens the app for the first time. Asked about a part where no car
+    /// may go, they could only fail to go around it: the way around is kept beside a kept route.
+    @Test func theSampleIsNotCheckedAndOnlySimulated() async throws {
+        let settings = corner.settings
+        settings.lookups = true
+        let model = try corner.model(settings, positions: NoPositions(.allowed))
+        await model.openSample()
+        #expect(model.checking == nil && !model.mayStart)
+        await model.go()
+        #expect(model.driving && model.simulated)
+        model.stop()
     }
 
     @Test func aSimulationStartsStopsAndLeavesTheRouteOpen() async throws {

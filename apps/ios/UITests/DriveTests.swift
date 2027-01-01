@@ -303,7 +303,7 @@ final class DriveTests: XCTestCase {
         let line = try sampleLine()
         place(line[0], toward: line[1])
         launch("en-US", ["-agreed", "4", "-lookups", "ask"])
-        tap("See a simulated trip")
+        try openLineOfParis()
         tap("Not now")
         tap("Start")
         allowLocation()
@@ -368,7 +368,7 @@ final class DriveTests: XCTestCase {
         let line = try sampleLine()
         place(line[0], toward: line[1])
         launch("en-US", ["-agreed", "4", "-lookups", "ask"])
-        tap("See a simulated trip")
+        try openLineOfParis()
         tap("Allow")
         tap("Start")
         allowLocation()
@@ -480,6 +480,9 @@ final class DriveTests: XCTestCase {
         sleep(2)
         picture("30-route-enters-it")
 
+        // What was just told stands over the map for a while.
+        let told = app.buttons["Added to your avoided streets and areas"].firstMatch
+        XCTAssertTrue(told.waitForNonExistence(timeout: 10))
         // The panel has grown, and covers what was the middle of the map.
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).press(forDuration: 1.2)
         tap("Avoid a stretch from here")
@@ -606,12 +609,22 @@ final class DriveTests: XCTestCase {
                 speed: speed, timestamp: Date()))
     }
 
-    /// The sample trip, one place for each second of it.
+    /// The line of the sample trip as a file of the driver: the sample itself is only simulated.
+    private func openLineOfParis() throws {
+        XCTAssertTrue(app.buttons["Where to?"].waitForExistence(timeout: 20))
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appending(path: "Along the Seine.gpx")
+        try FileManager.default.copyItem(at: sample, to: file)
+        app.open(file)
+    }
+
     private var sample: URL {
         URL(filePath: #filePath).deletingLastPathComponent()
             .appending(path: "../../android/app/src/main/assets/samples/paris.gpx").standardized
     }
 
+    /// The sample trip, one place for each second of it.
     private func sampleLine() throws -> [CLLocation] {
         let text = try String(contentsOf: sample, encoding: .utf8)
         let corners = text.matches(of: /<trkpt lat="([-0-9.]+)" lon="([-0-9.]+)"/).compactMap { found in
@@ -766,6 +779,44 @@ final class DriveTests: XCTestCase {
     private func scrollTo(_ element: XCUIElement) {
         for _ in 0..<12 where !(element.exists && element.isHittable) { app.swipeUp() }
         XCTAssertTrue(element.exists, "Not found by scrolling")
+    }
+
+    /// A simulator hears nothing, so what the driver says is given to the app, one line for each time it listens.
+    func testTheAppIsToldWhatToDoByVoice() {
+        app.launchEnvironment["DW_SAID"] = ["sing a song", "menu", "pause"].joined(separator: "\n")
+        app.resetAuthorizationStatus(for: .microphone)
+        launch("en-US", ["-agreed", "4", "-lookups", "NO"])
+        tap("Say a command")
+        XCTAssertTrue(sees("That is not a command I know"))
+        picture("66-not-understood")
+        app.buttons.matching(identifier: "Say a command").allElementsBoundByIndex.last?.tap()
+        let voice = app.buttons["Voice to hear"].firstMatch
+        XCTAssertTrue(voice.waitForExistence(timeout: 20), "The menu did not open")
+        voice.tap()
+        XCTAssertTrue(app.buttons["Import a voice"].waitForExistence(timeout: 10))
+        sleep(2)
+        picture("67-voices")
+        tap("Import a voice")
+        XCTAssertTrue(app.alerts["Voice from someone else"].waitForExistence(timeout: 10))
+        app.alerts.buttons["Cancel"].tap()
+        tap("Record my voice")
+        let asked = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+        if asked.waitForExistence(timeout: 10) { asked.tap() }
+        XCTAssertTrue(app.buttons["Record"].waitForExistence(timeout: 10), "There is nothing to record")
+        sleep(1)
+        picture("68-record-a-voice")
+        app.buttons.matching(identifier: "Close").allElementsBoundByIndex.last { $0.isHittable }?.tap()
+        app.navigationBars["Voice"].buttons.firstMatch.tap()
+        tap("Close")
+        tap("See a simulated trip")
+        tap("Simulate route")
+        XCTAssertTrue(app.staticTexts["Simulation"].waitForExistence(timeout: 20))
+        sleep(2)
+        picture("69-microphone-on-a-trip")
+        tap("Say a command")
+        XCTAssertTrue(sees("Guidance paused"), "The trip was not paused by voice")
+        picture("70-paused-by-voice")
+        tap("Stop")
     }
 
     func testTheScreensInPortugueseAtNightWithLargeLetters() {

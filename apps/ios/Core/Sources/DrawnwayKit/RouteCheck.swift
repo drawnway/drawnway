@@ -191,7 +191,7 @@ extension DriveModel {
         return forbiddenOn(onLine: problems.map(\.kind), corrected: corrected, way: way)
     }
 
-    var mayStart: Bool { letsGo(forbidden: forbidden) }
+    var mayStart: Bool { route?.sample != true && letsGo(forbidden: forbidden) }
 
     private var today: String { LocalTime.day.string(from: clock()) }
 
@@ -202,7 +202,7 @@ extension DriveModel {
     func lookAtRoute() {
         looking?.cancel()
         checking?.cancel()
-        guard let route, !route.calculated, !route.replaced else {
+        guard let route, !route.calculated, !route.sample, !route.replaced else {
             checked = nil
             return
         }

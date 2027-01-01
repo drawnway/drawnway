@@ -55,11 +55,16 @@ private fun manifestOf(values: Map<String, JsonValue>): PackManifest? {
 internal fun packText(
     value: String,
     limit: Int,
-): String? =
-    value
-        .filterNot { it.isISOControl() || it.category == CharCategory.FORMAT }
-        .trim()
-        .takeIf { it.isNotEmpty() && it.length <= limit }
+): String? {
+    // By code point, as the core counts: what one phone writes the other must read.
+    val shown =
+        buildString {
+            value.codePoints().forEach { point ->
+                if (!Character.isISOControl(point) && Character.getType(point) != Character.FORMAT.toInt()) appendCodePoint(point)
+            }
+        }.trim()
+    return shown.takeIf { it.isNotEmpty() && it.codePointCount(0, it.length) <= limit }
+}
 
 private fun Map<String, JsonValue>.text(
     key: String,

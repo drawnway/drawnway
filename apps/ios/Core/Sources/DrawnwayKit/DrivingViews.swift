@@ -202,6 +202,7 @@ struct WarningPill: View {
 /// When the driver arrives, how fast they go, and what they can do. Nothing else.
 struct DrivePanel: View {
     let model: DriveModel
+    let showSettings: () -> Void
     @State private var ending = false
 
     var body: some View {
@@ -235,6 +236,7 @@ struct DrivePanel: View {
                     text: model.paused ? L("resume_continue") : L("pause"),
                     symbol: model.paused ? "play.fill" : "pause.fill"
                 ) { model.paused ? model.resume() : model.pause() }
+                RoundButton(text: L("settings_more"), symbol: "gearshape.fill", action: showSettings)
                 Button(L("stop")) { if model.simulated { model.stop() } else { ending = true } }
                     .buttonStyle(SideButton())
             }

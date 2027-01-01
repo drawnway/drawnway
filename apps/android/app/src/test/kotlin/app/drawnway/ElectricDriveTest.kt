@@ -7,6 +7,8 @@ import app.drawnway.core.LiveCharge
 import app.drawnway.core.NearbyKind
 import app.drawnway.core.NearbyPlace
 import app.drawnway.core.Point
+import app.drawnway.core.RouteHeights
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -16,34 +18,80 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.coroutines.CoroutineContext
 
 class ElectricDriveTest {
-    /** Loses one percent at each position. */
+    /** Loses one percent at each position after the first. */
     private class Meter(
         private var percent: Double,
-        private val next: ChargerAhead? = null,
+        private var next: ChargerAhead? = null,
+        /** What an answer of the map service tells it. */
+        private val found: ChargerAhead? = next,
+        private val log: MutableList<String> = mutableListOf(),
     ) : TripMeter {
-        private fun live() = LiveCharge(percent, percent, false, false, 0.0, next)
+        private var along: Double? = null
+
+        override fun close() {
+            log += "close"
+        }
+
+        private fun live() = LiveCharge(percent, percent, false, false, along ?: 0.0, next)
 
         override fun moved(
             at: Point,
             alongM: Double,
             offRoute: Boolean,
         ): LiveCharge {
-            percent--
+            if (along != null) percent--
+            along = alongM
             return live()
         }
 
-        override fun correct(percent: Double): LiveCharge = live()
+        override fun correct(percent: Double): LiveCharge {
+            this.percent = percent
+            return live()
+        }
 
         override fun chargers(
             answer: ByteArray,
             needs: ChargerNeeds,
-        ): LiveCharge = live()
+        ): LiveCharge {
+            next = found
+            log += "chargers"
+            return live()
+        }
 
-        override fun giveUp(at: Point): LiveCharge = live()
+        override fun ground(
+            heights: RouteHeights?,
+            roads: ByteArray?,
+        ): LiveCharge {
+            log += "ground"
+            return live()
+        }
+
+        override fun giveUp(at: Point): LiveCharge {
+            log += "give up"
+            next = null
+            return live()
+        }
 
         override fun ratio(left: Double): Double = 1.0
+    }
+
+    /** Work that waits until it is told to run. */
+    private class Held : CoroutineDispatcher() {
+        private val waiting = ArrayDeque<Runnable>()
+
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            waiting += block
+        }
+
+        fun run() {
+            while (waiting.isNotEmpty()) waiting.removeFirst().run()
+        }
     }
 
     private fun driving(demo: Boolean) =
@@ -92,22 +140,32 @@ class ElectricDriveTest {
         demo: Boolean,
         scope: TestScope,
         next: ChargerAhead? = null,
+        found: ChargerAhead? = next,
+        compute: CoroutineDispatcher = StandardTestDispatcher(scope.testScheduler),
     ) {
+        /** What the meter was asked. */
+        val asked = mutableListOf<String>()
         val state = MutableStateFlow(driving(demo))
         val drive = MutableStateFlow<DriveState?>(null)
-        val charge = ChargeActions(startPercent = 40)
+        val charge =
+            ChargeActions(
+                service = { byteArrayOf(1) },
+                heights = KeptHeights { RouteHeights(emptyList(), 0.0, 0.0) },
+                startPercent = 40,
+            )
         val kept = mutableListOf<Int>()
         var waysAsked = 0
+        val told = mutableListOf<String>()
         private val dispatcher = StandardTestDispatcher(scope.testScheduler)
         val electric =
             ElectricDrive(
                 state,
                 drive,
                 charge,
-                ElectricOutside({}, {}, { waysAsked++ }, state::showCharger, {}, { kept += it }),
+                ElectricOutside({}, { told += "stop $it" }, { waysAsked++ }, state::showCharger, {}, { kept += it }, { told += "drop" }),
                 scope.backgroundScope,
-                DriveDispatchers(dispatcher, dispatcher, dispatcher, dispatcher),
-            ) { _, battery, _, _ -> Meter(battery.nowPercent, next) }
+                DriveDispatchers(dispatcher, dispatcher, dispatcher, compute),
+            ) { _, battery, _, _ -> Meter(battery.nowPercent, next, found, asked) }
 
         fun go(scope: TestScope) {
             electric.follow()
@@ -166,6 +224,192 @@ class ElectricDriveTest {
 
             assertFalse(trip.state.value.toCharger)
             assertEquals("to the charger, and then back to the line", 2, trip.waysAsked)
+        }
+
+    @Test
+    fun chargersFoundAfterLeavingAreKnownOnTheWay() =
+        runTest {
+            val place = NearbyPlace("Fast", NearbyKind.CHARGING, Point(0.0, 0.005), 500.0, 40.0, null, null, null)
+            val trip = Trip(demo = false, this, found = ChargerAhead(place, Point(0.0, 0.005), 30.0))
+            trip.go(this)
+            assertNull(
+                trip.electric.view.value.live
+                    ?.next,
+            )
+
+            trip.charge.chargers(
+                trip.state.value.route!!
+                    .line,
+            )
+            testScheduler.runCurrent()
+            assertEquals(
+                place,
+                trip.electric.view.value.live
+                    ?.next
+                    ?.place,
+            )
+            trip.electric.actions.go()
+            assertEquals(place, trip.electric.view.value.target)
+        }
+
+    /** The meter lives in the core: asked once it is closed, it takes the app down. */
+    @Test
+    fun aMeterIsAskedNothingOnceItIsClosed() =
+        runTest {
+            val later = Held()
+            val trip = Trip(demo = false, this, compute = later)
+            trip.electric.follow()
+            testScheduler.runCurrent()
+            trip.drive.value = after(0.0)
+            testScheduler.runCurrent()
+            later.run()
+            testScheduler.runCurrent()
+
+            val line =
+                trip.state.value.route!!
+                    .line
+            trip.charge.chargers(line)
+            testScheduler.runCurrent()
+            // The answer for another line comes while the first is being told.
+            trip.charge.chargers(line.reversed())
+            testScheduler.runCurrent()
+            trip.state.value = trip.state.value.copy(phase = Phase.Ready)
+            testScheduler.runCurrent()
+            later.run()
+
+            assertEquals(listOf("close"), trip.asked)
+        }
+
+    /** What was used until then is what the car is learned from, and is in this meter only. */
+    @Test
+    fun hillsCountedOnTheWayAreToldToTheSameMeter() =
+        runTest {
+            val trip = Trip(demo = false, this)
+            trip.go(this)
+
+            trip.charge.heights.ask(
+                trip.state.value.route!!
+                    .line,
+            )
+            testScheduler.runCurrent()
+            trip.drive.value = after(500.0)
+            testScheduler.runCurrent()
+
+            assertEquals(listOf("ground"), trip.asked)
+            assertEquals(36, trip.charge.percent.value)
+        }
+
+    @Test
+    fun hillsCountedWhileTheMeterIsMadeAreToldToItToo() =
+        runTest {
+            val later = Held()
+            val trip = Trip(demo = false, this, compute = later)
+            trip.electric.follow()
+            testScheduler.runCurrent()
+            trip.drive.value = after(0.0)
+            testScheduler.runCurrent()
+
+            trip.charge.heights.ask(
+                trip.state.value.route!!
+                    .line,
+            )
+            testScheduler.runCurrent()
+            repeat(3) {
+                later.run()
+                testScheduler.runCurrent()
+            }
+
+            assertEquals(listOf("ground"), trip.asked)
+        }
+
+    @Test
+    fun aTripTakenUpHalfwayIsToldFromThere() =
+        runTest {
+            val trip = Trip(demo = false, this)
+            trip.electric.follow()
+            testScheduler.runCurrent()
+            trip.drive.value = after(600.0)
+            testScheduler.runCurrent()
+
+            assertEquals(
+                600.0,
+                trip.electric.view.value.live
+                    ?.alongM,
+            )
+        }
+
+    /** A car changed on the way needs another meter, which knows nothing of what the driver said. */
+    @Test
+    fun anotherMeterKeepsTheChargeAndTheChargersGivenUp() =
+        runTest {
+            val place = NearbyPlace("Fast", NearbyKind.CHARGING, Point(0.0, 0.005), 500.0, 40.0, null, null, null)
+            val trip = Trip(demo = false, this, ChargerAhead(place, Point(0.0, 0.005), 30.0))
+            trip.go(this)
+            trip.electric.actions.go()
+            trip.electric.actions.taken()
+            trip.asked.clear()
+
+            val now = trip.state.value
+            val car = now.preferences.electricCar
+            val thirstier = car.copy(measures = car.measures + (BatteryMeasure.Consumption to 20.0))
+            trip.state.value = now.copy(preferences = now.preferences.copy(electricCar = thirstier))
+            trip.drive.value = after(500.0)
+            testScheduler.runCurrent()
+
+            assertEquals(listOf("close", "give up"), trip.asked)
+            assertEquals(
+                37.0,
+                trip.electric.view.value.live
+                    ?.nowPercent,
+            )
+            assertNull(
+                trip.electric.view.value.live
+                    ?.next,
+            )
+        }
+
+    /** The driver says what the car shows while the answer about the chargers is read. */
+    @Test
+    fun anAnswerOnItsWayDoesNotUndoWhatTheDriverSaid() =
+        runTest {
+            val later = Held()
+            val trip = Trip(demo = false, this, compute = later)
+            trip.electric.follow()
+            testScheduler.runCurrent()
+            trip.drive.value = after(0.0)
+            testScheduler.runCurrent()
+            later.run()
+            testScheduler.runCurrent()
+            trip.drive.value = after(100.0)
+            testScheduler.runCurrent()
+
+            trip.electric.actions.go()
+            testScheduler.runCurrent()
+            // Read by now, and not told yet.
+            later.run()
+            trip.electric.actions.set(20)
+            testScheduler.runCurrent()
+            later.run()
+            testScheduler.runCurrent()
+
+            assertEquals(20, trip.charge.percent.value)
+            assertFalse(trip.electric.view.value.asking)
+        }
+
+    @Test
+    fun aChargerGivenUpWithNoOtherIsNotFollowedAnyMore() =
+        runTest {
+            val place = NearbyPlace("Fast", NearbyKind.CHARGING, Point(0.0, 0.005), 500.0, 40.0, null, null, null)
+            val trip = Trip(demo = false, this, ChargerAhead(place, Point(0.0, 0.005), 30.0))
+            trip.go(this)
+            trip.electric.actions.go()
+            trip.told.clear()
+
+            trip.electric.actions.taken()
+
+            assertTrue(trip.electric.view.value.holding)
+            // The core lets go of the path held, and an answer on its way is not taken.
+            assertEquals(listOf("drop", "stop true"), trip.told)
         }
 
     @Test

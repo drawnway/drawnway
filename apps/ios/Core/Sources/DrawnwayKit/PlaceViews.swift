@@ -39,8 +39,14 @@ struct PlacesSheet: View {
                 if let problem { AccessibilityNotification.Announcement(problem).post() }
             }
             .safeAreaInset(edge: .bottom) {
-                if let problem = planner.problem {
-                    Text(problem).padding().frame(maxWidth: .infinity).background(.bar)
+                VStack(spacing: 0) {
+                    if let problem = planner.problem {
+                        Text(problem).padding().frame(maxWidth: .infinity).background(.bar)
+                    }
+                    VoiceSearch(listening: model.listening) { text in
+                        planner.text = text
+                        Task { await model.search() }
+                    }
                 }
             }
         }

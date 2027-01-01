@@ -74,8 +74,9 @@ internal class LowEmissionOff(
 /** Those outside [zones], none when the zones are not known. */
 internal fun List<RoadChoice>.surelyOutside(zones: List<EmissionZone>?): List<RoadChoice> = zones?.let(::outside).orEmpty()
 
+/** Those that enter none of [zones] that can be gone around. */
 private fun List<RoadChoice>.outside(zones: List<EmissionZone>): List<RoadChoice> {
-    val inside = zones.flatMap { it.routes }.toSet()
+    val inside = zones.filter { it.avoidable }.flatMap { it.routes }.toSet()
     return filterIndexed { index, _ -> index.toUInt() !in inside }
 }
 
@@ -96,9 +97,12 @@ internal suspend fun offEmissionZones(
     val clear = answer.choices.outside(zones)
     return when {
         zones.isEmpty() -> answer
-        clear.isNotEmpty() -> answer.with(choices = clear)
-        zones.none { it.avoidable } -> answer.with(notice = Problem.LowEmissionInside)
+
+        // One the trip begins or ends in is entered by every way, and says nothing of the others.
+        clear.isNotEmpty() -> answer.with(choices = clear, notice = Problem.LowEmissionInside.takeIf { zones.any { !it.avoidable } })
+
         rounds == 0 -> answer.with(notice = Problem.LowEmissionNoWay)
+
         else -> askedAround(answer, zones, apart, around) { offEmissionZones(it, entered, apart, rounds - 1, around) }
     }
 }

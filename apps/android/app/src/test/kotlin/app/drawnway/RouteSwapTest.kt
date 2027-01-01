@@ -1,8 +1,11 @@
 package app.drawnway
 
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -22,6 +25,7 @@ class RouteSwapTest {
             state,
             load = {
                 whileLoading()
+                yield()
                 RouteLoad.Loaded(new, kept = true)
             },
             follow = { route, rerouted -> followed += route to rerouted },
@@ -34,6 +38,35 @@ class RouteSwapTest {
     fun aRouteReadUnderTheTripTakesItsPlace() =
         runTest {
             assertTrue(swap.take(byteArrayOf(), rerouted = true))
+
+            assertEquals(new, state.value.route)
+            assertEquals(listOf(new to true), followed)
+        }
+
+    /** Whoever asked is called off as the trip ends, with the new route in the core already. */
+    @Test
+    fun aRouteNobodyWaitsForIsTakenBackOutOfTheCore() =
+        runTest {
+            lateinit var asking: Job
+            whileLoading = {
+                state.update { it.copy(phase = Phase.Ready) }
+                asking.cancel()
+            }
+            asking = launch { swap.take(byteArrayOf(), rerouted = true) }
+            asking.join()
+
+            assertEquals(under, state.value.route)
+            assertEquals(listOf(RouteSource.Saved("a", corrected = false)), reopened)
+            assertEquals(listOf("b"), dropped)
+        }
+
+    @Test
+    fun aRouteNobodyWaitsForIsStillTakenByTheTrip() =
+        runTest {
+            lateinit var asking: Job
+            whileLoading = { asking.cancel() }
+            asking = launch { swap.take(byteArrayOf(), rerouted = true) }
+            asking.join()
 
             assertEquals(new, state.value.route)
             assertEquals(listOf(new to true), followed)

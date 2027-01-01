@@ -248,13 +248,14 @@ final class ElectricDrive {
         if built?.load != route.load || built?.car.isSameCar(as: car) != true {
             build(route, car)
         } else if now.confident, let meter {
-            guard
-                let live = try? meter.moved(
-                    at: now.position, alongM: route.lengthM - now.remainingM, offRoute: now.offRoute)
-            else { return }
+            guard let live = Self.moved(meter, now, on: route) else { return }
             publish(live)
             atCharger = target.map { isAtCharger(at: now.position, charger: $0.position) } ?? false
         }
+    }
+
+    private static func moved(_ meter: TripCharge, _ now: DriveState, on route: RouteInfo) -> LiveCharge? {
+        try? meter.moved(at: now.position, alongM: route.lengthM - now.remainingM, offRoute: now.offRoute)
     }
 
     private func build(_ route: RouteInfo, _ car: ElectricCar) {
@@ -282,6 +283,12 @@ final class ElectricDrive {
             guard let self, !Task.isCancelled else { return }
             if made == nil { Self.log.error("The charge of the trip cannot be told") }
             meter = made
+            // Where the driver is, before anything is told: a charger already passed is not ahead.
+            if let made, let now = self.model?.drive, now.confident,
+                self.model?.route?.info.load == route.load, let live = Self.moved(made, now, on: route)
+            {
+                publish(live)
+            }
             leaveOutGivenUp()
             // Who waits for a charger is led to the one this meter reaches.
             if ground.chargers == nil || goesOn { await tellMeter() }

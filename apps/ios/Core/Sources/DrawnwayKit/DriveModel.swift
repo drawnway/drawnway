@@ -14,6 +14,8 @@ public struct OpenRoute: Equatable, Sendable {
     let file: Data
     /// Calculated to a place here, and not kept before it is driven.
     var calculated = false
+    /// The one of the app, to be shown how a trip goes. It is no road for anyone, and only simulated.
+    var sample = false
     /// Calculated again during the trip, and the kept file is still the one before.
     var replaced = false
 
@@ -418,7 +420,7 @@ public final class DriveModel {
     func openSample() async {
         guard let file = SharedFiles.sample("paris"), let bytes = try? Data(contentsOf: file) else { return }
         leaveRequest()
-        await inTurn { await $0.load(bytes, name: L("sample_trip"), keeps: false) }
+        await inTurn { await $0.load(bytes, name: L("sample_trip"), keeps: false, sample: true) }
     }
 
     /// The driver went on to something else: an answer still on its way must not take its place.
@@ -472,7 +474,7 @@ public final class DriveModel {
 
     private func load(
         _ bytes: Data, name: String, kept: KeptRoute? = nil, reversed: Bool = false, keeps: Bool = true,
-        calculated: Bool = false, corrected: Bool = false, beside: Beside = Beside()
+        calculated: Bool = false, sample: Bool = false, corrected: Bool = false, beside: Beside = Beside()
     ) async {
         do {
             let info = try await Self.load(core, bytes, reversed: reversed && !corrected)
@@ -503,7 +505,7 @@ public final class DriveModel {
             if !calculated { planner.clearWays() }
             route = OpenRoute(
                 kept: entry, name: entry?.name ?? title, reversed: reversed, info: info, file: bytes,
-                calculated: calculated, corrected: corrected)
+                calculated: calculated, sample: sample, corrected: corrected)
             findMarks(info.load)
             findLimits()
             findRules()
@@ -597,6 +599,7 @@ public final class DriveModel {
 
     /// Starts following the open route with the position of the phone.
     func go(takingUp: Bool = false) async {
+        if route?.sample == true { return simulate() }
         // A stop or a street to avoid on its way would be left out.
         guard !driving, !busy, let asked = route?.info.load else { return }
         // It goes through what was let through for the trip before, and only for that one, or through what is

@@ -210,6 +210,19 @@ struct DriveModelTests {
         #expect(model.routes.isEmpty)
     }
 
+    /// It is there to be seen, by whoever opens the app for the first time. Asked about a part where no car
+    /// may go, they could only fail to go around it: the way around is kept beside a kept route.
+    @Test func theSampleIsNotCheckedAndOnlySimulated() async throws {
+        let settings = corner.settings
+        settings.lookups = true
+        let model = try corner.model(settings, positions: NoPositions(.allowed))
+        await model.openSample()
+        #expect(model.checking == nil && !model.mayStart)
+        await model.go()
+        #expect(model.driving && model.simulated)
+        model.stop()
+    }
+
     @Test func aSimulationStartsStopsAndLeavesTheRouteOpen() async throws {
         let model = try corner.model()
         await model.open(file: try corner.file())

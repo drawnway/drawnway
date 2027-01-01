@@ -480,6 +480,10 @@ final class DriveTests: XCTestCase {
         sleep(2)
         picture("30-route-enters-it")
 
+        // What was just told stands over the map, and is closed by a touch.
+        let told = app.buttons["Added to your avoided streets and areas"].firstMatch
+        if told.exists { told.tap() }
+        XCTAssertTrue(told.waitForNonExistence(timeout: 10))
         // The panel has grown, and covers what was the middle of the map.
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).press(forDuration: 1.2)
         tap("Avoid a stretch from here")

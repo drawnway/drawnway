@@ -20,7 +20,7 @@ xcrun swiftc -O "$here/car_look.swift" -o "$work/look"
 picture() { xcrun simctl io "$phone" screenshot --display=external "$pictures/$1.png" 2>/dev/null; }
 
 # The window that shows the car, then everything in it: "x y width height" a line.
-window() {
+read_window() {
   osascript <<'SCRIPT'
 tell application "System Events" to tell process "Simulator"
   set car to first window whose name contains "CarPlay"
@@ -36,6 +36,16 @@ tell application "System Events" to tell process "Simulator"
   return found
 end tell
 SCRIPT
+}
+
+# It is not there at once, and not always when something else just changed.
+window() {
+  for _ in $(seq 1 20); do
+    if read_window 2>"$work/why" | grep . >"$work/window"; then return; fi
+    sleep 2
+  done
+  echo "The car's window is not there: $(cat "$work/why")" >&2
+  return 1
 }
 
 # Waits until the car shows a text. The last picture stays under the name of the step.
@@ -54,7 +64,7 @@ sees() {
 
 tap() {
   local at
-  window >"$work/window"
+  window
   at=$("$work/look" "$pictures/$1.png" "$2" "$work/window")
   echo "$1: taps $2 at $at"
   osascript -e 'tell application "Simulator" to activate'
@@ -70,6 +80,7 @@ function run([at]) {
 }
 SCRIPT
   sleep 2
+  screencapture -x "$pictures/$1-mac.png" || true
 }
 
 xcrun simctl boot "$phone" 2>/dev/null || true
@@ -104,7 +115,8 @@ end tell
 SCRIPT
 sleep 15
 screencapture -x "$pictures/mac.png" || true
-window | sort -u | head -20
+window
+sort -u "$work/window" | head -20
 
 sees 1-car Drawnway
 tap 1-car Drawnway

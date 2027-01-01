@@ -319,6 +319,18 @@ struct PlanTests {
         #expect(!model.busy)
     }
 
+    @Test func aRouteThroughANewSpotIsNotOfferedWhenThePhoneLostItsPlace() async throws {
+        let positions = NoPositions()
+        positions.place = Point(lat: 48.85, lng: 2.35)
+        let model = try corner.model(positions: positions, service: Town().service)
+        await model.routes(to: museum)
+        #expect(model.route != nil)
+        positions.place = nil
+        await model.avoid(spot: Point(lat: 48.86, lng: 2.35))
+        #expect(model.problem == L("error_no_position"))
+        #expect(model.route == nil)
+    }
+
     /// The last change may be another one: the route still goes through the spot.
     @Test(.timeLimit(.minutes(1))) func aRouteThroughANewSpotIsNotOfferedAfterAnotherChangeFails() async throws {
         let services = Services()

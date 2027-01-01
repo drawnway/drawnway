@@ -5,6 +5,7 @@ struct SettingsSheet: View {
     let model: DriveModel
     @Bindable var settings: Settings
     @Environment(\.dismiss) private var dismiss
+    @State private var addsStreet = false
 
     var body: some View {
         NavigationStack {
@@ -53,7 +54,7 @@ struct SettingsSheet: View {
                     Toggle(L("route_avoid_highways"), isOn: $settings.avoidHighways)
                     Toggle(L("route_avoid_ferries"), isOn: $settings.avoidFerries)
                     Toggle(L("route_avoid_unpaved"), isOn: $settings.avoidUnpaved)
-                    NavigationLink(L("refused_list_title")) { AvoidedPage(model: model) }
+                    NavigationLink(L("refused_list_title")) { AvoidedPage(model: model) { addsStreet = true } }
                 } header: {
                     Text(L("route_style"))
                 } footer: {
@@ -87,6 +88,8 @@ struct SettingsSheet: View {
             .navigationTitle(L("settings_more"))
             .toolbar { Button(L("close")) { dismiss() } }
         }
+        .sheet(isPresented: $addsStreet) { StreetSheet(model: model) }
+        .problems(model, covered: addsStreet)
     }
 }
 

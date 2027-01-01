@@ -38,22 +38,23 @@ struct QuickPlaces: View {
             Button {
                 if let place { Task { await model.routes(to: place.found) } } else { set(mark) }
             } label: {
-                QuickLabel(text: mark.text, symbol: mark.symbol)
+                QuickLabel(text: mark.text, detail: place == nil ? L("place_set") : nil, symbol: mark.symbol)
             }
-            .accessibilityHint(place == nil ? L("place_set") : "")
         }
-        Button(action: showAll) { QuickLabel(text: L("saved_places"), symbol: "star.fill") }
+        Button(action: showAll) { QuickLabel(text: L("saved_places"), detail: nil, symbol: "star.fill") }
     }
 }
 
 private struct QuickLabel: View {
     let text: String
+    let detail: String?
     let symbol: String
 
     var body: some View {
         VStack(spacing: 4) {
             Image(systemName: symbol).font(.title3).accessibilityHidden(true)
             Text(text).font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
+            if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
         }
         .frame(maxWidth: .infinity, minHeight: 60)
         .padding(.horizontal, 6)
@@ -99,7 +100,7 @@ struct SavedPlacesSheet: View {
         } message: {
             Text($0.title)
         }
-        .problems(model)
+        .problems(model, covered: looking != nil)
     }
 
     @ViewBuilder private func marked(_ mark: PlaceMark) -> some View {
@@ -177,7 +178,7 @@ struct StopList: View {
     let add: () -> Void
 
     var body: some View {
-        if let plan = model.planner.plan {
+        if let plan = model.plan {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(plan.stops.enumerated()), id: \.element.id) { place, stop in
                     HStack {

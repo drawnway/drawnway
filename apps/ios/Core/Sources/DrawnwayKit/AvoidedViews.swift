@@ -4,7 +4,8 @@ import SwiftUI
 /// The streets and spots the driver never wants to be led through.
 struct AvoidedPage: View {
     let model: DriveModel
-    @State private var adding = false
+    let addStreet: () -> Void
+    @State private var deleting: RefusedEntry?
 
     var body: some View {
         List {
@@ -12,7 +13,7 @@ struct AvoidedPage: View {
             part(L("refused_list_spots")) { if case .spot = $0 { true } else { false } }
             part(L("refused_list_areas")) { if case .area = $0 { true } else { false } }
             Section {
-                Button(L("avoid_street"), systemImage: "plus") { adding = true }.frame(minHeight: 44)
+                Button(L("avoid_street"), systemImage: "plus", action: addStreet).frame(minHeight: 44)
             } footer: {
                 Text(
                     model.avoided.entries.isEmpty
@@ -21,8 +22,14 @@ struct AvoidedPage: View {
             }
         }
         .navigationTitle(L("refused_list_title"))
-        .sheet(isPresented: $adding) { StreetSheet(model: model) }
-        .problems(model)
+        .toolbar { if model.busy { ProgressView().accessibilityLabel(L("road_finding")) } }
+        .alert(
+            deleting.map { L("refused_list_delete", $0.title) } ?? "", isPresented: .present($deleting),
+            presenting: deleting
+        ) { entry in
+            Button(L("delete"), role: .destructive) { Task { await model.removeAvoided(entry) } }
+            Button(L("cancel"), role: .cancel) {}
+        }
     }
 
     @ViewBuilder private func part(_ title: String, _ holds: (RefusedPlace) -> Bool) -> some View {
@@ -41,7 +48,7 @@ struct AvoidedPage: View {
                         )
                         .accessibilityLabel(L("refused_list_switch", entry.title))
                         Button {
-                            Task { await model.removeAvoided(entry) }
+                            deleting = entry
                         } label: {
                             Image(systemName: "trash").frame(width: 44, height: 44).contentShape(.rect)
                         }
@@ -55,7 +62,7 @@ struct AvoidedPage: View {
 }
 
 /// Finds a street by its name, to avoid it from end to end.
-private struct StreetSheet: View {
+struct StreetSheet: View {
     let model: DriveModel
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
@@ -64,25 +71,22 @@ private struct StreetSheet: View {
     @State private var trouble: String?
     /// What is being asked. Another question, or closing the sheet, ends it.
     @State private var asked: String?
-    @State private var adding = false
+    /// The one picked, while all of it is looked up. Closing the sheet calls it off.
+    @State private var adding: FoundPlace?
 
     var body: some View {
         NavigationStack {
             List(Array((found ?? []).enumerated()), id: \.offset) { _, street in
                 Button {
-                    adding = true
-                    Task {
-                        await model.avoid(street: street)
-                        dismiss()
-                    }
+                    adding = street
                 } label: {
                     PlaceLine(place: street, units: model.settings.units)
                 }
                 .buttonStyle(.plain)
-                .disabled(adding)
+                .disabled(adding != nil)
             }
             .overlay {
-                if asked != nil || adding {
+                if asked != nil || adding != nil {
                     ProgressView(L("place_searching"))
                 } else if let trouble {
                     Text(trouble).padding(24)
@@ -97,9 +101,21 @@ private struct StreetSheet: View {
             }
             .autocorrectionDisabled()
             .task(id: asked) { await search() }
+            .task(id: adding) { await add() }
             .navigationTitle(L("avoid_street"))
             .toolbar { Button(L("close")) { dismiss() } }
         }
+        .problems(model)
+    }
+
+    private func add() async {
+        guard let adding else { return }
+        if await model.keepOff(street: adding) {
+            dismiss()
+            // Goes on after the sheet is gone.
+            Task { await model.offerAgain(avoidsMore: true) }
+        }
+        self.adding = nil
     }
 
     private func search() async {

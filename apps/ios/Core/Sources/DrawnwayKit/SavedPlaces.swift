@@ -50,23 +50,23 @@ final class SavedPlaces {
 
     /// False when what was kept cannot be read. It is put aside, and not written over.
     func load() -> Bool {
-        guard let kept = file.read() else { return true }
-        guard let places = try? JSONDecoder().decode([SavedPlace].self, from: kept) else {
-            file.putAside()
-            return false
+        switch file.read(as: { try JSONDecoder().decode([SavedPlace].self, from: $0) }) {
+        case .read(let places): all = places
+        case .none: break
+        case .damaged: return false
         }
-        all = places
         return true
     }
 
     subscript(mark: PlaceMark) -> SavedPlace? { all.first { $0.mark == mark } }
     var others: [SavedPlace] { all.filter { $0.mark == nil } }
 
-    /// Saves a place, in the stead of the one with the same mark.
+    /// Saves a place. The one that had the same mark stays, without it.
     func keep(_ place: FoundPlace, as mark: PlaceMark? = nil) throws(PlaceTrouble) {
         var places = all
         if let mark {
-            places.removeAll { $0.mark == mark }
+            if let before = places.firstIndex(where: { $0.mark == mark }) { places[before].mark = nil }
+            places.removeAll { $0.mark == nil && $0.point == place.point }
         } else if places.contains(where: { $0.mark == nil && $0.point == place.point && $0.name == place.name }) {
             return
         }
@@ -109,25 +109,53 @@ enum PlaceTrouble: Error {
 
 /// A small file that tells where somebody lives: closed until the phone is unlocked once after it is
 /// turned on, and left out of its backup.
-struct PrivateFile {
+@MainActor
+final class PrivateFile {
+    enum Kept<Content> {
+        case none, damaged
+        case read(Content)
+    }
+
     private let folder: URL
     private let path: URL
+    /// What is there could be neither read nor put aside: nothing is written over it.
+    private var unread = false
 
     init(folder: URL, name: String) {
         self.folder = folder
         path = folder.appending(path: name)
     }
 
-    func read() -> Data? { try? Data(contentsOf: path) }
+    /// What was kept. What makes no sense is put aside.
+    func read<Content>(as content: (Data) throws -> Content) -> Kept<Content> {
+        let bytes: Data
+        do {
+            bytes = try Data(contentsOf: path)
+        } catch CocoaError.fileReadNoSuchFile {
+            return .none
+        } catch {
+            unread = true
+            return .damaged
+        }
+        if let content = try? content(bytes) { return .read(content) }
+        unread = !putAside()
+        return .damaged
+    }
 
     func write(_ bytes: Data) throws {
+        if unread { throw CocoaError(.fileWriteNoPermission) }
         try RouteShelf.make(folder)
         try bytes.write(to: path, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
-    func putAside() {
+    private func putAside() -> Bool {
         let aside = path.appendingPathExtension("damaged")
         try? FileManager.default.removeItem(at: aside)
-        try? FileManager.default.moveItem(at: path, to: aside)
+        do {
+            try FileManager.default.moveItem(at: path, to: aside)
+            return true
+        } catch {
+            return false
+        }
     }
 }

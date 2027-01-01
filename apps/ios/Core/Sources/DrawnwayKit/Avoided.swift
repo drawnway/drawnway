@@ -13,12 +13,11 @@ final class Avoided {
 
     /// False when what was kept cannot be read. It is put aside, and not written over.
     func load() -> Bool {
-        guard let kept = file.read() else { return true }
-        guard let read = try? readRefused(kept: kept) else {
-            file.putAside()
-            return false
+        switch file.read(as: { try readRefused(kept: $0) }) {
+        case .read(let read): entries = read
+        case .none: break
+        case .damaged: return false
         }
-        entries = read
         return true
     }
 

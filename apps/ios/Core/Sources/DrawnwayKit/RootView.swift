@@ -137,7 +137,7 @@ public struct RootView<Map: View>: View {
         } message: {
             Text(L("lookups_body"))
         }
-        .problems(model)
+        .problems(model, covered: looking != nil || showsPlaces || showsRoutes || showsSettings)
         .onChange(of: model.driving, initial: true) { _, driving in
             following = true
             #if os(iOS)
@@ -188,6 +188,15 @@ public struct RootView<Map: View>: View {
     }
 
     private var besideMap: some View {
+        VStack(spacing: 10) {
+            if let notice = model.notice {
+                NoticePill(text: notice, lasts: model.driving ? 12 : 5) { model.notice = nil }
+            }
+            onMap
+        }
+    }
+
+    private var onMap: some View {
         HStack(alignment: .bottom) {
             MapCredit()
             Spacer()
@@ -290,16 +299,46 @@ private struct PressedPlace: ViewModifier {
             let place = FoundPlace(
                 name: spot.text, detail: "", point: spot, awayM: nil, isStreet: false, approximate: false)
             Button(L("place_drive")) { Task { await model.routes(to: place) } }
-            if model.planner.plan?.takesStops == true {
+            if model.plan?.takesStops == true {
                 Button(L("stop_add_here")) { Task { await model.addStop(place) } }
             }
-            Button(L("save")) { model.save(place) }
-            Button(L("place_set_home")) { model.save(place, as: .home) }
-            Button(L("place_set_work")) { model.save(place, as: .work) }
+            Button(L("save")) { save(place, nil) }
+            Button(L("place_set_home")) { save(place, .home) }
+            Button(L("place_set_work")) { save(place, .work) }
             Button(L("refused_list_never_here"), role: .destructive) { Task { await model.avoid(spot: spot) } }
             Button(L("cancel"), role: .cancel) {}
         } message: {
             Text($0.text)
+        }
+    }
+
+    private func save(_ place: FoundPlace, _ mark: PlaceMark?) {
+        if model.save(place, as: mark) { model.notice = "\(mark?.text ?? L("saved_places")): \(place.name)" }
+    }
+}
+
+/// What was done, or has to be known. It goes by itself, or at a touch.
+private struct NoticePill: View {
+    let text: String
+    let lasts: Int
+    let close: () -> Void
+
+    var body: some View {
+        Button(action: close) {
+            Label(text, systemImage: "info.circle.fill")
+                .font(.headline)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 44)
+                .foregroundStyle(.white)
+                .background(Palette.navy, in: .rect(cornerRadius: 22))
+                .shadow(color: .black.opacity(0.2), radius: 5, y: 2)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(L("close"))
+        .task(id: text) {
+            AccessibilityNotification.Announcement(text).post()
+            do { try await Task.sleep(for: .seconds(lasts)) } catch { return }
+            close()
         }
     }
 }

@@ -44,13 +44,14 @@ struct PlacesSheet: View {
                 }
             }
         }
+        .problems(model)
     }
 
     private func pick(_ place: FoundPlace) {
         switch purpose {
         case .go: Task { await model.routes(to: place) }
         case .stop: Task { await model.addStop(place) }
-        case .save(let mark): model.save(place, as: mark)
+        case .save(let mark): guard model.save(place, as: mark) else { return }
         }
         dismiss()
     }
@@ -61,6 +62,11 @@ struct PlacesSheet: View {
             Button(L("save"), systemImage: "star") { model.save(place) }
             Button(L("place_set_home"), systemImage: "house") { model.save(place, as: .home) }
             Button(L("place_set_work"), systemImage: "briefcase") { model.save(place, as: .work) }
+            // Also the way there for who cannot press and hold the map.
+            Button(L("refused_list_never_here"), systemImage: "nosign", role: .destructive) {
+                dismiss()
+                Task { await model.avoid(spot: place.point) }
+            }
         } label: {
             if let kept = model.saved.all.first(where: { $0.point == place.point }) {
                 Image(systemName: kept.mark?.symbol ?? "star.fill").font(.title3).frame(width: 44, height: 48)
@@ -129,8 +135,8 @@ private struct WayCard: View {
                 Text(way.reason?.text ?? L("reason_other")).font(.subheadline.weight(.semibold))
                 Text(Shown.duration(way.choice.timeS)).font(.title3.bold()).monospacedDigit()
                 Text(facts).font(.footnote).foregroundStyle(.secondary)
-                if let avoided = way.choice.stillAlong.first {
-                    Label(L("blocked_ways_through", avoided.street), systemImage: "exclamationmark.triangle.fill")
+                if let street = way.avoidedStreet {
+                    Label(L("blocked_ways_through", street), systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
                 }
             }

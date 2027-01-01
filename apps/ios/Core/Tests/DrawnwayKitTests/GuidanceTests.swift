@@ -82,7 +82,7 @@ struct GuidanceTests {
     }
 
     /// From where the driver stands off the route to where the museum is.
-    private static let again = """
+    private nonisolated static let again = """
         {"trip":{"legs":[{"shape":"\(Services.shape([(48.8509, 2.3530), (48.87, 2.3530), (48.87, 2.35)]))",
         "summary":{"time":200,"length":2.4}}],"summary":{"time":200,"length":2.4}}}
         """
@@ -151,6 +151,28 @@ struct GuidanceTests {
         try await leave(model)
         try await wait(model) { model.drive?.wayBack == true }
         #expect(!model.wayBack.path.isEmpty)
+        model.stop()
+    }
+
+    @Test func aNewRouteThroughAnAvoidedPlaceIsBetterThanNoneAndIsTold() async throws {
+        let model = try corner.model(
+            positions: positions,
+            service: RoadService(between: 0) { request in
+                guard request.httpMethod == "POST" else { return (Data(Services.found.utf8), 200) }
+                let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+                if body.contains("exclude_locations") { return (Data(#"{"error_code":442}"#.utf8), 400) }
+                return (Data((body.contains("2.353") ? Self.again : Services.twoWays).utf8), 200)
+            })
+        try await toTheMuseum(model)
+        let first = model.route?.info.load
+        // Put on the list on the way, where it changes no offer.
+        await model.go()
+        await model.avoid(spot: away)
+        model.notice = nil
+        try await leave(model, to: { model.route?.info.load != first })
+        try await wait(model) { model.notice != nil }
+        #expect(model.notice == L("blocked_ways"))
+        #expect(model.route?.info.load != first && model.driving)
         model.stop()
     }
 

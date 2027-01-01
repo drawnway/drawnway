@@ -90,10 +90,17 @@ struct RoutePanel: View {
                 Spacer(minLength: 8)
                 RoundButton(text: L("close"), symbol: "xmark") { model.closeRoute() }
             }
+            // Closing stays possible while something is calculated. A start would leave it out.
+            choices.disabled(model.busy)
+        }
+    }
+
+    private var choices: some View {
+        VStack(alignment: .leading, spacing: 14) {
             if model.planner.ways.count > 1 { WayPicker(model: model) }
-            if let avoided = model.planner.way?.choice.stillAlong.first {
+            if let street = model.planner.way?.avoidedStreet {
                 VStack(alignment: .leading, spacing: 2) {
-                    Label(L("blocked_ways_through", avoided.street), systemImage: "exclamationmark.triangle.fill")
+                    Label(L("blocked_ways_through", street), systemImage: "exclamationmark.triangle.fill")
                         .font(.subheadline.weight(.semibold))
                     Text(L("avoid_street_still")).font(.footnote).foregroundStyle(.secondary)
                 }
@@ -114,7 +121,6 @@ struct RoutePanel: View {
                 .accessibilityAddTraits(route.reversed ? .isSelected : [])
             }
         }
-        .disabled(model.loading)
     }
 
     private var facts: String {
@@ -211,15 +217,27 @@ extension Binding {
 
 extension View {
     /// What went wrong, told once, with the way to the settings of the phone where that helps.
-    func problems(_ model: DriveModel) -> some View { modifier(Problems(model: model)) }
+    /// Not by a screen that is under another: it could not show it.
+    func problems(_ model: DriveModel, covered: Bool = false) -> some View {
+        modifier(Problems(model: model, covered: covered))
+    }
 }
 
 private struct Problems: ViewModifier {
-    @Bindable var model: DriveModel
+    let model: DriveModel
+    let covered: Bool
     @Environment(\.openURL) private var openURL
 
+    private var shows: Binding<Bool> {
+        Binding {
+            model.problem != nil && !covered
+        } set: {
+            if !$0, !covered { model.problem = nil }
+        }
+    }
+
     func body(content: Content) -> some View {
-        content.alert(model.problem ?? "", isPresented: .present($model.problem)) {
+        content.alert(model.problem ?? "", isPresented: shows) {
             #if os(iOS)
                 if model.needsSettings, let settings = URL(string: UIApplication.openSettingsURLString) {
                     Button(L("open_app_settings")) {

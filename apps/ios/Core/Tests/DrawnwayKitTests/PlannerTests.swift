@@ -289,7 +289,9 @@ struct PlannerTests {
         await planner.routes(of: Plan(destination: place), from: here, options: options)
         // A second search that does not end at once when it is cancelled.
         let (ends, end) = AsyncStream.makeStream(of: Void.self)
-        await services.before { _ in await Task.detached { for await _ in ends { break } }.value }
+        await services.before { request in
+            if request.httpMethod == "GET" { await Task.detached { for await _ in ends { break } }.value }
+        }
         let search = Task { await planner.search(near: nil) }
         while !planner.searching { try await Task.sleep(for: .milliseconds(1)) }
         var elsewhere = place

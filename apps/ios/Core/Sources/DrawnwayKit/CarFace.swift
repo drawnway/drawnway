@@ -101,7 +101,7 @@ extension DriveModel {
             return .arrived(title: L("arrived"), text: text)
         }
         // Another way being read leaves the offer where it is, or it would blink at each choice.
-        if busy, route == nil || planner.calculating { return .busy }
+        if busy, route == nil || calculating { return .busy }
         if let route { return .offer(carOffer(route)) }
         return .home
     }
@@ -155,14 +155,19 @@ extension DriveModel {
             needsSettings = false
             wayBack.dismiss()
         }
-        return problem ?? wayBack.problem?.text
+        if let trouble = problem ?? wayBack.problem?.text { return trouble }
+        guard driving, let notice else { return nil }
+        self.notice = nil
+        return notice
     }
 
     private func carOffer(_ route: OpenRoute) -> CarOffer {
         let units = settings.units
         let ways = planner.ways.map { way in
-            let facts = "\(Shown.duration(way.choice.timeS)) · \(Shown.distance(way.choice.lengthM, units))"
-            return CarOffer.Option(id: way.id, summary: way.reason?.text ?? L("reason_other"), facts: facts)
+            var facts = [Shown.duration(way.choice.timeS), Shown.distance(way.choice.lengthM, units)]
+            if let street = way.avoidedStreet { facts.append(L("blocked_ways_through", street)) }
+            return CarOffer.Option(
+                id: way.id, summary: way.reason?.text ?? L("reason_other"), facts: facts.joined(separator: " · "))
         }
         let only = CarOffer.Option(id: 0, summary: route.name, facts: Shown.distance(route.info.lengthM, units))
         return CarOffer(

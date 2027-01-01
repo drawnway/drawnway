@@ -102,6 +102,10 @@ internal fun List<RefusedEntry>.spots(): List<KeptSpot> =
 /** The whole streets of the list that are switched on. One refused only in part is not among them. */
 internal fun List<RefusedEntry>.wholeStreets(): List<AvoidedStreet> = filter { it.enabled }.mapNotNull { it.wholeStreet() }
 
+/** The entries switched on that refuse only a part of a street. */
+internal fun List<RefusedEntry>.partsOfStreets(): List<RefusedEntry> =
+    filter { it.enabled && (it.place as? RefusedPlace.Street)?.stretch != null }
+
 private fun RefusedEntry.wholeStreet(): AvoidedStreet? =
     (place as? RefusedPlace.Street)
         ?.takeIf { it.stretch == null }

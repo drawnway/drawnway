@@ -281,7 +281,9 @@ internal class WayBackChoices(
 
 internal fun UiState.wayBackChoices(): WayBackChoices {
     val entries = refusedNow()
-    return WayBackChoices(preferences.routeOptions, KeptOff(entries.spots().map { it.point }, entries.wholeStreets()), entries)
+    // With no point nothing more is kept off for a part. Its name makes the answer name the roads.
+    val parts = entries.partsOfStreets().mapNotNull { it.name }.map { AvoidedStreet(it, emptyList(), emptyList()) }
+    return WayBackChoices(preferences.routeOptions, KeptOff(entries.spots().map { it.point }, entries.wholeStreets() + parts), entries)
 }
 
 /** Keeps nothing off. A request with it asks for the names of the roads, by which an avoided street on the way is told. */
@@ -298,21 +300,22 @@ private val nativeRead =
     WayBackRead(
         line = { bytes -> quietly { roadLeg(bytes.direct()) }.orEmpty() },
         choice = { bytes, asked ->
-            quietly { roadChoices(bytes.direct(), "", emptyList(), asked.off.streets, asked.options) }?.firstOrNull()
+            val parts = asked.refused.partsOfStreets()
+            quietly { roadChoices(bytes.direct(), "", emptyList(), asked.off.streets, asked.options, parts) }?.firstOrNull()
         },
     )
 
-/** What the driver avoids on the way of an answer: the places by its line, and the whole streets by their names. */
+/** What the driver avoids on the way of an answer: the places by its line, and the streets by their names. */
 internal fun OffRefused.enteredBy(
     answer: ByteArray,
     asked: WayBackChoices,
     read: WayBackRead = nativeRead,
 ): List<Entered> {
-    val places = entered(read.line(answer))
     val streets = asked.off.streets
-    if (streets.isEmpty()) return places
-    val along = read.choice(answer, asked)?.let { asked.refused.along(it, streets) }.orEmpty()
-    return (places + along).distinct()
+    val byName = streets.isNotEmpty() || asked.refused.partsOfStreets().isNotEmpty()
+    val choice = if (byName) read.choice(answer, asked) else null
+    if (choice == null) return entered(read.line(answer))
+    return (entered(read.line(answer)) + named(choice.refusedParts) + asked.refused.along(choice, streets)).distinct()
 }
 
 internal fun nativeWayBackCore(

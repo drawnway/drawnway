@@ -8,6 +8,7 @@ import app.drawnway.core.ProblemKind
 import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RefusedPlace
 import app.drawnway.core.RoadChoice
+import app.drawnway.core.RouteProblem
 import app.drawnway.core.StreetStretch
 import app.drawnway.nav.RoadAnswer
 import app.drawnway.nav.RoadProblem
@@ -59,6 +60,27 @@ class WayBackAskTest {
 
         assertEquals(listOf(Entered(ProblemKind.REFUSED_STREET, "High Street", 1u)), met(way.stillAlong))
         assertEquals(emptyList<Entered>(), met(emptyList()))
+    }
+
+    @Test
+    fun `a part of a street on the way back is told and its road asked for by name`() {
+        val (here, there) = Point(1.0, 1.0) to Point(1.0, 1.01)
+        val part = RefusedPlace.Street(points = listOf(here), stretch = listOf(here, there), oneWay = false)
+        val entry = RefusedEntry(1u, "High Street", true, part)
+        val met = RouteProblem(ProblemKind.REFUSED_STREET, 0.0, 100.0, here, "High Street", listOf(here, there), 1u)
+        val way = RoadChoice(ByteArray(0), listOf(here, there), 60.0, 100.0, false, false, emptyList(), refusedParts = listOf(met))
+        val told = { list: RefusedEntry ->
+            val asked = UiState(refused = listOf(list)).wayBackChoices()
+            val off = OffRefused({ listOf(list) }, find = { _, _ -> emptyList() })
+            asked.off.streets to off.enteredBy(byteArrayOf(), asked, WayBackRead({ emptyList() }, { _, _ -> way }))
+        }
+
+        val byName = AvoidedStreet("High Street", emptyList(), emptyList())
+        assertEquals(listOf(byName) to listOf(Entered(ProblemKind.REFUSED_STREET, "High Street", 1u)), told(entry))
+        // A road with no name cannot be asked for, and is known by where it lies.
+        val unnamed = entry.copy(name = null)
+        assertEquals(1u, told(unnamed).second.single().refused)
+        assertEquals(emptyList<AvoidedStreet>(), told(unnamed).first)
     }
 
     @Test

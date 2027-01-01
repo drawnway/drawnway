@@ -6,6 +6,7 @@ import app.drawnway.core.Point
 import app.drawnway.core.ProblemKind
 import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RefusedException
+import app.drawnway.core.RoadChoice
 import app.drawnway.core.RouteProblem
 import app.drawnway.core.keepOffRefused
 import app.drawnway.core.routeCheckKept
@@ -25,7 +26,8 @@ data class Entered(
 
 /**
  * Keeps road requests off what the driver refuses, and says what an answer still runs into. Only
- * spots and areas can be looked for on the device: a street needs the names of the roads.
+ * spots and areas can be looked for by the line alone: a street needs the names of the roads, which
+ * come with a [RoadChoice].
  */
 internal class OffRefused(
     /** The entries in force now. */
@@ -53,10 +55,17 @@ internal class OffRefused(
     }
 
     /** What the route of this file runs into. */
-    fun entered(gpx: ByteArray): List<Entered> {
+    fun entered(gpx: ByteArray): List<Entered> = named(stretches(gpx))
+
+    fun entered(choice: RoadChoice): List<Entered> = named(stretches(choice))
+
+    fun named(problems: List<RouteProblem>): List<Entered> {
         val names = refused().associate { it.id to it.name }
-        return stretches(gpx).map { Entered(it.kind, names[it.refused] ?: it.road, it.refused) }.distinct()
+        return problems.map { Entered(it.kind, names[it.refused] ?: it.road, it.refused) }.distinct()
     }
+
+    /** The same of a calculated route, with the parts of streets too. */
+    fun stretches(choice: RoadChoice): List<RouteProblem> = stretches(choice.gpx) + choice.refusedParts
 
     /** The parts of the route of this file on what is refused, to be marked on the map. */
     fun stretches(gpx: ByteArray): List<RouteProblem> {

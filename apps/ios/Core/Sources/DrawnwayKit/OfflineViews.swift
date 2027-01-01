@@ -168,6 +168,8 @@ struct OfflinePage: View {
                 Image(systemName: "trash").frame(width: 44, height: 44).contentShape(.rect)
             }
             .buttonStyle(.borderless)
+            // What is being made would come back after it.
+            .disabled(maps.share != nil)
             .accessibilityLabel(L("offline_delete", entry.name))
         }
     }

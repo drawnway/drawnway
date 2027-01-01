@@ -191,7 +191,10 @@ final class Marker {
 extension DriveModel {
     /// Begins to mark something on the map, unless the list has no room for it.
     func mark(_ kind: Marking.Kind, at place: Point? = nil) {
-        guard !driving, changing({ () throws(AvoidTrouble) in try avoided.room(forArea: kind != .stretch) }) else {
+        // The touches of the map are those of the drawing.
+        guard !driving, drawer == nil,
+            changing({ () throws(AvoidTrouble) in try avoided.room(forArea: kind != .stretch) })
+        else {
             return
         }
         marker = Marker(Marking(kind, at: place)) { [planner] from, to, oneWay throws(MarkTrouble) in

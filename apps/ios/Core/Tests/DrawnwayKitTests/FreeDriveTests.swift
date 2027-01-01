@@ -108,6 +108,22 @@ struct FreeDriveTests {
         #expect(model.drawer?.incomplete == true && (model.drawer?.lengthM ?? 0) > 1000)
     }
 
+    /// The driver went on at once without a route, while the end of the recorded one was still written.
+    @Test func aDriveToBeCompletedComesUpAfterAnotherWithNoRoute() async throws {
+        let model = try corner.model(positions: positions)
+        await model.driveFreely(recording: true)
+        drive(0...60)
+        for _ in 0..<60 { _ = corner.clock.step() }
+        drive(200...260)
+        model.stop()
+        await model.driveFreely()
+        await model.recorded()
+        #expect(model.driving && model.drawer == nil)
+        model.stop()
+        for _ in 0..<1000 where model.drawer == nil { try await Task.sleep(for: .milliseconds(2)) }
+        #expect(model.drawer?.incomplete == true)
+    }
+
     /// The core gives up a way in very many pieces. What it still has of it is shown.
     @Test func aDriveInVeryManyPiecesIsNotThrownAway() async throws {
         let model = try corner.model(positions: positions)

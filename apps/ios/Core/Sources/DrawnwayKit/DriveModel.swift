@@ -74,6 +74,8 @@ public final class DriveModel {
     /// What was found wrong on the open route, and what was made of it.
     var checked: CheckedRoute?
     var correction = Correction.none
+    /// What the last way around was asked for.
+    @ObservationIgnored var tried: [Told] = []
     var beside = Beside()
     /// The look at the open route: first with what the phone has, then with what had to be asked for.
     @ObservationIgnored var looking: Task<Void, Never>?
@@ -488,16 +490,14 @@ public final class DriveModel {
         // What the driver starts with is not changed any more.
         planner.stopLooking()
         // A trip that goes on was let go when it began.
-        if !takingUp {
-            lookAtRoute()
-            await seen()
-            guard !driving, !busy, route?.info.load == asked else { return }
-        }
+        if !takingUp { guard await stillGood(asked) else { return } }
         guard takingUp || mayStart else {
             problem = forbidden.text
             return
         }
         guard await mayLocate(), route?.info.load == asked else { return }
+        // A street may have closed while the question was open.
+        if !takingUp { guard await stillGood(asked) else { return } }
         await keepWay()
         // Only the route the driver pressed Start on.
         guard let route, route.info.load == asked else { return }
@@ -519,6 +519,18 @@ public final class DriveModel {
         } catch {
             problem = L("error_navigation_start")
         }
+    }
+
+    /// Holds the line the driver starts with against what the phone knows now. A line that went around what
+    /// was closed on another day gives way to the one that was brought, and is started by another tap.
+    private func stillGood(_ asked: UInt64) async -> Bool {
+        if let route, route.corrected, fixed == nil, let kept = route.kept {
+            await open(kept, reversed: route.reversed)
+            return false
+        }
+        lookAtRoute()
+        await seen()
+        return !driving && !busy && route?.info.load == asked
     }
 
     /// A calculated route about to be driven is kept, to go on with it if the system closes the app.
@@ -685,6 +697,7 @@ public final class DriveModel {
         record(core.tripTotals(), lastSeen: lastSeen)
         end()
         if free.on { endFreely(free, seen: seen) }
+        if recordedWaits { Task { await showRecorded() } }
     }
 
     func pause() { take(core.pauseTrip(nowMs: now())) }
@@ -847,7 +860,8 @@ public final class DriveModel {
     /// Kept with the route, which may have become a kept one only after they were found.
     private func keepLimits() async {
         guard let known, let route, known.load == route.info.load, let id = route.sameKept?.id else { return }
-        await shelf.keep(limits: known.limits, of: id, reversed: route.reversed, corrected: route.corrected)
+        await shelf.keep(
+            limits: known.limits, under: route.file, of: id, reversed: route.reversed, corrected: route.corrected)
     }
 
     /// What is known of the roads under the route of a load.

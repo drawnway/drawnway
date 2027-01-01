@@ -17,7 +17,7 @@ struct AvoidedPage: View {
             part(L("refused_list_areas")) { if case .area = $0 { true } else { false } }
             Section {
                 Button(L("avoid_street"), systemImage: "plus", action: addStreet).frame(minHeight: 44)
-                if !model.driving {
+                if !model.driving, model.drawer == nil {
                     Button(
                         L("refused_list_add_stretch"), systemImage: "point.topleft.down.to.point.bottomright.curvepath"
                     ) {

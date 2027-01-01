@@ -130,6 +130,18 @@ struct DrawingTests {
         #expect(drawing.trace.takesStops)
     }
 
+    /// Its end was marked too, and becomes one more stop on the way when the route goes on.
+    @Test(arguments: [false, true])
+    func aLongerRouteHasNoMoreStopsThanTheMost(_ byHand: Bool) {
+        var drawing = Drawing()
+        for index in 0..<10 { drawing.add(at(48.85 + Double(index) * 0.001)) }
+        drawing.toggleStop(9)
+        for index in 1...8 { drawing.toggleStop(index) }
+        if byHand { drawing.addByHand([at(48.86), at(48.87)]) } else { drawing.add(at(48.87)) }
+        #expect(drawing.trace.spots.dropFirst().dropLast().count(where: \.stop) == Trace.mostStops)
+        #expect(drawing.trace.spots.map(\.stop) == [false] + Array(repeating: true, count: 8) + [false, false])
+    }
+
     @Test func stepsGoRoundThePoints() {
         var drawing = drawn
         drawing.selectNext(by: -1)
@@ -290,6 +302,39 @@ struct DrawerTests {
         #expect(again.drawer?.source?.id == mine.id)
         await again.saveDrawing(as: "Longer")
         #expect(Set(again.routes.map(\.name)).isSuperset(of: ["Mine", "Longer"]))
+    }
+
+    @Test func whatNobodyAnsweredForIsStillKnownAfterTheAppWasClosed() async throws {
+        let services = Services()
+        await services.before { _ in throw URLError(.notConnectedToInternet) }
+        let drawer = try await draw(try model(services.service))
+        #expect(drawer.drawing.unanswered)
+        await drawer.drafted()
+        let again = try model()
+        await again.restoreDrawing()
+        let back = try #require(again.drawer)
+        #expect(back.drawing.unanswered)
+        back.edit { $0.askAgain() }
+        await back.solved()
+        #expect(!back.drawing.unanswered && back.drawing.whole)
+    }
+
+    @Test func aDrawingTakenBackDoesNotComeBack() async throws {
+        let model = try model()
+        let drawer = try await draw(model)
+        await drawer.drafted()
+        #expect(await model.shelf.draft() != nil)
+        drawer.edit { $0.undo() }
+        await drawer.drafted()
+        #expect(await model.shelf.draft() == nil)
+    }
+
+    /// The touches of the map are those of the drawing.
+    @Test func nothingIsMarkedOverADrawing() async throws {
+        let model = try model()
+        _ = try await draw(model)
+        model.mark(.stretch)
+        #expect(model.marker == nil && model.drawer != nil)
     }
 
     @Test func aFullRouteMakesRoomForTheWayToIt() {

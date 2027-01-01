@@ -237,6 +237,7 @@ extension DriveModel {
     /// Keeps the way just driven as a route, and opens it.
     func keepDrivenWay() async {
         guard !driving, !busy, let way = drivenWay else { return }
+        let asked = request
         drivenWay = nil
         let moment = Date().formatted(date: .abbreviated, time: .shortened)
         guard let kept = await keepWay(way, name: L("record_name", moment)) else {
@@ -244,7 +245,8 @@ extension DriveModel {
             if !driving, drivenWay == nil { drivenWay = way }
             return
         }
-        if !driving, !busy, drawer == nil { await open(kept) }
+        // What the driver went on to meanwhile comes first. The route is in the list.
+        if asked == request, !driving, !busy, drawer == nil { await open(kept) } else { notice = L("driven_kept") }
     }
 
     private static let freeLog = Logger(subsystem: "app.drawnway", category: "free")

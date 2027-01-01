@@ -8,6 +8,8 @@ struct Draft: Codable, Sendable {
     let name: String
     /// The legs still to find a road for.
     let waiting: Set<Int>
+    /// Those straight only because nobody answered. Nothing in a draft of before this was told.
+    let unanswered: Set<Int>?
     /// The kept route it was made from.
     let from: UUID?
     /// The way of a drive with stretches that no GPS saw. Nothing in a draft of before this was told.
@@ -19,6 +21,7 @@ struct Draft: Codable, Sendable {
         file = try await Task.detached { try plannedRouteFile(plan: drawing.plan(named: name), before: nil) }.value
         let legs = drawing.trace.legs
         (self.name, waiting, self.from) = (name, Set(legs.indices.filter { legs[$0].isWaiting }), from)
+        unanswered = Set(legs.indices.filter { legs[$0].isUnanswered })
         (self.copies, self.incomplete) = (copies, incomplete)
     }
 }
@@ -62,7 +65,7 @@ final class Drawer: Identifiable {
     let incomplete: Bool
 
     @ObservationIgnored private let ask: (LegRequest) async -> LegAnswer
-    @ObservationIgnored private let keep: (Draft) async -> Void
+    @ObservationIgnored private let keep: (Draft?) async -> Void
     @ObservationIgnored private let draftAfter: Duration
     @ObservationIgnored private var solving: Task<Void, Never>?
     @ObservationIgnored private var drafting: Task<Void, Never>?
@@ -71,7 +74,7 @@ final class Drawer: Identifiable {
     init(
         _ drawing: Drawing = Drawing(), source: Source? = nil, name: String = "", restored: Bool = false,
         incomplete: Bool = false, draftAfter: Duration, ask: @escaping (LegRequest) async -> LegAnswer,
-        keep: @escaping (Draft) async -> Void
+        keep: @escaping (Draft?) async -> Void
     ) {
         self.drawing = drawing
         lengthM = drawing.trace.lengthM
@@ -117,9 +120,10 @@ final class Drawer: Identifiable {
     /// A moment after the last change, so that a row of touches writes it once.
     private func keepDraft() {
         drafting?.cancel()
-        guard drawing.trace.spots.count > 1 else { return }
         drafting = Task {
             do { try await Task.sleep(for: draftAfter) } catch { return }
+            // One point is no route, and what was kept before is not what is drawn now.
+            guard drawing.trace.spots.count > 1 else { return await keep(nil) }
             do {
                 let draft = try await Draft(
                     drawing, name: name, from: source?.id, copies: source?.replaces == false, incomplete: incomplete)
@@ -313,7 +317,8 @@ extension DriveModel {
         guard draftWaits, drawer == nil, !driving else { return }
         draftWaits = false
         drawer = makeDrawer(
-            Drawing(plan, waiting: draft.waiting), source: source, name: draft.name, restored: true,
+            Drawing(plan, waiting: draft.waiting, unanswered: draft.unanswered ?? []), source: source, name: draft.name,
+            restored: true,
             incomplete: draft.incomplete == true)
     }
 
@@ -375,6 +380,7 @@ extension DriveModel {
             drawing, source: source, name: name, restored: restored, incomplete: incomplete, draftAfter: second * 0.7,
             ask: { [planner, settings] in await planner.leg($0, options: settings.routeOptions) },
             keep: { [shelf] draft in
+                guard let draft else { return await shelf.forgetDraft() }
                 do {
                     try await shelf.keepDraft(draft)
                 } catch {

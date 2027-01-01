@@ -112,10 +112,13 @@ struct RouteCheckTests {
     private nonisolated static let sunday = Date(
         timeIntervalSince1970: 20_814 * 86_400 + 43_200 - Double(TimeZone.current.secondsFromGMT()))
 
-    private func model(_ streets: Streets, lookups: Bool = true, closed: String = "") throws -> DriveModel {
+    private func model(
+        _ streets: Streets, lookups: Bool = true, closed: String = "", _ positions: NoPositions = NoPositions()
+    )
+        throws -> DriveModel
+    {
         let settings = corner.settings
         settings.lookups = lookups
-        let positions = NoPositions()
         positions.place = Point(lat: 48.85, lng: 2.35)
         return try corner.model(
             settings, positions: positions, service: streets.service,
@@ -293,6 +296,50 @@ struct RouteCheckTests {
         model.clock = { Self.sunday }
         await model.go()
         #expect(!model.driving && model.problems.map(\.kind) == [.closedNow])
+    }
+
+    @Test func aStreetThatClosesWhileTheLocationIsAskedForIsFoundToo() async throws {
+        let positions = NoPositions()
+        positions.place = Point(lat: 48.85, lng: 2.35)
+        let model = try model(Streets(middle: Streets.fine), closed: Self.closedOnSundays, positions)
+        model.clock = { Self.sunday - 86_400 }
+        try await open(model)
+        positions.asked = { model.clock = { Self.sunday } }
+        await model.go()
+        #expect(!model.driving && model.forbidden == .first && model.problem == L("forbidden_first"))
+    }
+
+    /// It went around what was closed on Sunday. The line that was brought is good again.
+    @Test func aWayAroundOfAnotherDayIsNotDriven() async throws {
+        let model = try model(Streets(middle: Streets.fine), closed: Self.closedOnSundays)
+        model.clock = { Self.sunday }
+        try await open(model)
+        await model.goAround([])
+        await looked(model)
+        #expect(model.route?.corrected == true)
+        model.clock = { Self.sunday + 86_400 }
+        await model.go()
+        #expect(!model.driving && model.route?.corrected == false)
+        await looked(model)
+        await model.go()
+        #expect(model.driving)
+        model.stop()
+    }
+
+    @Test func whatClosesAfterNoWayWasFoundIsAskedAboutAnew() async throws {
+        let model = try model(Streets(.none), closed: Self.closedOnSundays)
+        model.clock = { Self.sunday - 86_400 }
+        try await open(model)
+        await model.goAround([])
+        model.lookAtRoute()
+        await model.looked()
+        // The same as before: the driver was told, and may go.
+        #expect(model.correction == .noneFound && model.mayStart)
+        model.clock = { Self.sunday }
+        model.lookAtRoute()
+        await model.looked()
+        #expect(model.correction == .none && !model.mayStart)
+        #expect(model.question.contains { $0.kind == .closedNow })
     }
 
     @Test func aNewSpotOnACorrectedLineIsAskedAboutWithNoLookups() async throws {
@@ -554,7 +601,9 @@ struct RouteCheckTests {
         let first = try model(streets)
         try await open(first)
         let id = try #require(first.route?.kept?.id)
-        await first.shelf.keep(rules: "of another line", of: id, reversed: false, corrected: false)
+        await first.shelf.keep(
+            rules: "of another line", under: try Data(contentsOf: corner.file()), of: id, reversed: false,
+            corrected: false)
         let again = try model(streets)
         try await open(again)
         #expect(again.problems.map(\.kind) == [.bannedTurn])

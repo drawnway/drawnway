@@ -79,7 +79,11 @@ actor RouteShelf {
         _ bytes: Data, name: String, info: RouteInfo, searched: Searched?, parksFor: Searched? = nil, sparing: UUID?
     ) throws -> KeptRoute {
         var routes = try routes()
-        if let same = routes.first(where: { (try? Data(contentsOf: path($0.id))) == bytes }) { return same }
+        // Two places can share a car park, and the way to it is then the same.
+        let same = routes.first { one in
+            (searched == nil || one.parksFor == parksFor) && (try? Data(contentsOf: path(one.id))) == bytes
+        }
+        if let same { return same }
         let older = routes.filter { one in
             guard let searched, let before = one.searched else { return false }
             return one.id != sparing && before.isSame(as: searched)
@@ -109,12 +113,22 @@ actor RouteShelf {
     func replace(_ id: UUID, with bytes: Data, name: String, info: RouteInfo) throws -> KeptRoute {
         var routes = try routes()
         guard let at = routes.firstIndex(where: { $0.id == id }) else { throw ShelfError.gone }
-        try bytes.write(to: path(id), options: .atomic)
-        forgetBeside(of: id)
+        // Whatever fails for want of room fails before the route of before is touched.
+        let fresh = folder.appending(path: "\(id.uuidString).new")
+        defer { try? FileManager.default.removeItem(at: fresh) }
+        try bytes.write(to: fresh)
+        let before = routes
         routes[at] = KeptRoute(
             id: id, name: Self.free(name, among: routes.filter { $0.id != id }.map(\.name)), keptAt: routes[at].keptAt,
             lengthM: info.lengthM, turns: Int(info.turns))
         try write(routes)
+        do {
+            _ = try FileManager.default.replaceItemAt(path(id), withItemAt: fresh)
+        } catch {
+            try? write(before)
+            throw error
+        }
+        forgetBeside(of: id)
         return routes[at]
     }
 
@@ -158,10 +172,14 @@ actor RouteShelf {
     }
 
     /// Losing them costs only another question to the service.
-    func keep(limits: Data, of id: UUID, reversed: Bool, corrected: Bool = false) {
-        // The route may have been deleted while the service answered.
-        guard FileManager.default.fileExists(atPath: path(id).path) else { return }
+    func keep(limits: Data, under line: Data, of id: UUID, reversed: Bool, corrected: Bool = false) {
+        guard isStill(line, id, reversed, corrected) else { return }
         try? limits.write(to: limitsPath(id, reversed, corrected), options: .atomic)
+    }
+
+    /// The route may have been deleted or changed while the service answered about its `line`.
+    private func isStill(_ line: Data, _ id: UUID, _ reversed: Bool, _ corrected: Bool) -> Bool {
+        line == (corrected ? beside(id, reversed: reversed).corrected?.gpx : try? file(of: id))
     }
 
     /// The banned turns along a route, as the core wrote them.
@@ -170,9 +188,8 @@ actor RouteShelf {
     }
 
     /// Losing them costs only another question to the service.
-    func keep(rules: String, of id: UUID, reversed: Bool, corrected: Bool) {
-        // The route may have been deleted while the service answered.
-        guard FileManager.default.fileExists(atPath: path(id).path) else { return }
+    func keep(rules: String, under line: Data, of id: UUID, reversed: Bool, corrected: Bool) {
+        guard isStill(line, id, reversed, corrected) else { return }
         try? Data(rules.utf8).write(to: rulesPath(id, reversed, corrected), options: .atomic)
     }
 

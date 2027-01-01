@@ -286,7 +286,8 @@ extension DriveModel {
 
     private func keepRules() async {
         guard let turns, let route, turns.load == route.info.load, let id = route.sameKept?.id else { return }
-        await shelf.keep(rules: turns.text, of: id, reversed: route.reversed, corrected: route.corrected)
+        await shelf.keep(
+            rules: turns.text, under: route.file, of: id, reversed: route.reversed, corrected: route.corrected)
     }
 
     /// Nothing when no map service answers, or its answer cannot be read.
@@ -349,6 +350,12 @@ extension DriveModel {
         // A line the router calculated follows the roads already.
         if route.kept?.searched != nil, !route.corrected { found.problems.removeAll { !$0.comesLater } }
         checked = CheckedRoute(load: load, found: found)
+        // The answer of before does not speak of what closed since.
+        switch correction {
+        case .noneFound, .failed:
+            if !forbiddenOnes.allSatisfy({ one in tried.contains { $0.isAbout(one) } }) { correction = .none }
+        case .none, .asking: break
+        }
         warn(load, found.problems.map(\.warned))
         if whole, found.roadsChecked, route.corrected, beside.corrected?.left == nil {
             beside.corrected?.left = found.problems.map(Told.init)
@@ -362,6 +369,7 @@ extension DriveModel {
     /// neither stays as drawn.
     func goAround(_ chosen: [RouteProblem]) async {
         guard let route, !driving, !busy else { return }
+        tried = problems.map(Told.init)
         // The way around is kept beside the route, and a route that could not be kept has no place for it.
         guard route.kept != nil else {
             correction = .failed(L("error_library"))

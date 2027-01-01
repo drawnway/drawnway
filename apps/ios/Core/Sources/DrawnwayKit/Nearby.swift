@@ -78,6 +78,8 @@ final class Nearby {
     @ObservationIgnored private let core: Core
     @ObservationIgnored private let service: RoadService
     @ObservationIgnored private let folder: URL
+    /// How often a route was let go: a list asked for before then may be of it.
+    @ObservationIgnored private var forgotten = 0
     @ObservationIgnored private var work: Task<Void, Never>?
 
     private nonisolated static let freshFor: TimeInterval = 7 * 24 * 60 * 60
@@ -124,6 +126,7 @@ final class Nearby {
 
     /// Nothing when the list could not be had.
     private func find(_ ask: Ask, _ now: Date) async -> Found? {
+        let gone = forgotten
         let file = ask.key.map { folder.appending(path: "\($0).\(ask.target.rawValue)") }
         if let file, let old = await Self.kept(file, now), ask.target == .destination || Self.serves(old.fromM, ask),
             let found = await Self.read(core, old.answer, ask, now)
@@ -141,7 +144,11 @@ final class Nearby {
             await Self.read(core, answer, ask, now).map { (answer, $0) }
         }
         if let (answer, found) = told {
-            if let file { await Self.keep(answer, from: ask.fromM, in: file, now) }
+            if let file, gone == forgotten {
+                await Self.keep(answer, from: ask.fromM, in: file, now)
+                // The route can have been changed while it was written.
+                if gone != forgotten { try? FileManager.default.removeItem(at: file) }
+            }
             return found
         }
         // The place search knows fewer car parks, and not what they cost. So it is not kept.
@@ -211,6 +218,7 @@ final class Nearby {
 
     /// The route is gone, and so is what was found beside it.
     func forget(_ id: UUID) {
+        forgotten += 1
         for back in ["", "-back"] {
             for target in NearbyTarget.allCases {
                 try? FileManager.default.removeItem(
@@ -222,7 +230,7 @@ final class Nearby {
 
 extension DriveModel {
     /// What is beside the open route, and never of another one.
-    var shownNearby: Nearby? { nearby.load == route?.info.load ? nearby : nil }
+    var shownNearby: Nearby? { route.flatMap { nearby.load == $0.info.load ? nearby : nil } }
 
     /// The place the route leads to. A line that was drawn or brought leads nowhere in particular.
     private var end: Point? {

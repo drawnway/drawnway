@@ -40,7 +40,8 @@ struct Trace: Equatable, Sendable {
     var legs: [DrawnLeg] = []
 
     var points: [Point] { spots.map(\.at) }
-    var takesStops: Bool { spots.dropFirst().dropLast().count(where: \.stop) < Self.mostStops }
+    fileprivate var stopsOnTheWay: Int { spots.dropFirst().dropLast().count(where: \.stop) }
+    var takesStops: Bool { stopsOnTheWay < Self.mostStops }
     /// Whether the route ends where it starts.
     var closed: Bool { spots.count > 1 && spots.first?.at == spots.last?.at }
 
@@ -342,6 +343,10 @@ struct Drawing: Equatable, Sendable {
             defer { next += 1 }
             return DrawnLeg(id: next, way: way)
         }
+        // A marked end that a longer route goes past is a stop on the way like the others.
+        while trace.stopsOnTheWay > Trace.mostStops, let last = trace.spots.dropLast().lastIndex(where: \.stop) {
+            trace.spots[last].stop = false
+        }
         nextLeg = next
         selected = select
         roadMissed = false
@@ -369,14 +374,14 @@ extension Drawing {
 
     /// The drawing a planned route was saved from. Every leg keeps its line: none is asked for again,
     /// but those that were `waiting` when a draft was kept.
-    init(_ plan: PlannedRoute, waiting: Set<Int> = []) {
+    init(_ plan: PlannedRoute, waiting: Set<Int> = [], unanswered: Set<Int> = []) {
         let legs = plan.legs.enumerated().map { index, leg in
             let way: DrawnLeg.Way =
                 switch leg.kind {
                 case _ where waiting.contains(index): .waiting
                 case .road: .road(leg.line, seconds: leg.timeS)
                 case .byHand: .byHand(leg.line)
-                case .straight: .straight()
+                case .straight: .straight(unanswered: unanswered.contains(index))
                 }
             return DrawnLeg(id: index, way: way, locked: leg.locked)
         }

@@ -11,6 +11,8 @@ private final class Listed: Sendable {
         var asked: [String] = []
         var down = false
         var noRoutes = false
+        /// What happens while the map services look.
+        var meanwhile: (@Sendable () async -> Void)?
         var places = #"{"amenity":"fuel","name":"Blue Pump","opening_hours":"24/7"}"#
     }
     let state = OSAllocatedUnfairLock(initialState: State())
@@ -33,6 +35,7 @@ private final class Listed: Sendable {
                 state.asked.append(question)
                 return (state.down, state.noRoutes, state.places)
             }
+            if question == "interpreter" { await state.withLock(\.meanwhile)?() }
             switch question {
             case "interpreter": return down ? (Data(), 504) : (Data(places(tags).utf8), 200)
             case "reverse":
@@ -105,6 +108,28 @@ struct NearbyTests {
         #expect(model.pinned == [places[0].position])
         await model.open(file: try corner.file("other", meters: 500))
         #expect(model.pinned.isEmpty && model.shownNearby == nil)
+    }
+
+    /// The route was changed while its list was on the way: the list is of the line of before.
+    @Test func aListOfALineThatChangedIsNotKept() async throws {
+        let model = try model()
+        await model.open(file: try corner.file())
+        let id = try #require(model.routes.first?.id)
+        listed.state.withLock { $0.meanwhile = { await model.nearby.forget(id) } }
+        _ = await look(model, for: .fuel)
+        listed.state.withLock { $0.meanwhile = nil }
+        model.nearby.close()
+        _ = await look(model, for: .fuel)
+        #expect(listed.asked.count(where: { $0 == "interpreter" }) == 2)
+    }
+
+    @Test func aListIsGoneWithItsRoute() async throws {
+        let model = try model()
+        await model.open(file: try corner.file())
+        model.offerNearby()
+        #expect(model.shownNearby != nil)
+        model.closeRoute()
+        #expect(model.shownNearby == nil)
     }
 
     @Test func aTripEndsAtTheCarParkAndStaysForThePlace() async throws {

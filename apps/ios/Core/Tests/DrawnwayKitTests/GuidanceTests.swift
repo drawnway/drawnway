@@ -381,6 +381,60 @@ struct GuidanceTests {
         model.stop()
     }
 
+    private func read(_ file: URL) async throws -> RouteInfo {
+        try await Task.detached {
+            try Core(languageTag: "en-US").loadRoute(bytes: Data(contentsOf: file), reversed: false)
+        }.value
+    }
+
+    @Test func twoPlacesWithOneCarParkAreTwoTrips() async throws {
+        let shelf = RouteShelf(folder: corner.folder.appending(path: "parks"))
+        let info = try await read(corner.file())
+        let way = Data("a".utf8)
+        let (museum, theater) = (
+            Searched(name: "Museum", lat: 48.87, lng: 2.35), Searched(name: "Theater", lat: 48.871, lng: 2.35)
+        )
+        _ = try await shelf.keepSearched(way, name: "Garage", info: info, parksFor: museum, sparing: nil)
+        let second = try await shelf.keepSearched(way, name: "Garage", info: info, parksFor: theater, sparing: nil)
+        #expect(second.parksFor == theater)
+        let same = try await shelf.keepSearched(way, name: "Garage", info: info, parksFor: theater, sparing: nil)
+        #expect(same == second)
+    }
+
+    /// The list cannot be written: the route of before is whole, with what was found beside it.
+    @Test func aChangeThatCannotBeKeptLeavesTheRouteAsItWas() async throws {
+        let folder = corner.folder.appending(path: "full")
+        let shelf = RouteShelf(folder: folder)
+        let info = try await read(corner.file())
+        let (old, new) = (Data("a".utf8), Data("b".utf8))
+        let kept = try await shelf.keep(old, name: "Work", info: info)
+        await shelf.keep(limits: old, under: old, of: kept.id, reversed: false)
+        let list = folder.appending(path: "routes.json")
+        // It can be read, and nothing can be put in its place.
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: list.path)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: list.path) }
+        await #expect(throws: (any Error).self) {
+            try await shelf.replace(kept.id, with: new, name: "Work", info: info)
+        }
+        #expect(try await shelf.file(of: kept.id) == old)
+        #expect(await shelf.limits(of: kept.id, reversed: false) == old)
+    }
+
+    @Test func whatIsLateIsNotKeptWithAChangedRoute() async throws {
+        let shelf = RouteShelf(folder: corner.folder.appending(path: "late"))
+        let info = try await read(corner.file())
+        let (old, new) = (Data("a".utf8), Data("b".utf8))
+        let id = try await shelf.keep(old, name: "Work", info: info).id
+        #expect(try await shelf.replace(id, with: new, name: "Work", info: info).id == id)
+        await shelf.keep(limits: old, under: old, of: id, reversed: false)
+        await shelf.keep(rules: "old", under: old, of: id, reversed: false, corrected: false)
+        #expect(await shelf.limits(of: id, reversed: false) == nil)
+        #expect(await shelf.rules(of: id, reversed: false, corrected: false) == nil)
+        await shelf.keep(limits: new, under: new, of: id, reversed: false)
+        #expect(await shelf.limits(of: id, reversed: false) == new)
+        #expect(try await shelf.file(of: id) == new)
+    }
+
     @Test func aRouteCalculatedAgainKeepsItsNumberedName() async throws {
         let shelf = RouteShelf(folder: corner.folder.appending(path: "numbered"))
         let info = try await Task.detached { [corner] in

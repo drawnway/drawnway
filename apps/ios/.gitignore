@@ -1,5 +1,8 @@
 .build/
 .swiftpm/
 build/
-# Written by tools/build_core.sh.
+xcuserdata/
+# Written by tools/build_core.sh and tools/share_resources.py.
 /Core/Sources/DrawnwayCore/DrawnwayCore.swift
+/Core/Sources/DrawnwayKit/Shared/
+/App/*.lproj/

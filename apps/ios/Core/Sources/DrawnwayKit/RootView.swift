@@ -1,0 +1,246 @@
+import Combine
+import DrawnwayCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Everything the map draws. The map itself belongs to the app, so that the rest runs without it.
+public struct MapScene: Equatable {
+    public var route: RouteInfo?
+    public var drive: DriveState?
+    public var marks: RoadMarks?
+    public var night = false
+    public var northUp = false
+    /// Where the phone is can be shown: the driver allowed it.
+    public var showsHere = false
+    /// Goes up each time the driver asks to see where they are.
+    public var hereAsked = 0
+    /// What of the map is under the cards at its edges, in points.
+    public var coveredTop = 0.0
+    public var coveredBottom = 0.0
+    public var coveredLeading = 0.0
+
+    public init() {}
+}
+
+/// The one screen of the app: the map, and over it what there is to do now.
+public struct RootView<Map: View>: View {
+    private let model: DriveModel
+    private let map: (MapScene, Binding<Bool>) -> Map
+    @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.verticalSizeClass) private var height
+    /// A file handed over before the Terms were agreed to.
+    @State private var waiting: URL?
+    @State private var following = true
+    @State private var picking = false
+    @State private var showsRoutes = false
+    @State private var showsSettings = false
+    @State private var top = 0.0
+    @State private var bottom = 0.0
+
+    /// `map` draws a scene. The binding says whether it follows the vehicle: a finger on the map ends it.
+    public init(model: DriveModel, @ViewBuilder map: @escaping (MapScene, Binding<Bool>) -> Map) {
+        self.model = model
+        self.map = map
+    }
+
+    public var body: some View {
+        content
+            .preferredColorScheme(chosenScheme)
+            .tint(Palette.tint(chosenScheme ?? systemScheme))
+            .task { await model.start() }
+            .onOpenURL { file in
+                if model.settings.hasAgreed { open(file) } else { waiting = file }
+            }
+            .onReceive(timeChanges) { _ in model.tellTime() }
+    }
+
+    @ViewBuilder private var content: some View {
+        // Before the yes nothing is asked of any server, and the map asks for its tiles.
+        if model.settings.hasAgreed { main } else { FirstRun(agree: agree) }
+    }
+
+    private func agree() {
+        model.settings.agree()
+        if let waiting { open(waiting) }
+        waiting = nil
+    }
+
+    private func open(_ file: URL) { Task { await model.open(file: file) } }
+
+    private var timeChanges: some Publisher<Notification, Never> {
+        let center = NotificationCenter.default
+        return center.publisher(for: .NSSystemClockDidChange)
+            .merge(with: center.publisher(for: .NSSystemTimeZoneDidChange))
+            .receive(on: RunLoop.main)
+    }
+
+    /// A phone on its side: the cards go beside the map, which has no height to give.
+    private var beside: Bool { height == .compact }
+    private let besideWidth = 340.0
+
+    private var main: some View {
+        ZStack {
+            map(scene, $following).ignoresSafeArea()
+            if beside { cardsBeside } else { cardsOver }
+        }
+        .sheet(isPresented: $showsRoutes) { RoutesSheet(model: model) }
+        .sheet(isPresented: $showsSettings) {
+            SettingsSheet(settings: model.settings, allowLookups: model.allowLookups)
+        }
+        .fileImporter(isPresented: $picking, allowedContentTypes: Self.fileTypes) { picked in
+            if case .success(let file) = picked { open(file) }
+        }
+        .alert(L("lookups_title"), isPresented: .constant(asksLookups)) {
+            Button(L("lookups_allow")) { model.allowLookups(true) }
+            Button(L("lookups_not_now"), role: .cancel) { model.allowLookups(false) }
+        } message: {
+            Text(L("lookups_body"))
+        }
+        .problems(model)
+        .onChange(of: model.driving) { _, driving in
+            following = true
+            #if os(iOS)
+                UIApplication.shared.isIdleTimerDisabled = driving
+            #endif
+        }
+    }
+
+    private var cardsOver: some View {
+        VStack(spacing: 10) {
+            if model.driving { above }
+            Spacer(minLength: 0)
+            besideMap
+            panel
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+        .frame(maxWidth: 560)
+    }
+
+    private var cardsBeside: some View {
+        HStack(alignment: .bottom, spacing: 10) {
+            VStack(spacing: 10) {
+                if model.driving { above }
+                Spacer(minLength: 0)
+                panel
+            }
+            .frame(width: besideWidth)
+            besideMap
+        }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
+    }
+
+    private var above: some View {
+        VStack(spacing: 8) {
+            TurnCard(
+                drive: model.drive, signalLost: model.signalLost, units: model.settings.units,
+                sayAgain: model.sayAgain, sayWhatFollows: model.sayWhatFollows)
+            if let drive = model.drive { WarningPill(drive: drive, units: model.settings.units) }
+        }
+        .onGeometryChange(for: Double.self) {
+            $0.size.height
+        } action: {
+            top = $0
+        }
+    }
+
+    private var besideMap: some View {
+        HStack(alignment: .bottom) {
+            Text(L("map_credit"))
+                .font(.caption2)
+                .foregroundStyle(Palette.navy)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 2)
+                .background(.white.opacity(0.75), in: .rect(cornerRadius: 4))
+            Spacer()
+            if model.driving, !following {
+                floating(L("follow_again"), "location.north.fill") { following = true }
+            } else if !model.driving {
+                VStack(spacing: 10) {
+                    floating(L("settings_more"), "gearshape.fill") { showsSettings = true }
+                    floating(L("where_am_i"), "location.fill") { Task { await model.findMe() } }
+                }
+            }
+        }
+    }
+
+    private func floating(_ text: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
+        RoundButton(text: text, symbol: symbol, action: action)
+            .background(.regularMaterial, in: .circle)
+            .shadow(color: .black.opacity(0.2), radius: 5, y: 2)
+    }
+
+    private var panel: some View {
+        // With large letters the panel can be taller than the room there is: then it scrolls.
+        ViewThatFits(in: .vertical) {
+            now
+            ScrollView { now }
+        }
+        .overlay {
+            if model.loading {
+                ProgressView(L("loading_route")).padding().background(.regularMaterial, in: .capsule)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity)
+        .background(.background, in: .rect(cornerRadius: 26))
+        .shadow(color: .black.opacity(0.2), radius: 10, y: 2)
+        .onGeometryChange(for: Double.self) {
+            $0.size.height
+        } action: {
+            bottom = $0
+        }
+    }
+
+    @ViewBuilder private var now: some View {
+        if model.driving {
+            DrivePanel(model: model)
+        } else if let totals = model.arrived {
+            ArrivalPanel(totals: totals, units: model.settings.units) { model.closeArrival() }
+        } else if let route = model.route {
+            RoutePanel(model: model, route: route)
+        } else {
+            HomePanel(model: model, openFile: { picking = true }, showRoutes: { showsRoutes = true })
+        }
+    }
+
+    private var scene: MapScene {
+        var scene = MapScene()
+        scene.route = model.route?.info
+        scene.drive = model.drive
+        scene.marks = model.marks
+        scene.night = (chosenScheme ?? systemScheme) == .dark
+        scene.showsHere = model.locationAllowed
+        scene.hereAsked = model.hereAsked
+        scene.northUp = model.settings.northUp
+        scene.coveredTop = model.driving && !beside ? top : 0
+        scene.coveredBottom = beside ? 0 : bottom
+        scene.coveredLeading = beside ? besideWidth : 0
+        return scene
+    }
+
+    /// By daylight: dark when it is night where the vehicle or the route is. Nothing open: as the phone.
+    private var chosenScheme: ColorScheme? {
+        switch model.settings.look {
+        case .light: .light
+        case .dark: .dark
+        case .daylight:
+            (model.drive?.position ?? model.route?.info.geometry.first).map { place in
+                let now = Int64(Date().timeIntervalSince1970 * 1000)
+                return isNight(lat: place.lat, lng: place.lng, unixMs: now) ? .dark : .light
+            }
+        }
+    }
+
+    private var asksLookups: Bool {
+        model.route != nil && !model.driving && model.settings.lookups == nil && model.problem == nil
+    }
+
+    /// What the core reads. The phone knows no name for most of them, so they go by the ending.
+    private static var fileTypes: [UTType] {
+        ["gpx", "kml", "kmz", "tcx", "geojson", "itn"].compactMap { UTType(filenameExtension: $0) } + [
+            .json, .xml, .data,
+        ]
+    }
+}

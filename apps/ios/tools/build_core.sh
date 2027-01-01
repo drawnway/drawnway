@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the Rust core for Swift: the library of each target in one XCFramework, and the Swift
-# that calls it.
+# that calls it. Brings in the texts and map styles of the Android app too.
 # Usage: build_core.sh [--release] TARGET...
 #   TARGET: aarch64-apple-darwin (this Mac, for the tests), aarch64-apple-ios (a phone) or
 #   aarch64-apple-ios-sim (the simulator). A Mac is needed, Xcode only for what runs on iOS.
@@ -37,6 +37,7 @@ framework="$made/DrawnwayCoreFFI.xcframework"
 export CARGO_TARGET_DIR="$core/target"
 export IPHONEOS_DEPLOYMENT_TARGET=17.0 MACOSX_DEPLOYMENT_TARGET=14.0
 
+"$package/../tools/share_resources.py"
 cd "$core"
 # The interface is read from a library for this machine, whatever the targets are.
 cargo build --locked -p dw-ffi

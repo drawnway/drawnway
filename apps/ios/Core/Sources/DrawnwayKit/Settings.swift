@@ -1,0 +1,143 @@
+import DrawnwayCore
+import Foundation
+import Observation
+
+public enum Look: String, CaseIterable, Sendable {
+    case daylight, light, dark
+
+    var text: String {
+        switch self {
+        case .daylight: L("theme_daylight")
+        case .light: L("theme_light")
+        case .dark: L("theme_dark")
+        }
+    }
+}
+
+public enum Spoken: String, CaseIterable, Sendable {
+    case full, less, alerts
+
+    var text: String {
+        switch self {
+        case .full: L("talk_full")
+        case .less: L("talk_less")
+        case .alerts: L("talk_alerts")
+        }
+    }
+
+    var talk: Talk {
+        switch self {
+        case .full: .full
+        case .less: .less
+        case .alerts: .alertsOnly
+        }
+    }
+}
+
+/// What the driver is warned of. Each has its own switch and starts on.
+public enum Warning: String, CaseIterable, Sendable {
+    case cameras, redLights, zones, bumps, crossings, rough, closed, schools, lowEmission
+
+    var text: String {
+        switch self {
+        case .cameras: L("camera_alerts")
+        case .redLights: L("red_light_alerts")
+        case .zones: L("zone_alerts")
+        case .bumps: L("bump_alerts")
+        case .crossings: L("crossing_alerts")
+        case .rough: L("rough_alerts")
+        case .closed: L("closed_alerts")
+        case .schools: L("school_alerts")
+        case .lowEmission: L("low_emission_alerts")
+        }
+    }
+}
+
+/// Which route a trip follows, and which way.
+struct Underway: Equatable {
+    let route: UUID
+    let reversed: Bool
+}
+
+/// What the driver chose, kept on the phone. `changed` is called after each change, for the core to
+/// be told of it.
+@MainActor @Observable
+public final class Settings {
+    /// The version of the Terms that is agreed to here. It is the one of the Android app.
+    static let termsVersion = 4
+
+    @ObservationIgnored private let store: UserDefaults
+    @ObservationIgnored var changed: () -> Void = {}
+
+    public var look: Look { didSet { keep(look.rawValue, "look") } }
+    var imperial: Bool { didSet { keep(imperial, "imperial") } }
+    var spoken: Spoken { didSet { keep(spoken.rawValue, "spoken") } }
+    var muted: Bool { didSet { keep(muted, "muted") } }
+    public var northUp: Bool { didSet { keep(northUp, "northUp") } }
+    public var flat: Bool { didSet { keep(flat, "flat") } }
+    var speedometer: Bool { didSet { keep(speedometer, "speedometer") } }
+    /// Whether road details may be looked up online. Absent until the driver was asked: nothing is
+    /// looked up before a yes.
+    var lookups: Bool? { didSet { keep(lookups, "lookups") } }
+    var camerasOnlyOver: Bool { didSet { keep(camerasOnlyOver, "camerasOnlyOver") } }
+    private var silenced: Set<Warning> { didSet { keep(silenced.map(\.rawValue).sorted(), "silenced") } }
+    private var agreed: Int { didSet { keep(agreed, "agreed") } }
+    /// The trip under way, to go on with it if the system closes the app.
+    @ObservationIgnored var underway: Underway? {
+        didSet {
+            store.set(underway?.route.uuidString, forKey: "underway")
+            store.set(underway?.reversed, forKey: "underwayReversed")
+        }
+    }
+
+    public init(store: UserDefaults = .standard, locale: Locale = .current) {
+        self.store = store
+        look = store.string(forKey: "look").flatMap(Look.init) ?? .daylight
+        imperial = store.object(forKey: "imperial") as? Bool ?? (locale.measurementSystem != .metric)
+        spoken = store.string(forKey: "spoken").flatMap(Spoken.init) ?? .full
+        muted = store.bool(forKey: "muted")
+        northUp = store.bool(forKey: "northUp")
+        flat = store.bool(forKey: "flat")
+        speedometer = store.object(forKey: "speedometer") as? Bool ?? true
+        lookups = store.object(forKey: "lookups") as? Bool
+        camerasOnlyOver = store.object(forKey: "camerasOnlyOver") as? Bool ?? true
+        silenced = Set((store.stringArray(forKey: "silenced") ?? []).compactMap(Warning.init))
+        agreed = store.integer(forKey: "agreed")
+        underway = store.string(forKey: "underway").flatMap(UUID.init).map {
+            Underway(route: $0, reversed: store.bool(forKey: "underwayReversed"))
+        }
+    }
+
+    var units: Units { imperial ? .imperial : .metric }
+    var hasAgreed: Bool { agreed == Self.termsVersion }
+    func agree() { agreed = Self.termsVersion }
+
+    func isOn(_ warning: Warning) -> Bool { !silenced.contains(warning) }
+
+    func set(_ warning: Warning, on: Bool) {
+        if on { silenced.remove(warning) } else { silenced.insert(warning) }
+    }
+
+    private func keep(_ value: Any?, _ name: String) {
+        store.set(value, forKey: name)
+        changed()
+    }
+
+    /// Tells the core everything chosen here.
+    func apply(to core: Core, nowMs: UInt64) -> [Update] {
+        [
+            core.setUnits(units: units, nowMs: nowMs),
+            core.setTalk(talk: muted ? .mute : spoken.talk, nowMs: nowMs),
+            core.setCamerasOnlyOver(on: camerasOnlyOver, nowMs: nowMs),
+            core.setCameraAlerts(on: isOn(.cameras), nowMs: nowMs),
+            core.setRedLightAlerts(on: isOn(.redLights), nowMs: nowMs),
+            core.setZoneAlerts(on: isOn(.zones), nowMs: nowMs),
+            core.setBumpAlerts(on: isOn(.bumps), nowMs: nowMs),
+            core.setCrossingAlerts(on: isOn(.crossings), nowMs: nowMs),
+            core.setRoughAlerts(on: isOn(.rough), nowMs: nowMs),
+            core.setClosedAlerts(on: isOn(.closed), nowMs: nowMs),
+            core.setSchoolAlerts(on: isOn(.schools), nowMs: nowMs),
+            core.setLowEmissionAlerts(on: isOn(.lowEmission), nowMs: nowMs),
+        ]
+    }
+}

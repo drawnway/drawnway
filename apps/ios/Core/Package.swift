@@ -1,15 +1,30 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-// The Rust core for Swift. Run apps/ios/tools/build_core.sh first: it makes the library and the
-// Swift that calls it, and neither is committed.
+// What the iPhone app is made of, apart from its map and its shell, so that it builds and is tested
+// on a Mac with no Xcode. Run apps/ios/tools/build_core.sh first: it makes the Rust library, the
+// Swift that calls it and the shared texts, and none of them is committed.
 let package = Package(
     name: "DrawnwayCore",
+    defaultLocalization: "en",
     platforms: [.iOS(.v17), .macOS(.v14)],
-    products: [.library(name: "DrawnwayCore", targets: ["DrawnwayCore"])],
+    products: [
+        .library(name: "DrawnwayCore", targets: ["DrawnwayCore"]),
+        .library(name: "DrawnwayKit", targets: ["DrawnwayKit"]),
+    ],
     targets: [
         .binaryTarget(name: "DrawnwayCoreFFI", path: "build/DrawnwayCoreFFI.xcframework"),
         .target(name: "DrawnwayCore", dependencies: ["DrawnwayCoreFFI"]),
+        .target(
+            name: "DrawnwayKit",
+            dependencies: ["DrawnwayCore"],
+            resources: [
+                .process("Shared/en.lproj"), .process("Shared/pt-BR.lproj"), .process("Shared/es.lproj"),
+                .process("Shared/zh-Hans.lproj"), .copy("Shared/styles"), .copy("Shared/samples"),
+                .copy("Shared/licenses"),
+            ]
+        ),
         .testTarget(name: "DrawnwayCoreTests", dependencies: ["DrawnwayCore"]),
+        .testTarget(name: "DrawnwayKitTests", dependencies: ["DrawnwayKit"]),
     ]
 )

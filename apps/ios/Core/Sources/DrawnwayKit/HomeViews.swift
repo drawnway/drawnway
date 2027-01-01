@@ -1,0 +1,217 @@
+import DrawnwayCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// The ways to start: a file, or a route already here.
+struct HomePanel: View {
+    let model: DriveModel
+    let openFile: () -> Void
+    let showRoutes: () -> Void
+
+    private static let recent = 3
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let kept = model.unfinished { unfinished(kept) }
+            Button(action: openFile) { Label(L("open_route"), systemImage: "square.and.arrow.down") }
+                .buttonStyle(MainButton())
+            if model.routes.isEmpty {
+                Button(L("sample_trip")) { Task { await model.openSample() } }.buttonStyle(SideButton())
+            } else {
+                ForEach(model.routes.prefix(Self.recent)) { kept in
+                    Button {
+                        Task { await model.open(kept) }
+                    } label: {
+                        RouteLine(kept: kept, units: model.settings.units)
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button(L("your_routes"), action: showRoutes).buttonStyle(SideButton())
+            }
+        }
+        .disabled(model.loading)
+    }
+
+    private func unfinished(_ kept: KeptRoute) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L("resume_trip")).font(.headline)
+            Text(kept.name).foregroundStyle(.secondary)
+            HStack {
+                Button(L("resume_continue")) { Task { await model.goOn() } }.buttonStyle(MainButton())
+                Button(L("close")) { model.letUnfinishedGo() }.buttonStyle(SideButton())
+            }
+        }
+    }
+}
+
+struct RouteLine: View {
+    let kept: KeptRoute
+    let units: Units
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "point.bottomleft.forward.to.point.topright.scurvepath")
+                .font(.title3)
+                .frame(width: 32)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(kept.name).font(.body.weight(.semibold)).lineLimit(2)
+                Text("\(Shown.distance(kept.lengthM, units)) · \(counted("turns", kept.turns))")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(minHeight: 48)
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The open route, before it is driven.
+struct RoutePanel: View {
+    let model: DriveModel
+    let route: OpenRoute
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(route.name).font(.title3.bold()).lineLimit(2)
+                    Text(facts).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                RoundButton(text: L("close"), symbol: "xmark") { model.closeRoute() }
+            }
+            HStack(spacing: 12) {
+                Button(L("start")) { Task { await model.go() } }.buttonStyle(MainButton())
+                Button(L("simulate")) { model.simulate() }.buttonStyle(SideButton())
+            }
+            if route.kept != nil {
+                Button {
+                    Task { await model.turnAround() }
+                } label: {
+                    Label(L("drive_reversed"), systemImage: route.reversed ? "checkmark" : "arrow.left.arrow.right")
+                        .frame(minHeight: 44)
+                }
+                .accessibilityAddTraits(route.reversed ? .isSelected : [])
+            }
+        }
+        .disabled(model.loading)
+    }
+
+    private var facts: String {
+        var parts = [Shown.distance(route.info.lengthM, model.settings.units), counted("turns", Int(route.info.turns))]
+        if !route.info.stops.isEmpty { parts.append(counted("stops_on_way", route.info.stops.count)) }
+        if route.reversed { parts.append(L("reversed")) }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// Every route kept here, to open, name, share and delete.
+struct RoutesSheet: View {
+    let model: DriveModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var search = ""
+    @State private var renaming: KeptRoute?
+    @State private var name = ""
+    @State private var deleting: KeptRoute?
+
+    private var found: [KeptRoute] {
+        search.isEmpty ? model.routes : model.routes.filter { $0.name.localizedStandardContains(search) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List(found) { kept in
+                Button {
+                    dismiss()
+                    Task { await model.open(kept) }
+                } label: {
+                    RouteLine(kept: kept, units: model.settings.units)
+                }
+                .buttonStyle(.plain)
+                .swipeActions {
+                    Button(L("delete"), role: .destructive) { deleting = kept }
+                    Button(L("rename")) { rename(kept) }
+                }
+                .contextMenu {
+                    Button(L("rename"), systemImage: "pencil") { rename(kept) }
+                    ShareLink(item: SharedRoute(model: model, kept: kept), preview: SharePreview(kept.name)) {
+                        Label(L("share_gpx"), systemImage: "square.and.arrow.up")
+                    }
+                    Button(L("delete"), systemImage: "trash", role: .destructive) { deleting = kept }
+                }
+            }
+            .overlay { if found.isEmpty, !search.isEmpty { Text(L("search_none")).foregroundStyle(.secondary) } }
+            .searchable(text: $search, prompt: L("search_routes"))
+            .navigationTitle(L("your_routes"))
+            .toolbar { Button(L("close")) { dismiss() } }
+        }
+        .alert(L("rename_route"), isPresented: .present($renaming), presenting: renaming) { kept in
+            TextField(L("rename_route"), text: $name)
+            Button(L("save")) { Task { await model.rename(kept, to: name) } }
+            Button(L("cancel"), role: .cancel) {}
+        }
+        .alert(L("delete_route"), isPresented: .present($deleting), presenting: deleting) { kept in
+            Button(L("delete"), role: .destructive) { Task { await model.delete(kept) } }
+            Button(L("cancel"), role: .cancel) {}
+        } message: {
+            Text(L("delete_route_body", $0.name))
+        }
+        .problems(model)
+    }
+
+    private func rename(_ kept: KeptRoute) {
+        name = kept.name
+        renaming = kept
+    }
+}
+
+/// A route handed to another app, as the GPX every navigation app reads.
+private struct SharedRoute: Transferable {
+    let model: DriveModel
+    let kept: KeptRoute
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: UTType(filenameExtension: "gpx") ?? .xml) {
+            try await $0.model.gpx(of: $0.kept)
+        }
+        .suggestedFileName { "\($0.kept.name).gpx" }
+    }
+}
+
+extension Binding {
+    /// Whether there is something to show. Closing it lets that go.
+    static func present<Item>(_ item: Binding<Item?>) -> Binding<Bool> where Value == Bool, Item: Sendable {
+        Binding {
+            item.wrappedValue != nil
+        } set: {
+            if !$0 { item.wrappedValue = nil }
+        }
+    }
+}
+
+extension View {
+    /// What went wrong, told once, with the way to the settings of the phone where that helps.
+    func problems(_ model: DriveModel) -> some View { modifier(Problems(model: model)) }
+}
+
+private struct Problems: ViewModifier {
+    @Bindable var model: DriveModel
+    @Environment(\.openURL) private var openURL
+
+    func body(content: Content) -> some View {
+        content.alert(model.problem ?? "", isPresented: .present($model.problem)) {
+            #if os(iOS)
+                if model.needsSettings, let settings = URL(string: UIApplication.openSettingsURLString) {
+                    Button(L("open_app_settings")) {
+                        model.needsSettings = false
+                        openURL(settings)
+                    }
+                }
+            #endif
+            Button(L("close"), role: .cancel) { model.needsSettings = false }
+        }
+    }
+}

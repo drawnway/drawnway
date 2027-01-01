@@ -151,7 +151,9 @@ trip drives a sample route with the voice on.
 
 Early development, no app release yet: build it from source (see [Build](#build)). In progress:
 rules for license plate restrictions by city, red light and average speed data, wider coverage
-of the color-blind option, more regions to download. Not there yet: live traffic, iPhone.
+of the color-blind option, more regions to download. An iPhone
+app is being built: it opens, keeps and drives a drawn route, with no search yet. Not there yet:
+live traffic.
 
 Open work is tracked in [issues](https://github.com/drawnway/drawnway/issues), and questions are
 welcome in [discussions](https://github.com/drawnway/drawnway/discussions).
@@ -160,10 +162,10 @@ welcome in [discussions](https://github.com/drawnway/drawnway/discussions).
 
 - **A pure Rust core.** It does no I/O, reads no clock and starts no threads. The platform
   feeds it positions and answers, and it returns what happened and what to do next. The same
-  drive replayed twice gives the same result, on a phone or in a test. An iPhone app can sit on
+  drive replayed twice gives the same result, on a phone or in a test. The iPhone app sits on
   the same core.
-- **A thin shell.** The Android app (Kotlin, Jetpack Compose) draws the screens and does the
-  I/O the core asks for.
+- **A thin shell.** The app (Kotlin and Jetpack Compose on Android, Swift and SwiftUI on the
+  iPhone) draws the screens and does the I/O the core asks for.
 - **Mature open engines.** [MapLibre](https://maplibre.org) renders the map.
   [Valhalla](https://github.com/valhalla/valhalla) computes routes when you do not bring one, on
   the phone with [Valhalla Mobile](https://github.com/Rallista/valhalla-mobile) or on a public

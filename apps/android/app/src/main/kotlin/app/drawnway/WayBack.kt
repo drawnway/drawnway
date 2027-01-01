@@ -22,6 +22,7 @@ import app.drawnway.nav.RoadProblem
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -170,12 +171,33 @@ internal class WayBack(
     /** The driver tapped, before the request under way or during it: they are told how it ends. */
     private var awaited = false
 
+    private var work: Job? = null
+
+    /** The request whose answer is shown. One that was given up changes nothing any more. */
+    private var turn = 0
+
     /** Asks by itself whenever the core says so, until [scope] ends. */
     fun follow() {
         scope.launch(main) { drive.collect { if (it?.wayBackDue == true) start(tapped = false) } }
     }
 
     fun ask() = start(tapped = true)
+
+    /** Asks for the way to somewhere else than before: an answer still on its way would lead to the old place. */
+    fun askAnew() {
+        drop()
+        ask()
+    }
+
+    /** Nobody waits for the way asked for any more. */
+    fun drop() {
+        if (!_shown.value.asking) return
+        turn++
+        work?.cancel()
+        awaited = false
+        _shown.update { it.copy(asking = false) }
+        scope.launch(main) { core.failed() }
+    }
 
     fun dismiss() {
         _shown.update { it.copy(problem = null, entered = emptyList(), through = false) }
@@ -186,15 +208,17 @@ internal class WayBack(
         awaited = tapped || (asking && awaited)
         if (asking) return
         _shown.update { it.copy(asking = true, problem = null, entered = emptyList(), through = false) }
-        scope.launch(main) {
-            var answered = WayBackShown()
-            try {
-                answered = answer()
-            } finally {
-                // Nobody waits for a request made by itself: what went wrong is told on a tap only.
-                _shown.value = if (awaited) answered else answered.copy(problem = null)
+        val mine = ++turn
+        work =
+            scope.launch(main) {
+                var answered = WayBackShown()
+                try {
+                    answered = answer()
+                } finally {
+                    // Nobody waits for a request made by itself: what went wrong is told on a tap only.
+                    if (mine == turn) _shown.value = if (awaited) answered else answered.copy(problem = null)
+                }
             }
-        }
     }
 
     private suspend fun answer(): WayBackShown {

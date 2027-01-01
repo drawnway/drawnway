@@ -342,10 +342,11 @@ internal class DriveSession(
             ElectricOutside(
                 say = { clock().let { now -> onCore { sayChargeShort(now) } } },
                 setStop = { on -> clock().let { now -> onCore { setChargerStop(on, now) } } },
-                askWay = { wayBack.ask() },
+                askWay = { wayBack.askAnew() },
                 show = _state::showCharger,
                 keep = { change -> choose { it.copy(electricCar = change(it.electricCar)) } },
                 keepPercent = { preferenceStore.chargePercent = it },
+                dropWay = { wayBack.drop() },
             ),
             scope,
             dispatchers,

@@ -114,6 +114,35 @@ class WayBackAskTest {
     }
 
     @Test
+    fun aWayAskedForAnewTakesThePlaceOfTheOneStillAskedFor() =
+        runTest {
+            val answers = mapOf("old" to CompletableDeferred<RoadAnswer>(), "new" to CompletableDeferred())
+            var to = "old"
+            val told = mutableListOf<String>()
+            val core =
+                WayBackCore(
+                    request = { WayBackRequest(to) },
+                    take = { bytes -> listOf(Point(1.0, 1.0)).also { told += "take ${bytes.decodeToString()}" } },
+                    asked = { told += "asked" },
+                    failed = { told += "failed" },
+                )
+            val wayBack = WayBack(this, StandardTestDispatcher(testScheduler), core) { answers.getValue(it).await() }
+            wayBack.ask()
+            testScheduler.runCurrent()
+            to = "new"
+            wayBack.askAnew()
+            testScheduler.runCurrent()
+            answers.getValue("old").complete(RoadAnswer(bytes = "old".encodeToByteArray()))
+            testScheduler.runCurrent()
+            assertEquals(WayBackShown(asking = true), wayBack.shown.value)
+            answers.getValue("new").complete(RoadAnswer(bytes = "new".encodeToByteArray()))
+            testScheduler.advanceUntilIdle()
+
+            assertEquals(listOf("asked", "failed", "asked", "take new"), told)
+            assertEquals(listOf(Point(1.0, 1.0)), wayBack.shown.value.path)
+        }
+
+    @Test
     fun aServiceErrorIsNotSaidAsNoWay() {
         val error = shownAfter { RoadAnswer(problem = RoadProblem.Nothing) }
         assertEquals(WayBackShown(problem = WayBackProblem.ServiceError), error)

@@ -60,13 +60,15 @@ internal class ElectricOutside(
     val say: () -> Unit,
     /** Whether the driver is going to a charger, for the core not to speak of leaving the line. */
     val setStop: (Boolean) -> Unit,
-    /** Asks for a way from here, when the driver is off the route. */
+    /** Asks for a way from here, when the driver is off the route, in place of any asked for before. */
     val askWay: () -> Unit,
     /** Marks a charger on the map, or takes the mark off. */
     val show: (LoadedRoute?, NearbyPlace?) -> Unit,
     val keep: ((ElectricCar) -> ElectricCar) -> Unit,
     /** Keeps the charge, for a trip taken up after the app was closed. */
     val keepPercent: (Int) -> Unit = {},
+    /** Nobody waits for the way asked for any more. */
+    val dropWay: () -> Unit = {},
 )
 
 /** What a meter was made for. Another route or another car needs another. */
@@ -96,6 +98,7 @@ internal class ElectricDrive(
     private var built: MeterFor? = null
     private var building: Job? = null
     private var asking: Job? = null
+    private var telling: Job? = null
 
     /** A demonstration drives no battery down: the last one known stays. */
     private var counts = false
@@ -117,6 +120,8 @@ internal class ElectricDrive(
 
     fun follow() {
         scope.launch(dispatchers.main) { drive.collect { now -> now?.let { step(it) } } }
+        // The driver may have left while the chargers of the route were on their way.
+        scope.launch(dispatchers.main) { charge.answers.collect { telling = scope.launch(dispatchers.main) { tellMeter() } } }
         scope.launch(dispatchers.main) { charge.percent.drop(1).collect { outside.keepPercent(it) } }
         scope.launch(dispatchers.main) { state.map { it.phase }.distinctUntilChanged().collect { phase(it) } }
     }
@@ -133,6 +138,7 @@ internal class ElectricDrive(
     private fun dropMeter() {
         building?.cancel()
         asking?.cancel()
+        telling?.cancel()
         meter?.close()
         meter = null
     }
@@ -181,8 +187,19 @@ internal class ElectricDrive(
         building =
             scope.launch(dispatchers.main) {
                 val from = soFar?.let { battery.copy(nowPercent = it) } ?: battery
-                meter = withContext(dispatchers.compute) { meterOf(route.line, from, car.needs(), charge.ground(route.line)) }
+                val ground = charge.ground(route.line)
+                meter = withContext(dispatchers.compute) { meterOf(route.line, from, car.needs(), ground) }
+                if (ground.answer == null) tellMeter()
             }
+    }
+
+    /** The chargers known of the route, for a meter made before they were. */
+    private suspend fun tellMeter() {
+        val asked = meter ?: return
+        val ui = state.value
+        val answer = ui.route?.let { charge.answers.value?.of(it.line) } ?: return
+        val live = withContext(dispatchers.compute) { asked.chargers(answer, ui.preferences.electricCar.needs()) }
+        if (live != null && asked === meter && state.value.phase == Phase.Driving) publish(live)
     }
 
     private fun publish(live: LiveCharge) {
@@ -198,11 +215,7 @@ internal class ElectricDrive(
     private fun go() {
         val route = state.value.route ?: return
         val next = shown.value.live?.next
-        when {
-            next != null -> head(route, next.place)
-            charge.answers.value?.of(route.line) == null -> askThenGo(route)
-            else -> shown.update { it.copy(none = true) }
-        }
+        if (next != null) head(route, next.place) else askThenGo(route)
     }
 
     private fun askThenGo(route: LoadedRoute) {
@@ -213,7 +226,7 @@ internal class ElectricDrive(
                 val needs =
                     state.value.preferences.electricCar
                         .needs()
-                val answer = charge.chargers(route.line)
+                val answer = charge.answers.value?.of(route.line) ?: charge.chargers(route.line)
                 val asked = meter
                 val live = answer?.let { bytes -> withContext(dispatchers.compute) { asked?.chargers(bytes, needs) } }
                 shown.update { it.copy(asking = false, failed = live == null) }
@@ -246,6 +259,9 @@ internal class ElectricDrive(
         } else {
             shown.update { it.copy(target = null, atCharger = false, none = true, holding = true) }
             outside.show(route, null)
+            // The way to it is not followed any more, nor waited for.
+            outside.dropWay()
+            outside.setStop(true)
         }
     }
 

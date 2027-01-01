@@ -29,20 +29,20 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import app.drawnway.CommandAnswer
-import app.drawnway.CommandRefusal
 import app.drawnway.NearbyTarget
 import app.drawnway.Phase
 import app.drawnway.R
-import app.drawnway.SavedRoute
-import app.drawnway.SpokenAction
 import app.drawnway.UiState
-import app.drawnway.VoiceCommand
 import app.drawnway.VoiceSearchState
-import app.drawnway.answerTo
-import app.drawnway.heardCommand
+import app.drawnway.core.CommandAnswer
+import app.drawnway.core.CommandRefusal
+import app.drawnway.core.NamedRoute
+import app.drawnway.core.SpokenAction
+import app.drawnway.core.VoiceCommand
+import app.drawnway.core.agreedCommand
+import app.drawnway.core.heardCommand
+import app.drawnway.coreLanguage
 import app.drawnway.ownRoutes
-import app.drawnway.voiceGrammar
 import kotlinx.coroutines.delay
 
 /** Long enough to read a line and look back at the road. */
@@ -56,9 +56,8 @@ private class CommandReach(
 )
 
 /**
- * The microphone that takes a command. What is heard is matched with a fixed list of phrases, and
- * what changes a trip is repeated and waits for a yes, by a tap or by voice. Nothing shows on a
- * phone that cannot listen.
+ * The microphone that takes a command. The core understands what is heard, and what changes a trip
+ * is repeated and waits for a yes, by a tap or by voice. Nothing shows on a phone that cannot listen.
  */
 @Composable
 internal fun CommandMic(
@@ -70,10 +69,10 @@ internal fun CommandMic(
 ) {
     val language =
         LocalResources.current.configuration.locales[0]
-            .language
+            .toLanguageTag()
     val reach = CommandReach(panel, onOpenMenu, LocalRefused.current)
     val talk = remember { CommandTalk() }
-    val hear = { text: String -> talk.heard(heardCommand(text, voiceGrammar(language), state.ownRoutes), state, reach) }
+    val hear = { text: String -> talk.heard(text, language, state, reach) }
     val voice = rememberVoiceInput(hear)
     val choice = LocalPhoneVoice.current
     val mic = @Composable { Mic(voice, choice.allowed, choice.allow, hear, R.string.command_say, talk::listen) }
@@ -86,7 +85,7 @@ internal fun CommandMic(
         state.phase == Phase.Driving,
         mic,
         onYes = { talk.agree(state, reach) },
-        onRoute = { talk.settle(VoiceCommand.UseRoute(listOf(it)), state, reach) },
+        onRoute = { talk.ask(VoiceCommand.UseRoute(it)) },
         panel.menu.sampleVoice,
     ) {
         voice?.stop()
@@ -113,46 +112,50 @@ private class CommandTalk {
         shown = false
     }
 
-    fun heard(
-        command: VoiceCommand?,
-        state: UiState,
-        reach: CommandReach,
-    ) {
-        val asking = answer is CommandAnswer.Ask
-        when {
-            asking && command == VoiceCommand.Plain(SpokenAction.Yes) -> agree(state, reach)
-            asking && command == VoiceCommand.Plain(SpokenAction.No) -> dismiss()
-            else -> settle(command, state, reach)
-        }
+    /** One of the routes that go by the name said was picked. */
+    fun ask(command: VoiceCommand) {
+        answer = CommandAnswer.Ask(command)
     }
 
-    fun settle(
-        command: VoiceCommand?,
+    fun heard(
+        text: String,
+        languageTag: String,
         state: UiState,
         reach: CommandReach,
     ) {
-        when (val next = answerTo(command, state.phase, state.route != null)) {
-            is CommandAnswer.Do -> {
-                dismiss()
-                reach.perform(next.command, state.phase)
-            }
-
-            else -> {
-                answer = next
-                shown = true
-            }
-        }
+        val routes = state.ownRoutes.mapNotNull { route -> route.title?.let { NamedRoute(route.id, it) } }
+        val asked = (answer as? CommandAnswer.Ask)?.command
+        val driving = state.phase == Phase.Driving
+        settle(heardCommand(text, coreLanguage(languageTag), routes, asked, driving, state.route != null), state, reach)
     }
 
     fun agree(
         state: UiState,
         reach: CommandReach,
     ) {
-        val asked = (answer as? CommandAnswer.Ask)?.command
-        dismiss()
-        // The trip may have ended while this was asked.
-        if (asked != null && answerTo(asked, state.phase, state.route != null) == CommandAnswer.Ask(asked)) {
-            reach.perform(asked, state.phase)
+        val asked = (answer as? CommandAnswer.Ask)?.command ?: return
+        settle(agreedCommand(asked, state.phase == Phase.Driving, state.route != null), state, reach)
+    }
+
+    private fun settle(
+        next: CommandAnswer,
+        state: UiState,
+        reach: CommandReach,
+    ) {
+        when (next) {
+            is CommandAnswer.Do -> {
+                dismiss()
+                reach.perform(next.command, state.phase)
+            }
+
+            CommandAnswer.Drop -> {
+                dismiss()
+            }
+
+            else -> {
+                answer = next
+                shown = true
+            }
         }
     }
 }
@@ -176,7 +179,7 @@ private fun CommandDialog(
     driving: Boolean,
     mic: @Composable () -> Unit,
     onYes: () -> Unit,
-    onRoute: (SavedRoute) -> Unit,
+    onRoute: (NamedRoute) -> Unit,
     say: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -197,7 +200,7 @@ private fun CommandDialog(
                 if (answer is CommandAnswer.Which) {
                     answer.routes.forEach { route ->
                         FilledTonalButton(onClick = { onRoute(route) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-                            Text(route.title.orEmpty())
+                            Text(route.name)
                         }
                     }
                 }
@@ -225,7 +228,7 @@ private fun answerText(
     driving: Boolean,
 ): String? =
     when (answer) {
-        is CommandAnswer.Do -> {
+        is CommandAnswer.Do, CommandAnswer.Drop -> {
             null
         }
 
@@ -243,10 +246,7 @@ private fun answerText(
                     stringResource(
                         // Said before the yes: the trip under way ends with it.
                         if (driving) R.string.command_use_ends else R.string.command_use,
-                        command.routes
-                            .first()
-                            .name
-                            .orEmpty(),
+                        command.route.name,
                     )
                 }
 
@@ -260,11 +260,11 @@ private fun answerText(
 @StringRes
 private fun CommandRefusal.text(): Int =
     when (this) {
-        CommandRefusal.NotUnderstood -> R.string.command_unknown
-        CommandRefusal.NoSuchRoute -> R.string.command_no_route
-        CommandRefusal.OnlyOnTrip -> R.string.command_on_trip
-        CommandRefusal.OnlyOffTrip -> R.string.command_off_trip
-        CommandRefusal.NeedsRoute -> R.string.command_needs_route
+        CommandRefusal.NOT_UNDERSTOOD -> R.string.command_unknown
+        CommandRefusal.NO_SUCH_ROUTE -> R.string.command_no_route
+        CommandRefusal.ONLY_ON_TRIP -> R.string.command_on_trip
+        CommandRefusal.ONLY_OFF_TRIP -> R.string.command_off_trip
+        CommandRefusal.NEEDS_ROUTE -> R.string.command_needs_route
     }
 
 private fun CommandReach.perform(
@@ -273,7 +273,7 @@ private fun CommandReach.perform(
 ) {
     when (command) {
         is VoiceCommand.UseRoute -> {
-            val id = command.routes.first().id
+            val id = command.route.id
             if (phase == Phase.Driving) {
                 // No route opens over a trip. Whoever is driving said yes to this one, and it goes on with it.
                 panel.trip.stop()
@@ -295,17 +295,17 @@ private fun CommandReach.perform(
 
 private fun CommandReach.perform(action: SpokenAction) {
     when (action) {
-        SpokenAction.Pause -> panel.trip.pause()
-        SpokenAction.Resume -> panel.trip.resume()
-        SpokenAction.Stop -> panel.trip.stop()
-        SpokenAction.Mute, SpokenAction.Unmute -> panel.menu.change { it.copy(muted = action == SpokenAction.Mute) }
-        SpokenAction.Fuel -> panel.nearby.pick(NearbyTarget.Fuel)
-        SpokenAction.Parking -> panel.nearby.pick(NearbyTarget.Parking)
-        SpokenAction.Charging -> panel.nearby.pick(NearbyTarget.Charging)
-        SpokenAction.Food -> panel.nearby.pick(NearbyTarget.Food)
-        SpokenAction.Menu -> openMenu()
-        SpokenAction.AvoidedPlaces -> refused.open()
-        SpokenAction.Search -> panel.search()
-        SpokenAction.Yes, SpokenAction.No -> Unit
+        SpokenAction.PAUSE -> panel.trip.pause()
+        SpokenAction.RESUME -> panel.trip.resume()
+        SpokenAction.STOP -> panel.trip.stop()
+        SpokenAction.MUTE, SpokenAction.UNMUTE -> panel.menu.change { it.copy(muted = action == SpokenAction.MUTE) }
+        SpokenAction.FUEL -> panel.nearby.pick(NearbyTarget.Fuel)
+        SpokenAction.PARKING -> panel.nearby.pick(NearbyTarget.Parking)
+        SpokenAction.CHARGING -> panel.nearby.pick(NearbyTarget.Charging)
+        SpokenAction.FOOD -> panel.nearby.pick(NearbyTarget.Food)
+        SpokenAction.MENU -> openMenu()
+        SpokenAction.AVOIDED_PLACES -> refused.open()
+        SpokenAction.SEARCH -> panel.search()
+        SpokenAction.YES, SpokenAction.NO -> Unit
     }
 }

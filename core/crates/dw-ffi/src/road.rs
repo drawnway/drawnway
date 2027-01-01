@@ -3,6 +3,8 @@ use dw_app::Input;
 use dw_route::notes_moved_to;
 
 use crate::avoid_street::{AvoidedStreet, StreetStretch, known, stretches};
+use crate::check::{RouteProblem, problems_on};
+use crate::refused::{RefusedEntry, list_of};
 use crate::{Core, CoreError, Place, Point, RouteOptions, Update, advance};
 
 /// One way to drive to the destination, to choose among before the drive.
@@ -36,6 +38,9 @@ pub struct RoadChoice {
     /// The roads it runs longest on, the longest first, for [`telling_names`].
     #[uniffi(default = [])]
     pub main_roads: Vec<String>,
+    /// Where it runs along a part of a street of the list it was asked to be held against.
+    #[uniffi(default = [])]
+    pub refused_parts: Vec<RouteProblem>,
 }
 
 /// How far the line shown for a choice may be from the route.
@@ -44,11 +49,13 @@ const PREVIEW_TOLERANCE_M: f64 = 10.0;
 /// The routes in the answer of the route service, the preferred one first, each as a route
 /// file named `name` that is kept and followed like any other. `stops` are the stops asked
 /// for, whose names go into the files, `streets` the ones to stay off, and `options` those the
-/// answer was asked with.
+/// answer was asked with. Each is held against the parts of streets in `refused`, the list of
+/// the driver.
 ///
 /// # Errors
-/// [`CoreError::BadRouteFile`] when the answer holds no route.
-#[uniffi::export]
+/// [`CoreError::BadRouteFile`] when the answer holds no route, and [`CoreError::BadPlace`] when
+/// `refused` is not a list the core gave.
+#[uniffi::export(default(refused = []))]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "the foreign side hands over an owned list"
@@ -59,13 +66,16 @@ pub fn road_choices(
     stops: Vec<Place>,
     streets: Vec<AvoidedStreet>,
     options: RouteOptions,
+    refused: Vec<RefusedEntry>,
 ) -> Result<Vec<RoadChoice>, CoreError> {
     let streets = known(streets)?;
+    let refused = list_of(refused).map_err(|_| CoreError::BadPlace)?;
     let names: Vec<Option<String>> = stops.iter().map(|stop| stop.name.clone()).collect();
-    Ok(
-        dw_route::road_choices(answer, Some(name), &names, options.into())?
-            .into_iter()
-            .map(|choice| RoadChoice {
+    dw_route::road_choices(answer, Some(name), &names, options.into())?
+        .into_iter()
+        .map(|choice| {
+            Ok(RoadChoice {
+                refused_parts: problems_on(&choice.line, refused.parts_on(&choice))?,
                 line: choice
                     .line
                     .simplified(dw_geo::Meters::new(PREVIEW_TOLERANCE_M))
@@ -85,8 +95,8 @@ pub fn road_choices(
                 main_roads: choice.main_roads,
                 gpx: choice.gpx.into_bytes(),
             })
-            .collect(),
-    )
+        })
+        .collect()
 }
 
 /// What sets one route apart from all the others offered with it.

@@ -11,9 +11,9 @@ use dw_geo::{LatLng, Meters, Polygon, PolygonError, Polyline, SegmentIndex};
 use thiserror::Error;
 
 use crate::avoid_street::{MAX_AVOIDED_STREETS, SAME_STREET_M, same_name};
-use crate::check::{DrivenRoads, MAX_CHECK_M, MAX_PROBLEMS, MERGE_GAP_M, SPACING_M};
+use crate::check::{DrivenRoads, MAX_CHECK_M, MAX_PROBLEMS, MERGE_GAP_M, RoadRun, SPACING_M};
 use crate::xml::{check_size, clean_name};
-use crate::{ProblemKind, RouteCheck, RouteProblem, WeekTime};
+use crate::{ProblemKind, RoadChoice, RouteCheck, RouteProblem, WeekTime};
 
 pub const MAX_REFUSED_SPOTS: usize = 50;
 pub const MAX_REFUSED_AREAS: usize = 20;
@@ -379,38 +379,67 @@ impl Refused {
         in_route_order(problems)
     }
 
-    /// Where the roads under `line` are a refused street.
-    fn on_roads(&self, line: &Polyline, roads: &DrivenRoads) -> Vec<RouteProblem> {
-        self.enabled()
-            .filter_map(|entry| match &entry.place {
-                RefusedPlace::Street(street) => Some((entry, street)),
-                _ => None,
+    /// Where a calculated route runs along a refused part of a street. The whole streets are told
+    /// by [`still_along`](crate::still_along). Only an answer that names its roads tells this of a
+    /// street with a name.
+    #[must_use]
+    pub fn parts_on(&self, choice: &RoadChoice) -> Vec<RouteProblem> {
+        if !self.streets().any(|(_, street)| street.stretch.is_some()) {
+            return Vec::new();
+        }
+        let runs: Vec<RoadRun> = choice
+            .roads
+            .iter()
+            .map(|road| RoadRun {
+                from: road.from.min(MAX_CHECK_M),
+                to: road.to.min(MAX_CHECK_M),
+                names: road.names.clone(),
             })
-            .flat_map(|(entry, street)| {
-                // The map gives a road with no name no run either: its part is known by where it lies.
-                let unnamed = entry.name.is_none() && street.stretch.is_some();
-                let whole = unnamed.then(|| (0.0, line.length().get().min(MAX_CHECK_M)));
-                let name = entry.name.as_deref().unwrap_or_default();
-                let named = roads
-                    .runs
-                    .iter()
-                    .filter(|run| run.names.iter().any(|found| same_name(found, name)))
-                    .map(|run| (run.from, run.to))
-                    .chain(whole)
-                    .flat_map(|run| street.along(line, run));
-                let mut spans: Vec<(f64, f64)> = Vec::new();
-                for (from, to) in named {
-                    match spans.last_mut() {
-                        // A corner matched to the side street does not part one stretch in two.
-                        Some(last) if from - last.1 <= MERGE_GAP_M => last.1 = to,
-                        _ => spans.push((from, to)),
-                    }
-                }
-                spans.retain(|(from, to)| to - from >= MIN_ALONG_STREET_M);
-                problems_of(line, entry, ProblemKind::RefusedStreet, spans)
-            })
-            .collect()
+            .collect();
+        let parts = self
+            .streets()
+            .filter(|(_, street)| street.stretch.is_some());
+        in_route_order(on_runs(parts, &choice.line, &runs))
     }
+
+    fn streets(&self) -> impl Iterator<Item = (&RefusedEntry, &RefusedStreet)> {
+        self.enabled().filter_map(|entry| match &entry.place {
+            RefusedPlace::Street(street) => Some((entry, street)),
+            _ => None,
+        })
+    }
+}
+
+/// Where the roads under `line` are one of the refused `streets`.
+fn on_runs<'a>(
+    streets: impl Iterator<Item = (&'a RefusedEntry, &'a RefusedStreet)>,
+    line: &Polyline,
+    runs: &[RoadRun],
+) -> Vec<RouteProblem> {
+    streets
+        .flat_map(|(entry, street)| {
+            // The map gives a road with no name no run either: its part is known by where it lies.
+            let unnamed = entry.name.is_none() && street.stretch.is_some();
+            let whole = unnamed.then(|| (0.0, line.length().get().min(MAX_CHECK_M)));
+            let name = entry.name.as_deref().unwrap_or_default();
+            let named = runs
+                .iter()
+                .filter(|run| run.names.iter().any(|found| same_name(found, name)))
+                .map(|run| (run.from, run.to))
+                .chain(whole)
+                .flat_map(|run| street.along(line, run));
+            let mut spans: Vec<(f64, f64)> = Vec::new();
+            for (from, to) in named {
+                match spans.last_mut() {
+                    // A corner matched to the side street does not part one stretch in two.
+                    Some(last) if from - last.1 <= MERGE_GAP_M => last.1 = last.1.max(to),
+                    _ => spans.push((from, to)),
+                }
+            }
+            spans.retain(|(from, to)| to - from >= MIN_ALONG_STREET_M);
+            problems_of(line, entry, ProblemKind::RefusedStreet, spans)
+        })
+        .collect()
 }
 
 /// The check of a route when it opens: what is known of its `roads`, and what the driver
@@ -421,7 +450,7 @@ pub fn check_route(line: &Polyline, roads: Option<&DrivenRoads>, refused: &Refus
     let mut problems = refused.on_line(line);
     if let Some(roads) = roads {
         problems.extend(roads.problems.iter().cloned());
-        problems.extend(refused.on_roads(line, roads));
+        problems.extend(on_runs(refused.streets(), line, &roads.runs));
     }
     RouteCheck {
         problems: in_route_order(problems),
@@ -892,6 +921,60 @@ mod tests {
         };
         assert!((problem.from.get() - 334.0).abs() <= SPACING_M);
         assert!((problem.to.get() - 445.0).abs() <= SPACING_M);
+    }
+
+    /// Two legs east, 1 km each. Only the second names its roads, in `names`.
+    fn two_legs(names: &Value) -> RoadChoice {
+        let shape = |from: f64| {
+            let points = [0.0, 0.0001, 0.009].map(|on| p(0.0, from + on));
+            dw_geo::encode(&points, 6).unwrap()
+        };
+        let mut road = json!({"begin_shape_index": 0, "end_shape_index": 2});
+        let all = road.as_object_mut().unwrap();
+        all.extend(names.as_object().unwrap().clone());
+        let answer = json!({"trip": {"legs": [
+            {"shape": shape(0.0)}, {"shape": shape(0.009), "maneuvers": [road]}]}});
+        let options = crate::RouteOptions::default();
+        crate::road_choices(answer.to_string().as_bytes(), None, &[], options)
+            .unwrap()
+            .remove(0)
+    }
+
+    #[test]
+    fn a_calculated_route_is_held_against_parts_of_streets() {
+        let high_street = json!({"street_names": ["HIGH street"]});
+        let way = two_legs(&high_street);
+        let part = |one_way, from, to| {
+            let line = Polyline::new(vec![p(0.0, from), p(0.0, to)]).unwrap();
+            street("High Street", Some(line), one_way)
+        };
+        // On the second leg, so that the legs are put one after the other.
+        let found_on = |way: &RoadChoice, entry: RefusedEntry| {
+            let found = list(vec![entry]).parts_on(way);
+            let [problem] = found.as_slice() else {
+                panic!("{found:?}");
+            };
+            assert_eq!(problem.refused, Some(1));
+            assert!((problem.from.get() - 1_334.0).abs() <= SPACING_M);
+            assert!((problem.to.get() - 1_557.0).abs() <= SPACING_M);
+        };
+        found_on(&way, part(false, 0.012, 0.014));
+        // A road that has the name only where it is entered, or there too, goes on all the same.
+        let entered = json!({"begin_street_names": ["High Street"], "street_names": ["Ring Road"]});
+        found_on(&two_legs(&entered), part(false, 0.012, 0.014));
+        let twice = json!({"begin_street_names": ["High Street"], "street_names": ["High Street"]});
+        found_on(&two_legs(&twice), part(false, 0.012, 0.014));
+        // A part with no name is known by where it lies.
+        let mut unnamed = part(false, 0.012, 0.014);
+        unnamed.name = None;
+        found_on(&two_legs(&json!({})), unnamed);
+
+        // Only the other way, another street at the same place, and a whole street.
+        let mut other = part(false, 0.012, 0.014);
+        other.name = Some("Side Road".to_owned());
+        let whole = street("High Street", None, false);
+        let beside = list(vec![part(true, 0.014, 0.012), other, whole]);
+        assert_eq!(beside.parts_on(&way), []);
     }
 
     #[test]

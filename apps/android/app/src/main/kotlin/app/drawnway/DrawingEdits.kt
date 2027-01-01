@@ -5,7 +5,9 @@ import app.drawnway.core.Point
 import app.drawnway.core.roundTripPoints
 
 /** The core announces this many stops on the way. The two ends are not counted. */
-internal val Trace.canStopMore: Boolean get() = spots.drop(1).dropLast(1).count { it.stop } < MAX_STOPS
+internal val Trace.canStopMore: Boolean get() = stopsOnTheWay < MAX_STOPS
+
+internal val Trace.stopsOnTheWay: Int get() = spots.drop(1).dropLast(1).count { it.stop }
 
 /** Puts a point on the leg at [index], to pull the line at that place. The two halves are new legs. */
 internal fun Drawing.insert(

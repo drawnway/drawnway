@@ -49,6 +49,9 @@ pub struct NamedStretch {
     pub line: Vec<LatLng>,
     /// The leg ends on it: a stop or the destination is there.
     pub ends: bool,
+    /// How far along the route it begins and ends.
+    pub(crate) from: f64,
+    pub(crate) to: f64,
 }
 
 /// The streets in the answer of the place search for `text`, one row for each, however many
@@ -193,6 +196,7 @@ pub(crate) fn stretches_of_leg(leg: &Value, shape: &[LatLng]) -> Vec<NamedStretc
     let mut reached = 0;
     // Where the last road with a name ends. A leg can go on from there on one without.
     let mut named_until = 0;
+    let along = distances(shape);
     for maneuver in maneuvers.into_iter().flatten() {
         let index = |key: &str| {
             let index = maneuver.get(key).and_then(Value::as_u64)?;
@@ -208,6 +212,7 @@ pub(crate) fn stretches_of_leg(leg: &Value, shape: &[LatLng]) -> Vec<NamedStretc
         reached = end;
         // The road can have another name where it is entered than it has further on.
         let first = part.get(..2).unwrap_or_default();
+        let distance = |index: usize| along.get(index).copied().unwrap_or_default();
         for (key, part) in [("begin_street_names", first), ("street_names", part)] {
             let names = names(maneuver, key);
             if names.is_empty() {
@@ -219,6 +224,9 @@ pub(crate) fn stretches_of_leg(leg: &Value, shape: &[LatLng]) -> Vec<NamedStretc
                 at,
                 line: part.to_vec(),
                 ends: false,
+                from: distance(begin),
+                // A name it is entered by can hold further on. How far is not told.
+                to: distance(end),
             }));
         }
     }
@@ -228,6 +236,18 @@ pub(crate) fn stretches_of_leg(leg: &Value, shape: &[LatLng]) -> Vec<NamedStretc
         last.ends = true;
     }
     stretches
+}
+
+/// How far each position is from the first, along them.
+pub(crate) fn distances(shape: &[LatLng]) -> Vec<f64> {
+    let before = shape.first().into_iter().chain(shape);
+    before
+        .zip(shape)
+        .scan(0.0, |total, (before, position)| {
+            *total += before.distance_to(*position).get();
+            Some(*total)
+        })
+        .collect()
 }
 
 fn names(maneuver: &Value, key: &str) -> Vec<String> {

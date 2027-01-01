@@ -100,10 +100,8 @@ struct PlanForm: View {
                     arrives ? L("planned_arrive") : L("planned_leave"), selection: $time, in: Date()...,
                     displayedComponents: [.date, .hourAndMinute])
                 if arrives {
-                    LabeledContent(L("planned_minutes")) {
+                    FieldRow(text: L("planned_minutes")) {
                         TextField(L("planned_minutes"), value: $minutes, format: .number)
-                            .labelsHidden()
-                            .multilineTextAlignment(.trailing)
                             #if os(iOS)
                                 .keyboardType(.numberPad)
                             #endif

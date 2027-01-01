@@ -142,13 +142,32 @@ struct NumberRow: View {
     @Binding var typed: String
 
     var body: some View {
-        LabeledContent(text) {
+        FieldRow(text: text) {
             // The row says its name already: an empty field would say it again.
-            TextField(text, text: $typed, prompt: Text(verbatim: ""))
+            TextField(text, text: $typed, prompt: Text(verbatim: "")).decimalKeys()
+        }
+    }
+}
+
+/// The whole name beside a short field. A touch anywhere on the row types in it: empty, the field cannot be seen.
+struct FieldRow<Field: View>: View {
+    let text: String
+    @ViewBuilder let field: Field
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(text).fixedSize(horizontal: false, vertical: true).accessibilityHidden(true)
+            Spacer(minLength: 0)
+            field
                 .labelsHidden()
                 .multilineTextAlignment(.trailing)
-                .decimalKeys()
+                .focused($typing)
+                .frame(width: 96)
         }
+        .frame(minHeight: 32)
+        .contentShape(.rect)
+        .onTapGesture { typing = true }
     }
 }
 

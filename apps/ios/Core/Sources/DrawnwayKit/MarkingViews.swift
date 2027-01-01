@@ -25,10 +25,23 @@ struct MarkingPanel: View {
                 Text(marker.news).frame(maxWidth: .infinity, alignment: .leading)
             }
             .font(.subheadline)
-            .onChange(of: marker.news) { AccessibilityNotification.Announcement(marker.news).post() }
+            .onChange(of: marker.marking) { tell() }
+            .onChange(of: marker.news) { tell() }
             if isStretch { directions } else { shapes }
             buttons
         }
+    }
+
+    /// Nobody who cannot see the map knows otherwise that a touch did something.
+    private func tell() {
+        let marked: String? =
+            switch marker.marking.kind {
+            case .stretch: nil
+            case .corners: "\(L("refused_list_corners")): \(marker.marking.points.count)"
+            case .circle: marker.marking.center == nil ? nil : radius(marker.marking.radiusM)
+            }
+        let text = [marked, marker.news].compactMap(\.self).joined(separator: ". ")
+        AccessibilityNotification.Announcement(text).post()
     }
 
     private var directions: some View {

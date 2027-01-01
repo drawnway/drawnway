@@ -10,10 +10,8 @@ struct DrawnwayApp: App {
         WindowGroup {
             RootView(model: Self.model) { scene, following in
                 MapView(
-                    scene: scene, following: following, pressed: Self.model.press, touched: Self.model.touch
-                ) {
-                    Self.model.maps?.visible = $0
-                }
+                    scene: scene, following: following, pressed: Self.model.press, touched: Self.model.touch,
+                    shown: { Self.model.maps?.visible = $0 }, aimed: { Self.model.middle = $0 })
             }
         }
     }

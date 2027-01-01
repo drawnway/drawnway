@@ -174,7 +174,8 @@ final class WayBack {
     private func places(on answer: Data) async -> [String] {
         let entries = avoided()
         guard !entries.isEmpty else { return [] }
-        guard let path = try? roadLeg(answer: answer) else { return [] }
+        let path = try? await Task.detached { try roadLeg(answer: answer) }.value
+        guard let path else { return [] }
         return await Avoided.entered(by: path, of: entries)
     }
 

@@ -83,7 +83,10 @@ final class Avoided {
 
     /// The names of the spots and areas a path goes through. A street needs the names of the roads under it.
     nonisolated static func entered(by path: [Point], of entries: [RefusedEntry]) async -> [String] {
-        guard path.count > 1, entries.contains(where: \.enabled) else { return [] }
+        let here = entries.contains { entry in
+            if case .street = entry.place { false } else { entry.enabled }
+        }
+        guard path.count > 1, here else { return [] }
         let found = await Task.detached {
             let points = path.map { "<trkpt lat=\"\($0.lat)\" lon=\"\($0.lng)\"/>" }.joined()
             let file = Data("<gpx version=\"1.1\"><trk><trkseg>\(points)</trkseg></trk></gpx>".utf8)

@@ -90,6 +90,8 @@ public final class DriveModel {
     var pressed: Point?
     /// A stretch or an area being marked on the map, to avoid it.
     var marker: Marker?
+    /// The middle of what the cards leave of the map, while something is marked on it.
+    @ObservationIgnored public var middle: Point?
     let wayBack: WayBack
 
     @ObservationIgnored private let core: Core

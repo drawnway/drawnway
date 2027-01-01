@@ -204,16 +204,8 @@ extension DriveModel {
         if let marker, !driving { marker.change { $0.tap(place) } }
     }
 
-    /// Marks the middle of the map, for those who cannot point at it.
-    func touchMiddle() {
-        guard let shown = maps?.visible else { return }
-        touch(Point(lat: (shown.south + shown.north) / 2, lng: middle(shown.west, shown.east)))
-    }
-
-    private func middle(_ west: Double, _ east: Double) -> Double {
-        let lng = (west + (east < west ? east + 360 : east)) / 2
-        return lng > 180 ? lng - 360 : lng
-    }
+    /// Marks the middle of the map in sight, for those who cannot point at it.
+    func touchMiddle() { if let middle { touch(middle) } }
 
     func stopMarking() {
         marker?.end()

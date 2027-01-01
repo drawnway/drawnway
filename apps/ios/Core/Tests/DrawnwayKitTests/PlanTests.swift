@@ -1,12 +1,13 @@
 import DrawnwayCore
 import Foundation
 import Testing
+import os
 
 @testable import DrawnwayKit
 
 /// A town with a High Street straight to the museum, and a way around it.
 actor Town {
-    enum Roads { case aroundWhenTold, aroundWhenToldTwice, onlyHighStreet, closedWhenTold, none }
+    enum Roads { case aroundWhenTold, aroundWhenToldTwice, onlyHighStreet, closedWhenTold, none, twoStreets }
 
     private(set) var routes: [(path: String, body: String)] = []
     private let roads: Roads
@@ -16,7 +17,7 @@ actor Town {
     nonisolated var service: RoadService { RoadService(between: 0) { await self.answer($0) } }
     var last: String { routes.last?.body ?? "" }
 
-    private func answer(_ request: URLRequest) -> (Data, Int) {
+    func answer(_ request: URLRequest) -> (Data, Int) {
         guard request.httpMethod == "POST" else { return (Data(Self.street.utf8), 200) }
         let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
         routes.append((request.url?.lastPathComponent ?? "", body))
@@ -24,6 +25,7 @@ actor Town {
         let noWay = (Data(#"{"error_code":442}"#.utf8), 400)
         switch roads {
         case .none: return noWay
+        case .twoStreets: return (Data(Self.both.utf8), 200)
         case .closedWhenTold: return told ? noWay : (Data(Self.straight.utf8), 200)
         case .onlyHighStreet: return (Data(Self.straight.utf8), 200)
         case .aroundWhenTold: return (Data((told ? Self.around : Self.straight).utf8), 200)
@@ -40,6 +42,11 @@ actor Town {
     private static let straight = trip([(48.85, 2.35), (48.87, 2.35)], on: "High Street", time: 300)
     private static let around = trip(
         [(48.85, 2.35), (48.85, 2.36), (48.87, 2.36), (48.87, 2.35)], on: "Side Street", time: 420)
+
+    /// The plain way is the High Street, and the service offers a street beside it first.
+    private static let both =
+        trip([(48.85, 2.352), (48.86, 2.353), (48.87, 2.352)], on: "Side Street", time: 290).dropLast()
+        + #","alternates":[\#(straight)]}"#
 
     private static func trip(_ line: [(Double, Double)], on street: String, time: Int) -> String {
         """
@@ -438,6 +445,29 @@ struct PlanTests {
         let silent = RoadService(between: 0) { _ in throw URLError(.notConnectedToInternet) }
         let model = try await marking(.stretch, silent, [(48.85, 2.35), (48.87, 2.35)])
         #expect(model.marker?.trouble == .unreachable && model.marker?.marked == nil)
+    }
+
+    /// Of one direction alone it could be another street, round the block.
+    @Test func aStretchIsNotKeptWhenOnlyOneDirectionWasAnswered() async throws {
+        let count = OSAllocatedUnfairLock(initialState: 0)
+        let town = Town()
+        let service = RoadService(between: 0) { request in
+            if count.withLock({
+                $0 += 1
+                return $0
+            }) > 1 {
+                throw URLError(.timedOut)
+            }
+            return await town.answer(request)
+        }
+        let model = try await marking(.stretch, service, [(48.85, 2.35), (48.87, 2.35)])
+        #expect(model.marker?.trouble == .unreachable && model.marker?.marked == nil)
+    }
+
+    @Test func aStretchTakesTheNameOfItsOwnRoadOnly() async throws {
+        let model = try await marking(
+            .stretch, Town(.twoStreets).service, [(48.85, 2.35), (48.87, 2.35)])
+        #expect(model.marker?.part?.name == "High Street")
     }
 
     @Test func noRoadJoinsTheTwoPlaces() async throws {

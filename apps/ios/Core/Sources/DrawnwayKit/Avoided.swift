@@ -79,7 +79,9 @@ extension RefusedEntry {
     /// One name can be a street in many towns.
     fileprivate func isSame(_ other: RefusedPlace, _ otherName: String?) -> Bool {
         switch (place, other) {
-        case (.street(let mine, nil, _), .street(let its, nil, _)): name == otherName && mine.first == its.first
+        case (.street(let mine, nil, _), .street(let its, nil, _)):
+            // The map tells its points in any order, and may have found more of them since.
+            name == otherName && !Set(mine).isDisjoint(with: its)
         default: place == other
         }
     }

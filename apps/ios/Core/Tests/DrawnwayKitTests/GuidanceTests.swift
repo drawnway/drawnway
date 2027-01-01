@@ -154,6 +154,20 @@ struct GuidanceTests {
         model.stop()
     }
 
+    /// The router is given points to keep off, and may come by between them.
+    @Test func aWayBackOnAnAvoidedPlaceIsToldOnPhoneAndCar() async throws {
+        let model = try corner.model(
+            positions: positions, service: RoadService(between: 0) { _ in (Data(Self.back.utf8), 200) })
+        await model.avoid(spot: Point(lat: 48.8527, lng: 2.3515))
+        model.notice = nil
+        try await leave(model)
+        try await wait(model) { model.drive?.wayBack == true }
+        #expect(model.hasCarNotice)
+        #expect(model.carNotice()?.hasPrefix(L("route_still_enters", "")) == true)
+        #expect(!model.hasCarNotice && model.carProblem() == nil)
+        model.stop()
+    }
+
     @Test func aNewRouteThroughAnAvoidedPlaceIsBetterThanNoneAndIsTold() async throws {
         let model = try corner.model(
             positions: positions,

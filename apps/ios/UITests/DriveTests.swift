@@ -12,6 +12,7 @@ final class DriveTests: XCTestCase {
 
     private func launch(_ language: String, _ more: [String] = []) {
         // A value given here covers the kept one: the driver has agreed to nothing and was not asked yet.
+        app.launchEnvironment["DW_FRESH"] = "1"
         app.launchArguments = ["-AppleLanguages", "(\(language))", "-AppleLocale", language] + more
         app.launch()
     }

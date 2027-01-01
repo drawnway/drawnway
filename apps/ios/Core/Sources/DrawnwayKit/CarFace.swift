@@ -79,6 +79,8 @@ public enum CarWords {
     public static var stop: String { L("stop") }
     public static var close: String { L("close") }
     public static var wayBack: String { L("way_back") }
+    public static var goOn: String { L("resume_continue") }
+    public static var noLocation: String { L("locate_not_allowed") }
     public static var otherRoutes: String { L("car_next_route") }
 }
 
@@ -112,16 +114,33 @@ extension DriveModel {
         if let way = planner.ways.first(where: { $0.id == id }) { await choose(way) }
     }
 
-    public func carStart() async { await go() }
+    /// Starts with the way the car shows as chosen, whatever was being read before.
+    public func carStart(_ id: Int) async {
+        await opened()
+        await carChoose(id)
+        await go()
+    }
+
+    public var carMayLocate: Bool { locationAllowed }
+    /// A trip the system ended, to go on with.
+    public var carUnfinished: Bool { unfinished != nil }
+    public func carGoOn() async { await goOn() }
     public func carStop() { stop() }
     public func carClose() { if arrived != nil { closeArrival() } else { closeRoute() } }
     public func carMute() { settings.muted.toggle() }
-    public func carWayBack() { wayBack.ask() }
+    public func carWayBack() async {
+        wayBack.ask()
+        await wayBack.ended()
+    }
 
     /// What went wrong, told once: on the car when it was asked for there.
     public func carProblem() -> String? {
-        defer { problem = nil }
-        return problem
+        defer {
+            problem = nil
+            needsSettings = false
+            wayBack.dismiss()
+        }
+        return problem ?? wayBack.problem?.text
     }
 
     private func carOffer(_ route: OpenRoute) -> CarOffer {

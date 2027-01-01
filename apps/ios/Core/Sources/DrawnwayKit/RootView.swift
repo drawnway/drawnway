@@ -135,7 +135,7 @@ public struct RootView<Map: View>: View {
             Text(L("lookups_body"))
         }
         .problems(model)
-        .onChange(of: model.driving) { _, driving in
+        .onChange(of: model.driving, initial: true) { _, driving in
             following = true
             #if os(iOS)
                 UIApplication.shared.isIdleTimerDisabled = driving

@@ -29,7 +29,14 @@ final class CarScreen: NSObject {
     private let controller: CPInterfaceController
     private let map = CPMapTemplate()
     private var shown: CarFace?
+    /// What keeps showing until the face changes, and not a problem told over it.
+    private var notice: CPAlertTemplate?
+    private var list: CPListTemplate?
+    private var listed: [CarRoute] = []
+    private var barShown = ""
     private var offered: CarOffer?
+    /// The way chosen on the car's own list.
+    private var picked: Int?
     private var trip: CPTrip?
     private var session: CPNavigationSession?
     private var watching = true
@@ -57,82 +64,106 @@ final class CarScreen: NSObject {
     private func watch() {
         guard watching else { return }
         withObservationTracking {
-            show(model.carFace)
+            show(model.carFace, unfinished: model.carUnfinished)
+            fillList(model.carRoutes)
         } onChange: { [weak self] in
             Task { @MainActor in self?.watch() }
         }
     }
 
-    private func show(_ face: CarFace) {
+    private func show(_ face: CarFace, unfinished: Bool) {
+        if face == .home { homeBar(unfinished: unfinished) }
         guard face != shown else { return }
         let before = shown
         shown = face
         switch before {
-        case .setup, .arrived: controller.dismissTemplate(animated: true, completion: nil)
+        case .setup, .arrived: endNotice()
         case .driving: if !face.isDriving { endSession() }
         case .offer:
             if !face.isOffer {
                 map.hideTripPreviews()
                 offered = nil
+                picked = nil
             }
         case .home, .busy, nil: break
         }
 
         switch face {
-        case .setup(let title, let text): alert([title, text], actions: [])
-        case .home:
-            bar([button(CarWords.routes) { [weak self] in self?.showRoutes() }], [])
-        case .busy: bar([], [])
+        case .setup(let title, let text):
+            bar("setup", [], [])
+            notice = alert(["\(title). \(text)", title]) { [weak self] in
+                self?.controller.dismissTemplate(animated: true) { _, _ in }
+            }
+        case .home: break
+        case .busy: bar("busy", [], [])
         case .offer(let offer):
-            bar([button(CarWords.close) { [weak self] in self?.model.carClose() }], [])
+            bar("offer", [button(CarWords.close) { [weak self] in self?.model.carClose() }], [])
             show(offer)
         case .driving(let now):
+            // The phone may have started it while the routes were open here.
+            if before?.isDriving != true, list != nil { closeList() }
             bar(
+                "driving \(now.muted) \(now.offersWayBack)",
                 [button(CarWords.stop) { [weak self] in self?.model.carStop() }],
                 [
                     voiceButton(muted: now.muted),
-                    now.offersWayBack ? button(CarWords.wayBack) { [weak self] in self?.model.carWayBack() } : nil,
+                    now.offersWayBack ? button(CarWords.wayBack) { [weak self] in self?.askWayBack() } : nil,
                 ].compactMap(\.self))
             show(now)
         case .arrived(let title, let text):
-            bar([], [])
-            alert(
-                ["\(title) · \(text)", title],
-                actions: [
-                    CPAlertAction(title: CarWords.close, style: .default) { [weak self] _ in self?.model.carClose() }
-                ])
+            bar("arrived", [], [])
+            notice = alert(["\(title) · \(text)", title]) { [weak self] in self?.model.carClose() }
         }
     }
 
     // MARK: Before the trip
 
+    private func homeBar(unfinished: Bool) {
+        bar(
+            "home \(unfinished)",
+            [button(CarWords.routes) { [weak self] in self?.showRoutes() }],
+            unfinished ? [button(CarWords.goOn) { [weak self] in self?.tellAfter { await $0.carGoOn() } }] : [])
+    }
+
     private func showRoutes() {
-        let items = model.carRoutes.prefix(Int(CPListTemplate.maximumItemCount)).map { route in
+        let list = CPListTemplate(title: CarWords.routes, sections: [])
+        list.emptyViewTitleVariants = [CarWords.noRoutes]
+        self.list = list
+        listed = []
+        fillList(model.carRoutes)
+        controller.pushTemplate(list, animated: true) { _, _ in }
+    }
+
+    /// The routes may still be read from the phone when the list opens.
+    private func fillList(_ routes: [CarRoute]) {
+        guard let list, routes != listed else { return }
+        listed = routes
+        let items = routes.prefix(Int(CPListTemplate.maximumItemCount)).map { route in
             let item = CPListItem(text: route.name, detailText: route.facts)
             item.handler = { [weak self] _, done in
                 done()
-                self?.open(route)
+                self?.closeList()
+                self?.tellAfter { await $0.carOpen(route.id) }
             }
             return item
         }
-        let list = CPListTemplate(title: CarWords.routes, sections: [CPListSection(items: Array(items))])
-        list.emptyViewTitleVariants = [CarWords.noRoutes]
-        controller.pushTemplate(list, animated: true, completion: nil)
+        list.updateSections([CPListSection(items: Array(items))])
     }
 
-    private func open(_ route: CarRoute) {
-        controller.popToRootTemplate(animated: true, completion: nil)
-        Task {
-            await model.carOpen(route.id)
-            tellProblem()
-        }
+    private func closeList() {
+        list = nil
+        controller.popToRootTemplate(animated: true) { _, _ in }
     }
 
     private func show(_ offer: CarOffer) {
         // Choosing another way here must not put the list back at its first one.
-        guard offer.name != offered?.name || offer.options != offered?.options else { return }
+        let same = offer.name == offered?.name && offer.options == offered?.options
+        guard !same || offer.chosen != picked else { return }
         offered = offer
-        let choices = offer.options.map { option in
+        picked = offer.chosen
+        // The car marks the first one as chosen.
+        let ordered = offer.options.filter { $0.id == offer.chosen } + offer.options.filter { $0.id != offer.chosen }
+        let choices = ordered.map { option in
             let choice = CPRouteChoice(
                 summaryVariants: [option.summary], additionalInformationVariants: [option.facts],
                 selectionSummaryVariants: [option.facts])
@@ -211,7 +242,10 @@ final class CarScreen: NSObject {
 
     // MARK: Pieces
 
-    private func bar(_ leading: [CPBarButton], _ trailing: [CPBarButton]) {
+    /// Set only when `what` they are for changes: a new button under a finger takes its tap away.
+    private func bar(_ what: String, _ leading: [CPBarButton], _ trailing: [CPBarButton]) {
+        guard what != barShown else { return }
+        barShown = what
         map.leadingNavigationBarButtons = leading
         map.trailingNavigationBarButtons = trailing
     }
@@ -226,34 +260,57 @@ final class CarScreen: NSObject {
         }
     }
 
-    private func alert(_ titles: [String], actions: [CPAlertAction]) {
-        controller.presentTemplate(
-            CPAlertTemplate(titleVariants: titles, actions: actions), animated: true, completion: nil)
+    private func askWayBack() { tellAfter { await $0.carWayBack() } }
+
+    /// Does something asked for here, and says here what went wrong.
+    private func tellAfter(_ work: @escaping @MainActor (DriveModel) async -> Void) {
+        Task {
+            await work(model)
+            // Without the car it is for the phone to tell.
+            guard watching, let problem = model.carProblem() else { return }
+            tell(problem)
+        }
     }
 
-    private func tellProblem() {
-        guard let problem = model.carProblem() else { return }
-        alert(
-            [problem],
-            actions: [
-                CPAlertAction(title: CarWords.close, style: .default) { [weak self] _ in
-                    self?.controller.dismissTemplate(animated: true, completion: nil)
-                }
-            ])
+    private func tell(_ problem: String) {
+        alert([problem]) { [weak self] in self?.controller.dismissTemplate(animated: true) { _, _ in } }
+    }
+
+    /// The car takes one at a time: a second one waits until the first is gone.
+    @discardableResult
+    private func alert(_ titles: [String], close: @escaping @MainActor () -> Void) -> CPAlertTemplate {
+        let action = CPAlertAction(title: CarWords.close, style: .default) { _ in close() }
+        let alert = CPAlertTemplate(titleVariants: titles, actions: [action])
+        if controller.presentedTemplate == nil {
+            controller.presentTemplate(alert, animated: true) { _, _ in }
+        } else {
+            controller.dismissTemplate(animated: false) { [weak self] _, _ in
+                self?.controller.presentTemplate(alert, animated: true) { _, _ in }
+            }
+        }
+        return alert
+    }
+
+    private func endNotice() {
+        if let notice, controller.presentedTemplate === notice {
+            controller.dismissTemplate(animated: true) { _, _ in }
+        }
+        notice = nil
     }
 }
 
 extension CarScreen: CPMapTemplateDelegate {
     func mapTemplate(_ map: CPMapTemplate, selectedPreviewFor trip: CPTrip, using choice: CPRouteChoice) {
         guard let id = choice.userInfo as? Int else { return }
+        picked = id
         Task { await model.carChoose(id) }
     }
 
     func mapTemplate(_ map: CPMapTemplate, startedTrip trip: CPTrip, using choice: CPRouteChoice) {
-        Task {
-            await model.carStart()
-            tellProblem()
-        }
+        let id = choice.userInfo as? Int ?? picked ?? 0
+        // The question of the phone waits there, and nothing would happen here.
+        if !model.carMayLocate { tell(CarWords.noLocation) }
+        tellAfter { await $0.carStart(id) }
     }
 
     /// The car's own guidance began: two voices at once help nobody.

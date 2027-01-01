@@ -195,6 +195,9 @@ public final class DriveModel {
         await queued(work)
     }
 
+    /// Ends when nothing is being opened.
+    func opened() async { await lastOpen?.value }
+
     private func queued(_ work: @escaping @MainActor (DriveModel) async -> Void) async {
         opens += 1
         defer { opens -= 1 }

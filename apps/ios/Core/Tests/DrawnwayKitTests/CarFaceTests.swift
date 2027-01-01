@@ -42,7 +42,7 @@ struct CarFaceTests {
         #expect(offer.name == "To the sea" && offer.options.count == 1)
         #expect(offer.length.measurement == Measurement(value: 400, unit: .meters))
 
-        await model.carStart()
+        await model.carStart(0)
         guard case .driving(let waiting) = model.carFace else {
             Issue.record("Not driving: \(model.carFace)")
             return
@@ -65,7 +65,7 @@ struct CarFaceTests {
     @Test func leavingTheLineIsSaidBeforeTheNextTurn() async throws {
         let model = try corner.model(ready(), positions: positions)
         await model.open(file: try corner.file())
-        await model.carStart()
+        await model.carStart(0)
         for step in 0...2 { try await give(Point(lat: 48.85 + Double(step) * 0.0001, lng: 2.35)) }
         for step in 3...14 { try await give(Point(lat: 48.85 + Double(step) * 0.0001, lng: 2.354)) }
         guard case .driving(let trip) = model.carFace else {
@@ -77,12 +77,50 @@ struct CarFaceTests {
         model.carStop()
     }
 
+    @Test func theWayTheCarShowsIsTheOneDriven() async throws {
+        let services = Services()
+        let model = try corner.model(ready(), positions: positions, service: services.service)
+        positions.place = Point(lat: 48.85, lng: 2.35)
+        model.planner.text = "museum"
+        await model.search()
+        await model.routes(to: try #require(model.planner.found?.first))
+        guard case .offer(let offer) = model.carFace else {
+            Issue.record("Not offered: \(model.carFace)")
+            return
+        }
+        let other = try #require(offer.options.first { $0.id != offer.chosen })
+        // Start is pressed while the one picked is still being read.
+        let choosing = Task { await model.carChoose(other.id) }
+        await model.carStart(other.id)
+        await choosing.value
+        #expect(model.driving && model.planner.chosen == other.id)
+        #expect(model.route?.info.geometry.count == 4)
+        model.stop()
+    }
+
+    @Test func aWayBackThatIsNotThereIsToldInTheCar() async throws {
+        let services = Services(routes: ("{\"error_code\":442}", 400))
+        let settings = ready()
+        settings.leftRoute = .ask
+        let model = try corner.model(settings, positions: positions, service: services.service)
+        await model.open(file: try corner.file())
+        await model.carStart(0)
+        for step in 0...2 { try await give(Point(lat: 48.85 + Double(step) * 0.0001, lng: 2.35)) }
+        for step in 3...30 { try await give(Point(lat: 48.85 + Double(step) * 0.0001, lng: 2.354)) }
+        await model.carWayBack()
+        #expect(model.carProblem() == L("way_back_none"))
+        #expect(model.carProblem() == nil)
+        model.carStop()
+    }
+
     @Test func aProblemIsToldOnce() async throws {
         let model = try corner.model(ready(), positions: positions)
         let bad = try corner.file("bad")
         try Data("nothing".utf8).write(to: bad)
         await model.open(file: bad)
         #expect(model.carProblem() != nil)
+        model.needsSettings = true
         #expect(model.carProblem() == nil && model.problem == nil)
+        #expect(!model.needsSettings)
     }
 }

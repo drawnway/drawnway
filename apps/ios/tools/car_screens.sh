@@ -89,9 +89,13 @@ SCRIPT
 
 # Taps a text, and again when the next screen does not come: goes STEP TEXT NEXT TEXT [ABOVE]
 goes() {
+  local from=$1
   for _ in 1 2 3; do
-    tap "$1" "$2" "${5:-0}"
+    tap "$from" "$2" "${5:-0}" || return 1
     if sees "$3" "$4" 8; then return; fi
+    # Where things are now, and not where they were.
+    from="$1-again"
+    picture "$from"
   done
   return 1
 }
@@ -115,8 +119,8 @@ GPX
 cat >"$kept/routes.json" <<JSON
 [{"id":"$id","name":"Along the river","keptAt":0,"lengthM":1300,"turns":1}]
 JSON
-# The yes to the Terms counts for this run only. The car opens the app that already runs.
-xcrun simctl launch "$phone" app.drawnway -AppleLanguages "(en-US)" -AppleLocale en-US -agreed 4 >/dev/null
+# A value given here covers the kept one. The car opens the app that already runs.
+xcrun simctl launch "$phone" app.drawnway -AppleLanguages "(en-US)" -AppleLocale en-US -agreed 0 >/dev/null
 sleep 8
 
 osascript <<'SCRIPT'
@@ -127,6 +131,15 @@ tell application "System Events" to tell process "Simulator"
 end tell
 SCRIPT
 sleep 15
+
+# Before the yes to the Terms.
+sees 0-car Drawnway
+sleep 10
+goes 0-car Drawnway 0-setup "not finished" 44
+xcrun simctl terminate "$phone" app.drawnway
+sleep 3
+xcrun simctl launch "$phone" app.drawnway -AppleLanguages "(en-US)" -AppleLocale en-US -agreed 4 >/dev/null
+sleep 8
 screencapture -x "$pictures/mac.png" || true
 window
 sort -u "$work/window" | head -20
@@ -144,4 +157,4 @@ sleep 15
 sees 6-driving "Turn left"
 xcrun simctl io "$phone" screenshot "$pictures/6-phone.png" 2>/dev/null
 sees 7-arrived "You have arrived" || sees 7-arrived "You have arrived" || sees 7-arrived "You have arrived"
-goes 7-arrived Close 8-stopped Close
+goes 7-arrived Close 8-stopped Start

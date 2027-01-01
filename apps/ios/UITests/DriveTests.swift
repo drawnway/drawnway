@@ -280,6 +280,20 @@ final class DriveTests: XCTestCase {
         app.activate()
         XCTAssertTrue(sees("You have arrived"))
         picture("11-arrived")
+
+        // First what was told at the end, then the route it was told of.
+        tap("Close")
+        XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 10))
+        tap("Close")
+        XCTAssertTrue(app.buttons["Back to the parked car"].waitForExistence(timeout: 10))
+        sleep(2)
+        picture("42-parked-car")
+        tap("More options")
+        let trips = app.buttons["Trips"].firstMatch
+        for _ in 0..<6 where !trips.isHittable { app.swipeUp() }
+        trips.tap()
+        XCTAssertTrue(sees("1 trip ·"))
+        picture("43-trips")
     }
 
     /// The limit of the road is shown, and leaving the line gives a way back to it.

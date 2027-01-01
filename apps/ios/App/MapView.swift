@@ -46,6 +46,8 @@ final class MapBox: UIView {
         static let marks = "dw-marks"
         static let areas = "dw-areas"
         static let dots = "dw-dots"
+        static let locked = "dw-locked"
+        static let stops = "dw-stops"
         static let pinned = "dw-pinned"
         static let vehicle = "dw-vehicle"
     }
@@ -65,6 +67,8 @@ final class MapBox: UIView {
     private var lastFix: Date?
     /// What the finger on the map has hold of, while a route is drawn.
     private var hold: Hold?
+    /// Where the finger that draws came down.
+    private var grip = CGPoint.zero
     private var showsHere = false
     private var wantsHere = false
     var letGo: () -> Void = {}
@@ -109,7 +113,8 @@ final class MapBox: UIView {
 
     @objc private func held(_ press: UILongPressGestureRecognizer) {
         if scene.drawn != nil {
-            draw(with: press, from: press.location(in: map))
+            if press.state == .began { grip = press.location(in: map) }
+            draw(with: press)
         } else if press.state == .began {
             pressed(place(under: press))
         }
@@ -128,13 +133,14 @@ final class MapBox: UIView {
     private static let reach = 24.0
     /// A pen that hardly moved since its last point draws none.
     private static let penStep = 4.0
+    /// A finger that rests on a point trembles this much without moving it.
+    private static let leastMove = 6.0
 
     @objc private func dragged(_ drag: UIPanGestureRecognizer) {
-        let (now, moved) = (drag.location(in: map), drag.translation(in: map))
-        draw(with: drag, from: CGPoint(x: now.x - moved.x, y: now.y - moved.y))
+        draw(with: drag)
     }
 
-    private func draw(with finger: UIGestureRecognizer, from start: CGPoint) {
+    private func draw(with finger: UIGestureRecognizer) {
         guard let drawn = scene.drawn else {
             hold = nil
             return
@@ -142,7 +148,7 @@ final class MapBox: UIView {
         let now = finger.location(in: map)
         switch finger.state {
         case .began:
-            hold = taken(at: start, of: drawn, resting: finger is UILongPressGestureRecognizer)
+            hold = taken(at: grip, of: drawn, resting: finger is UILongPressGestureRecognizer)
             if finger is UILongPressGestureRecognizer, hold != nil {
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             }
@@ -151,7 +157,9 @@ final class MapBox: UIView {
         case .ended:
             let at = place(at: now)
             switch hold {
-            case .point(let index): drew(now == start ? .select(index) : .move(index, to: at))
+            case .point(let index):
+                let moved = hypot(now.x - grip.x, now.y - grip.y) >= Self.leastMove
+                drew(moved ? .move(index, to: at) : .select(index))
             case .leg(let index): drew(.insert(index, at: at))
             case .pen(let line): if line.count > 1 { drew(.drawn(line)) }
             case nil: break
@@ -439,6 +447,14 @@ final class MapBox: UIView {
             add(layer, underNames: true)
         }
 
+        // A second line inside the route marks what no change may touch.
+        let kept = MLNShapeSource(identifier: Name.locked, shape: nil)
+        style.addSource(kept)
+        let locked = MLNLineStyleLayer(identifier: Name.locked, source: kept)
+        locked.lineColor = NSExpression(forConstantValue: UIColor(Palette.route(night: night).casing))
+        locked.lineWidth = NSExpression(forConstantValue: 3)
+        add(locked, underNames: true)
+
         // Dashes over the line: seen without telling red from green.
         let wrong = MLNShapeSource(identifier: Name.problems, shape: nil)
         style.addSource(wrong)
@@ -477,6 +493,15 @@ final class MapBox: UIView {
         dots.circleStrokeColor = NSExpression(forConstantValue: UIColor(Palette.navy))
         dots.circleStrokeWidth = NSExpression(forConstantValue: 3)
         add(dots, underNames: false)
+
+        let halts = MLNShapeSource(identifier: Name.stops, shape: nil)
+        style.addSource(halts)
+        let stops = MLNCircleStyleLayer(identifier: Name.stops, source: halts)
+        stops.circleRadius = NSExpression(forConstantValue: 9)
+        stops.circleColor = NSExpression(forConstantValue: UIColor(Palette.navy))
+        stops.circleStrokeColor = NSExpression(forConstantValue: UIColor.white)
+        stops.circleStrokeWidth = NSExpression(forConstantValue: 3)
+        add(stops, underNames: false)
 
         let touched = MLNShapeSource(identifier: Name.dots, shape: nil)
         style.addSource(touched)
@@ -544,6 +569,9 @@ final class MapBox: UIView {
     }
 
     private func drawRoute() {
+        source(Name.locked)?.shape = MLNShapeCollectionFeature(
+            shapes: (scene.drawn?.lockedLegs ?? []).compactMap(Self.line))
+        source(Name.stops)?.shape = Self.features(scene.drawn?.stops ?? [])
         if let drawn = scene.drawn {
             source(Name.route)?.shape = Self.line(drawn.line)
             source(Name.places)?.shape = Self.features(drawn.points)
@@ -658,13 +686,15 @@ final class MapBox: UIView {
     }()
 }
 
-// The library calls its delegate on the main thread and does not say so in its types. This makes a
-// call from any other thread stop the app instead of passing unseen.
 extension MapBox: UIGestureRecognizerDelegate {
     /// Only a touch on a point, or any while the pen draws, is not the map's.
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard let drawn = scene.drawn else { return false }
-        return drawn.byHand || point(near: touch.location(in: map), of: drawn) != nil
+        let at = touch.location(in: map)
+        guard drawn.byHand || point(near: at, of: drawn) != nil else { return false }
+        // Where the finger came down. When the drag is told of, it is already some way off.
+        if gestureRecognizer.numberOfTouches == 0 { grip = at }
+        return true
     }
 
     func gestureRecognizer(
@@ -672,6 +702,8 @@ extension MapBox: UIGestureRecognizerDelegate {
     ) -> Bool { other is UIPanGestureRecognizer }
 }
 
+// The library calls its delegate on the main thread and does not say so in its types. This makes a
+// call from any other thread stop the app instead of passing unseen.
 extension MapBox: @preconcurrency MLNMapViewDelegate {
     func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
         addLayers(to: style)
@@ -703,7 +735,9 @@ extension MapBox: @preconcurrency MLNMapViewDelegate {
 
     /// The first position found shows where the driver is, unless a route is open.
     func mapView(_ mapView: MLNMapView, didUpdate userLocation: MLNUserLocation?) {
-        if wantsHere || (mapView.zoomLevel < 10 && scene.route == nil) { center(on: userLocation) }
+        if wantsHere || (mapView.zoomLevel < 10 && scene.route == nil && scene.drawn == nil) {
+            center(on: userLocation)
+        }
     }
 }
 

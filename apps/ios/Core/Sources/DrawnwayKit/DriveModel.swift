@@ -98,6 +98,8 @@ public final class DriveModel {
     var marker: Marker?
     /// The route being drawn.
     var drawer: Drawer?
+    /// Whether a drawing of before the app was closed may still be kept, and was not shown again.
+    @ObservationIgnored var draftWaits = true
     /// The middle of what the cards leave of the map, while something is marked on it.
     @ObservationIgnored public var middle: Point?
     let wayBack: WayBack
@@ -260,10 +262,11 @@ public final class DriveModel {
 
     /// Opens a route that was just drawn. Returns whether it is kept and on the screen.
     func openDrawn(_ bytes: Data, name: String) async -> Bool {
-        leaveRequest()
+        let asked = leaveRequest()
         let before = route?.info.load
         await inTurn { await $0.load(bytes, name: name) }
-        return route?.kept != nil && route?.info.load != before
+        // Left for another one meanwhile, the route on the screen is not this one.
+        return asked == request && route?.kept != nil && route?.info.load != before
     }
 
     /// Puts a route that was changed in the place of the kept one, and opens it. Returns whether it is kept.

@@ -168,7 +168,7 @@ struct DrawerTests {
     }
 
     private func draw(_ model: DriveModel) async throws -> Drawer {
-        model.startDrawing()
+        await model.startDrawing()
         let drawer = try #require(model.drawer)
         model.touch(at(48.85))
         model.touch(at(48.87))
@@ -246,9 +246,55 @@ struct DrawerTests {
         let model = try model(town.service)
         let drawer = try await draw(model)
         #expect(drawer.drawing.roadMissed && !drawer.drawing.unanswered)
-        let offline = try corner.model()
+        let services = Services()
+        await services.before { _ in throw URLError(.notConnectedToInternet) }
+        let offline = try self.model(services.service)
         let other = try await draw(offline)
         #expect(other.drawing.unanswered && other.drawing.whole)
+        let asked = await services.asked.count
+        await services.before(nil)
+        other.edit { $0.askAgain() }
+        await other.solved()
+        #expect(!other.drawing.unanswered && !other.drawing.roadMissed)
+        #expect(await services.asked.count > asked)
+    }
+
+    /// The car's screen can open another route while the drawn one is being kept.
+    @Test func aDrawingLeftForAnotherRouteIsNotLost() async throws {
+        let model = try model()
+        await model.open(file: try corner.file())
+        let drawer = try await draw(model)
+        let saving = Task { await model.saveDrawing(as: "Mine") }
+        while !model.loading { await Task.yield() }
+        model.leaveRequest()
+        await saving.value
+        #expect(model.drawer === drawer && drawer.saveFailed)
+        await model.saveDrawing(as: "Mine")
+        #expect(model.drawer == nil && model.route?.name == "Mine")
+        #expect(model.routes.count == 2)
+    }
+
+    @Test func aDraftThatWasNotShownYetIsNotWrittenOver() async throws {
+        let model = try model()
+        let drawer = try await draw(model)
+        await drawer.drafted()
+        let again = try self.model()
+        await again.startDrawing()
+        #expect(again.drawer?.drawing.trace.line == drawer.drawing.trace.line)
+        await again.closeDrawing()
+        await again.startDrawing()
+        #expect(again.drawer?.drawing.trace.spots.isEmpty == true)
+    }
+
+    @Test func theCarDoesNotShowWhatThePhoneDraws() async throws {
+        let model = try model()
+        await model.open(file: try corner.file())
+        let drawer = try await draw(model)
+        drawer.edit { $0.toggleLock(0) }
+        let phone = MapScene(model: model, night: false)
+        #expect(phone.route == nil && phone.drawn?.lockedLegs == drawer.drawing.trace.lines)
+        let car = MapScene(model: model, night: false, inCar: true)
+        #expect(car.drawn == nil && car.route == model.route?.info && car.dots.isEmpty)
     }
 
     @Test func whatIsAvoidedIsKeptOffALeg() async throws {
@@ -267,7 +313,9 @@ struct DrawerTests {
         #expect(scene.leg(near: at(48.86, 2.36), withinM: 20) == nil)
         model.drew(.insert(0, at: at(48.86, 2.36)))
         #expect(drawer.drawing.trace.spots.count == 3 && drawer.drawing.selected == 1)
-        drawer.edit { $0.followRoads = false }
-        #expect(DrawnScene(drawer).points.count == 3)
+        await drawer.solved()
+        #expect(drawer.lengthM == drawer.drawing.trace.lengthM && drawer.lengthM > 3000)
+        drawer.edit { $0.toggleStop(1) }
+        #expect(DrawnScene(drawer).stops == [at(48.86, 2.36)])
     }
 }

@@ -73,7 +73,7 @@ struct TurnCard: View {
                     Text(Shown.distance(next.distanceM, units))
                         .font(.system(.largeTitle, design: .rounded, weight: .bold))
                         .monospacedDigit()
-                    if let destination = leadsTo(next) {
+                    if let destination = next.leadsTo(wayBack: drive?.wayBack == true) {
                         Text(destination).font(.title3.weight(.semibold)).lineLimit(2)
                     }
                 }
@@ -84,17 +84,6 @@ struct TurnCard: View {
                     .foregroundStyle(Palette.quiet)
             }
         }
-    }
-
-    private func leadsTo(_ next: NextTurn) -> String? {
-        let exit =
-            next.exitNumber.map { L("banner_exit", $0) }
-            ?? next.roundaboutExit.map { L("banner_roundabout_exit", Int($0)) }
-        let street =
-            next.street ?? next.toward.map { L("banner_toward", $0) }
-            ?? (drive?.wayBack == true ? L("back_to_route") : nil)
-        let parts = [exit, street].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
 

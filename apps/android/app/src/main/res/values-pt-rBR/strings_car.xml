@@ -7,13 +7,13 @@
     <string name="car_follows">A seguir</string>
     <string name="car_next_route">Próxima rota</string>
     <string name="car_loading">Carregando</string>
-    <string name="car_setup_title">Conclua a configuração no celular</string>
+    <string name="car_setup_title">A configuração não terminou</string>
     <string name="car_setup_text">Faça isso com o carro estacionado.</string>
     <string name="car_home_text">Escolha uma rota ou um lugar.</string>
     <string name="car_route_of">Rota %1$d de %2$d</string>
     <string name="car_decide_on_phone">Confira esta rota no celular com o carro estacionado</string>
     <string name="car_stop_first">Encerre a viagem atual primeiro</string>
-    <string name="car_no_routes">Nenhuma rota salva. Traga ou desenhe uma no celular com o carro estacionado.</string>
+    <string name="car_no_routes">Nenhuma rota salva</string>
     <string name="car_no_places">Nenhum lugar salvo ou recente. Salve um no celular com o carro estacionado.</string>
     <string name="car_no_results">Nada encontrado</string>
     <string name="car_search_results">Resultados da busca</string>

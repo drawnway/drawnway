@@ -7,13 +7,13 @@
     <string name="car_follows">Qué sigue</string>
     <string name="car_next_route">Siguiente ruta</string>
     <string name="car_loading">Cargando</string>
-    <string name="car_setup_title">Termina la configuración en el teléfono</string>
+    <string name="car_setup_title">La configuración no está terminada</string>
     <string name="car_setup_text">Hazlo con el coche aparcado.</string>
     <string name="car_home_text">Elige una ruta o un lugar.</string>
     <string name="car_route_of">Ruta %1$d de %2$d</string>
     <string name="car_decide_on_phone">Revisa esta ruta en el teléfono con el coche aparcado</string>
     <string name="car_stop_first">Primero detén el viaje actual</string>
-    <string name="car_no_routes">No hay rutas guardadas. Trae o dibuja una en el teléfono con el coche aparcado.</string>
+    <string name="car_no_routes">No hay rutas guardadas</string>
     <string name="car_no_places">No hay lugares guardados ni recientes. Guarda uno en el teléfono con el coche aparcado.</string>
     <string name="car_no_results">No se encontró nada</string>
     <string name="car_search_results">Resultados de búsqueda</string>

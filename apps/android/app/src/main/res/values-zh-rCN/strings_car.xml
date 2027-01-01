@@ -7,13 +7,13 @@
     <string name="car_follows">接下来</string>
     <string name="car_next_route">下一条路线</string>
     <string name="car_loading">正在加载</string>
-    <string name="car_setup_title">请在手机上完成设置</string>
+    <string name="car_setup_title">设置尚未完成</string>
     <string name="car_setup_text">请在停车后操作。</string>
     <string name="car_home_text">请选择路线或地点。</string>
     <string name="car_route_of">路线 %1$d/%2$d</string>
     <string name="car_decide_on_phone">请停车后在手机上查看此路线</string>
     <string name="car_stop_first">请先结束当前行程</string>
-    <string name="car_no_routes">没有已保存的路线。请在停车后用手机导入或绘制一条。</string>
+    <string name="car_no_routes">没有已保存的路线</string>
     <string name="car_no_places">没有已保存或最近的地点。请在停车后用手机保存一个。</string>
     <string name="car_no_results">未找到结果</string>
     <string name="car_search_results">搜索结果</string>

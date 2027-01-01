@@ -187,7 +187,8 @@ jobs:
       fail-fast: false
       matrix:
         # The package: its tests, and the app built for a phone. The app: driven in the simulator.
-        part: [package, app]
+        # The car: driven on the screen of CarPlay.
+        part: [package, app, car]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -210,9 +211,13 @@ jobs:
       - name: Build the core
         run: apps/ios/tools/build_core.sh aarch64-apple-ios aarch64-apple-ios-sim
       - name: Find a phone to simulate
+        env:
+          PART: ${{ matrix.part }}
         run: |
-          phone=$(xcrun simctl list devices available --json |
-            jq -er '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          # The car's screen of iOS 26.4 and 26.5 closes on any map, by a fault of the simulator.
+          phone=$(xcrun simctl list devices available --json | jq -er --arg part "$PART" '[.devices | to_entries[]
+            | select($part != "car" or (.key | endswith("iOS-26-2"))) | .value[]
+            | select(.name | startswith("iPhone"))][0].udid')
           echo "PHONE=$phone" >> "$GITHUB_ENV"
       - name: Test the package
         if: matrix.part == 'package'
@@ -226,9 +231,17 @@ jobs:
         run: |
           xcodebuild test -quiet -project Drawnway.xcodeproj -scheme Drawnway \
             -destination "id=$PHONE,arch=arm64" -resultBundlePath "$RUNNER_TEMP/run.xcresult"
+      - name: Drive on the car's screen
+        if: matrix.part == 'car'
+        working-directory: apps/ios
+        run: |
+          xcodebuild build -quiet -project Drawnway.xcodeproj -scheme Drawnway -configuration Debug \
+            -destination "id=$PHONE,arch=arm64" -derivedDataPath "$RUNNER_TEMP/car"
+          tools/car_screens.sh "$PHONE" "$RUNNER_TEMP/car/Build/Products/Debug-iphonesimulator/Drawnway.app" \
+            "$RUNNER_TEMP/pictures"
       - name: Say what ran
         # A run with no test in it passes too, so the tests are counted.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part != 'car' }}
         run: |
           xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/run.xcresult" |
             jq -e '{result, passedTests, failedTests, testFailures} | ., .passedTests > 0'
@@ -237,9 +250,9 @@ jobs:
         run: |
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/run.xcresult" --output-path "$RUNNER_TEMP/pictures"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() && matrix.part == 'app' }}
+        if: ${{ !cancelled() && matrix.part != 'package' }}
         with:
-          name: ios-screens
+          name: ios-screens${{ matrix.part == 'car' && '-car' || '' }}
           path: ${{ runner.temp }}/pictures
           retention-days: 7
           if-no-files-found: ignore

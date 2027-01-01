@@ -7,13 +7,13 @@
     <string name="car_follows">What\'s next</string>
     <string name="car_next_route">Next route</string>
     <string name="car_loading">Loading</string>
-    <string name="car_setup_title">Finish the setup on the phone</string>
+    <string name="car_setup_title">The setup is not finished</string>
     <string name="car_setup_text">Do it when the car is parked.</string>
     <string name="car_home_text">Choose a route or a place.</string>
     <string name="car_route_of">Route %1$d of %2$d</string>
     <string name="car_decide_on_phone">Check this route on the phone when parked</string>
     <string name="car_stop_first">Stop the current trip first</string>
-    <string name="car_no_routes">No saved routes. Bring or draw one on the phone when parked.</string>
+    <string name="car_no_routes">No saved routes</string>
     <string name="car_no_places">No saved or recent places. Save one on the phone when parked.</string>
     <string name="car_no_results">Nothing found</string>
     <string name="car_search_results">Search results</string>

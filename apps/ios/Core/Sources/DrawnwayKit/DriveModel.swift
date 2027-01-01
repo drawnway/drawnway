@@ -73,6 +73,7 @@ public final class DriveModel {
     @ObservationIgnored private var wake: Task<Void, Never>?
     @ObservationIgnored private var rehearsing: Task<Void, Never>?
     @ObservationIgnored private var marking: Task<Void, Never>?
+    @ObservationIgnored private var started = false
     @ObservationIgnored private var lastOpen: Task<Void, Never>?
 
     private static let log = Logger(subsystem: "app.drawnway", category: "drive")
@@ -122,7 +123,10 @@ public final class DriveModel {
 
     // MARK: Routes
 
+    /// Called by each screen that opens. Only the first has something to find.
     public func start() async {
+        guard !started else { return }
+        started = true
         locationAllowed = positions.access == .allowed || positions.access == .approximate
         await refresh()
         if let trip = settings.underway { unfinished = routes.first { $0.id == trip.route } }
@@ -189,6 +193,15 @@ public final class DriveModel {
     private func inTurn(_ work: @escaping @MainActor (DriveModel) async -> Void) async {
         guard !driving else { return }
         await queued(work)
+    }
+
+    /// Ends when nothing is being opened.
+    func opened() async {
+        while loading {
+            await lastOpen?.value
+            // Whoever asked for it may still have to be told.
+            await Task.yield()
+        }
     }
 
     private func queued(_ work: @escaping @MainActor (DriveModel) async -> Void) async {

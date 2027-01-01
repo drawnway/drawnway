@@ -152,7 +152,10 @@ class BackupTest {
         assertEquals(850_000L, settings.tripCostPerKmMicros)
         assertEquals(1, settings.ownTolls.size)
         assertEquals(setOf(Plug.CCS2, Plug.GB_AC), settings.electricCar.plugs)
-        assertEquals(mapOf(BatteryMeasure.Capacity to 60.0, BatteryMeasure.Consumption to 16.5, BatteryMeasure.Power to 120.0), settings.electricCar.measures)
+        assertEquals(
+            mapOf(BatteryMeasure.Capacity to 60.0, BatteryMeasure.Consumption to 16.5, BatteryMeasure.Power to 120.0),
+            settings.electricCar.measures,
+        )
         val places = items.filterIsInstance<BackupItem.Places>().single()
         assertEquals(listOf("Tower", "Gate"), places.places.map(PlacePin::name))
         assertEquals(places.places.first().id, places.marks[PlaceMark.Home])

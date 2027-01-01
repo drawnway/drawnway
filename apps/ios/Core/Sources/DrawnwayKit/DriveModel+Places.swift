@@ -136,6 +136,8 @@ extension DriveModel {
     private func changing(_ change: () throws(AvoidTrouble) -> Void) -> Bool {
         do {
             try change()
+            // What was answered for the list as it was is asked again.
+            if correction != .asking { correction = .none }
             lookAtRoute()
             return true
         } catch {

@@ -73,6 +73,14 @@ actor Streets {
 @Suite(.timeLimit(.minutes(1)))
 struct RouteCheckTests {
     private let corner = Corner()
+    private nonisolated static let closedOnSundays = """
+        {"elements":[{"type":"way","id":1,"tags":{"name":"Main Street",
+        "motor_vehicle:conditional":"no @ (Su 00:00-24:00)"},
+        "geometry":[{"lat":48.8509,"lon":2.35},{"lat":48.8527,"lon":2.35}]}]}
+        """
+    /// Noon, far from any change of day.
+    private nonisolated static let sunday = Date(
+        timeIntervalSince1970: 20_814 * 86_400 + 43_200 - Double(TimeZone.current.secondsFromGMT()))
 
     private func model(_ streets: Streets, lookups: Bool = true, closed: String = "") throws -> DriveModel {
         let settings = corner.settings
@@ -192,15 +200,8 @@ struct RouteCheckTests {
     }
 
     @Test func aStreetClosedOnSundaysIsForbiddenThenOnly() async throws {
-        let closed = """
-            {"elements":[{"type":"way","id":1,"tags":{"name":"Main Street",
-            "motor_vehicle:conditional":"no @ (Su 00:00-24:00)"},
-            "geometry":[{"lat":48.8509,"lon":2.35},{"lat":48.8527,"lon":2.35}]}]}
-            """
-        let model = try model(Streets(middle: Streets.fine), closed: closed)
-        // Noon, far from any change of day.
-        let sunday = Date(timeIntervalSince1970: 20_814 * 86_400 + 43_200 - Double(TimeZone.current.secondsFromGMT()))
-        model.clock = { sunday }
+        let model = try model(Streets(middle: Streets.fine), closed: Self.closedOnSundays)
+        model.clock = { Self.sunday }
         try await open(model)
         #expect(model.question.map(\.kind) == [.closedNow])
         #expect(!model.mayStart)
@@ -209,7 +210,7 @@ struct RouteCheckTests {
         #expect(model.route?.corrected == true)
 
         // On Monday the line is the one that was brought.
-        model.clock = { sunday + 86_400 }
+        model.clock = { Self.sunday + 86_400 }
         await model.open(try #require(model.routes.first))
         await looked(model)
         #expect(model.route?.corrected == false && model.problems.isEmpty && model.mayStart)
@@ -240,6 +241,81 @@ struct RouteCheckTests {
         try await open(model)
         await model.goAround([])
         #expect(await streets.ways.first?.contains("date_time") == true)
+    }
+
+    /// What the phone knows is looked at before the trip, also by a driver who taps Start at once.
+    @Test func startWaitsForWhatThePhoneKnows() async throws {
+        let streets = Streets()
+        let model = try model(streets)
+        try await open(model)
+        let again = try self.model(streets, lookups: false)
+        await again.start()
+        await again.open(try #require(again.routes.first))
+        await again.go()
+        #expect(!again.driving && again.forbidden == .first)
+    }
+
+    @Test func aStreetThatClosesWhileTheRouteIsOpenIsFoundOnStart() async throws {
+        let model = try model(Streets(middle: Streets.fine), closed: Self.closedOnSundays)
+        model.clock = { Self.sunday - 86_400 }
+        try await open(model)
+        #expect(model.problems.isEmpty && model.mayStart)
+        model.clock = { Self.sunday }
+        await model.go()
+        #expect(!model.driving && model.problems.map(\.kind) == [.closedNow])
+    }
+
+    @Test func aNewSpotOnACorrectedLineIsAskedAboutWithNoLookups() async throws {
+        let model = try model(Streets())
+        try await open(model)
+        await model.goAround([])
+        model.settings.lookups = false
+        await model.avoid(spot: Point(lat: 48.8518, lng: 2.353))
+        await model.looked()
+        #expect(model.route?.corrected == true && model.question.map(\.kind) == [.refusedSpot])
+        await model.keepAsDrawn()
+        #expect(model.question.isEmpty && model.problems.count == 1)
+    }
+
+    @Test func aNewSpotIsAskedAboutAfterNoWayWasFound() async throws {
+        let model = try model(Streets(.none))
+        try await open(model)
+        await model.goAround([])
+        #expect(model.correction == .noneFound && model.question.isEmpty)
+        await model.avoid(spot: Point(lat: 48.8505, lng: 2.35))
+        await model.looked()
+        #expect(model.question.contains { $0.kind == .refusedSpot })
+    }
+
+    @Test func aWayAroundForAnOlderListIsNotTaken() async throws {
+        let model = try model(Streets())
+        try await open(model)
+        let going = Task { await model.goAround([]) }
+        while model.correction != .asking { await Task.yield() }
+        try model.avoided.add(.spot(point: Point(lat: 48.8518, lng: 2.353)), name: nil)
+        await going.value
+        #expect(model.route?.corrected == false && model.correction == .none && !model.question.isEmpty)
+    }
+
+    @Test func theSameFileAgainOpensWithItsWayAround() async throws {
+        let model = try model(Streets())
+        try await open(model)
+        await model.goAround([])
+        try await open(model)
+        #expect(model.route?.corrected == true && model.routes.count == 1)
+    }
+
+    @Test func eachDirectionHasItsOwnWayAround() async throws {
+        let model = try model(Streets())
+        try await open(model)
+        await model.goAround([])
+        await looked(model)
+        await model.turnAround()
+        await looked(model)
+        #expect(model.route?.reversed == true && model.route?.corrected == false)
+        #expect(model.question.map(\.kind) == [.wrongWay])
+        await model.turnAround()
+        #expect(model.route?.corrected == true)
     }
 
     @Test func nothingIsAskedOfTheNetworkWithoutAYes() async throws {

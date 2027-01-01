@@ -131,14 +131,21 @@ actor RouteShelf {
         return (try? JSONDecoder().decode(Beside.self, from: kept)) ?? Beside()
     }
 
-    func keep(beside: Beside, of id: UUID, reversed: Bool) {
+    /// Returns whether it was written.
+    @discardableResult
+    func keep(beside: Beside, of id: UUID, reversed: Bool) -> Bool {
         // The route may have been deleted meanwhile.
-        guard FileManager.default.fileExists(atPath: path(id).path) else { return }
+        guard FileManager.default.fileExists(atPath: path(id).path) else { return false }
         // The roads of another corrected line are not those of this one.
         if self.beside(id, reversed: reversed).corrected?.gpx != beside.corrected?.gpx {
             try? FileManager.default.removeItem(at: limitsPath(id, reversed, true))
         }
-        try? JSONEncoder().encode(beside).write(to: besidePath(id, reversed), options: .atomic)
+        do {
+            try JSONEncoder().encode(beside).write(to: besidePath(id, reversed), options: .atomic)
+            return true
+        } catch {
+            return false
+        }
     }
 
     private func forgetBeside(of id: UUID) {

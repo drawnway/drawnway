@@ -65,7 +65,13 @@ public final class DriveModel {
     var checked: CheckedRoute?
     var correction = Correction.none
     var beside = Beside()
+    /// The look at the open route: first with what the phone has, then with what had to be asked for.
+    @ObservationIgnored var looking: Task<Void, Never>?
     @ObservationIgnored var checking: Task<Void, Never>?
+    @ObservationIgnored var minutes: Task<Void, Never>?
+    @ObservationIgnored var minute = Duration.seconds(60)
+    /// The files of the roads that close at some hours along the route of a load.
+    @ObservationIgnored var closings: Closings?
     /// The time of day, by which roads close.
     @ObservationIgnored var clock: () -> Date = { Date() }
 
@@ -187,12 +193,12 @@ public final class DriveModel {
         await inTurn { model in
             do {
                 let beside = await model.shelf.beside(kept.id, reversed: reversed)
-                model.beside = beside
-                if let fixed = model.fixed, fixed.chosen {
-                    await model.load(fixed.gpx, name: kept.name, kept: kept, reversed: reversed, corrected: true)
+                if let fixed = model.goodToday(beside), fixed.chosen {
+                    await model.load(
+                        fixed.gpx, name: kept.name, kept: kept, reversed: reversed, corrected: true, beside: beside)
                 } else {
                     let bytes = try await model.shelf.file(of: kept.id)
-                    await model.load(bytes, name: kept.name, kept: kept, reversed: reversed)
+                    await model.load(bytes, name: kept.name, kept: kept, reversed: reversed, beside: beside)
                 }
             } catch {
                 model.problem = L("error_library")
@@ -257,7 +263,7 @@ public final class DriveModel {
 
     private func load(
         _ bytes: Data, name: String, kept: KeptRoute? = nil, reversed: Bool = false, keeps: Bool = true,
-        calculated: Bool = false, corrected: Bool = false
+        calculated: Bool = false, corrected: Bool = false, beside: Beside = Beside()
     ) async {
         do {
             let info = try await Self.load(core, bytes, reversed: reversed && !corrected)
@@ -269,9 +275,17 @@ public final class DriveModel {
                 if entry == nil { problem = L("error_route_not_kept") }
                 await refresh()
             }
-            if kept == nil, let entry { beside = await shelf.beside(entry.id, reversed: false) }
+            var beside = beside
+            if kept == nil, let entry {
+                // The same file again is the route that was kept, with what was made of it.
+                beside = await shelf.beside(entry.id, reversed: false)
+                if let fixed = goodToday(beside), fixed.chosen {
+                    return await load(fixed.gpx, name: entry.name, kept: entry, corrected: true, beside: beside)
+                }
+            }
             arrived = nil
-            if entry == nil { beside = Beside() }
+            // With the route and never before it: what is beside one is not of another.
+            self.beside = beside
             checked = nil
             correction = .none
             if !calculated { planner.clearWays() }
@@ -281,6 +295,7 @@ public final class DriveModel {
             findMarks(info.load)
             findLimits()
             lookAtRoute()
+            lookEachMinute()
         } catch let error as CoreError {
             problem = error.text
         } catch {
@@ -299,6 +314,8 @@ public final class DriveModel {
         marks = nil
         arrived = nil
         checking?.cancel()
+        minutes?.cancel()
+        closings = nil
         checked = nil
         beside = Beside()
         correction = .none
@@ -360,7 +377,13 @@ public final class DriveModel {
     func go(takingUp: Bool = false) async {
         // A stop or a street to avoid on its way would be left out.
         guard !driving, !busy, let asked = route?.info.load else { return }
-        guard mayStart else {
+        // A trip that goes on was let go when it began.
+        if !takingUp {
+            lookAtRoute()
+            await looking?.value
+            guard !driving, !busy, route?.info.load == asked else { return }
+        }
+        guard takingUp || mayStart else {
             problem = forbidden.text
             return
         }
@@ -370,7 +393,7 @@ public final class DriveModel {
         guard let route, route.info.load == asked else { return }
         // The question can stay open long enough for something else to happen.
         guard !driving, !busy else { return }
-        guard mayStart else {
+        guard takingUp || mayStart else {
             problem = forbidden.text
             return
         }
@@ -442,6 +465,10 @@ public final class DriveModel {
         route = OpenRoute(
             kept: before.kept, name: before.name, reversed: false, info: info, file: way.choice.gpx,
             calculated: before.kept == nil, replaced: before.kept != nil)
+        // What was found and made of the line before is not of this one.
+        beside = Beside()
+        correction = .none
+        lookAtRoute()
         take(update)
         findMarks(info.load)
         await keepRerouted(way.choice.gpx, info)
@@ -670,9 +697,19 @@ public final class DriveModel {
     /// What is known of the roads under the route of a load.
     func knownLimits(of load: UInt64) -> Data? { known?.load == load ? known?.limits : nil }
 
-    func keepBeside() async {
-        guard let route, let id = route.kept?.id else { return }
-        await shelf.keep(beside: beside, of: id, reversed: route.reversed)
+    /// The limits the phone has for the open route, before anything is asked for.
+    func keptLimits() async -> Data? {
+        guard let route else { return nil }
+        if let known = knownLimits(of: route.info.load) { return known }
+        guard let id = route.sameKept?.id else { return nil }
+        return await shelf.limits(of: id, reversed: route.reversed, corrected: route.corrected)
+    }
+
+    /// Returns whether it could be kept.
+    @discardableResult
+    func keepBeside() async -> Bool {
+        guard let route, let id = route.kept?.id else { return false }
+        return await shelf.keep(beside: beside, of: id, reversed: route.reversed)
     }
 
     /// The core says these before they are reached.

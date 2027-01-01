@@ -111,7 +111,7 @@ final class Avoided {
     /// Those a trip by these places may meet, the nearest first, and those already lifted for it.
     func near(_ way: [Point], lifted: Set<UInt32>, met: [String]) -> [RefusedEntry] {
         let listed = entries.filter(\.enabled)
-        let away = awayFromWay(groups: listed.map(\.place.points), way: way)
+        let away = awayFromWay(groups: listed.map(\.place.shape), way: way)
         return zip(listed, away).compactMap { entry, away -> (entry: RefusedEntry, away: Double)? in
             let isMet = lifted.contains(entry.id) || met.contains(entry.title)
             return (isMet ? 0 : away).map { (entry, $0) }
@@ -195,6 +195,11 @@ extension RefusedPlace {
         case .street(let points, _, _): points
         case .area(let corners): corners
         }
+    }
+
+    /// All of it that is known: of a part of a street, the line that was marked too.
+    fileprivate var shape: [Point] {
+        if case .street(let points, .some(let stretch), _) = self { points + stretch } else { points }
     }
 }
 

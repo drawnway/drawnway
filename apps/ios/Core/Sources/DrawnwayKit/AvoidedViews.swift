@@ -121,13 +121,21 @@ enum WeekHours {
         }
     }
 
-    static func time(_ minute: UInt16) -> Date {
-        Calendar.current.date(bySettingHour: Int(minute) / 60, minute: Int(minute) % 60, second: 0, of: Date())
+    /// On the first day of a year: today the clocks may change, and a time be missing.
+    static func time(_ minute: UInt16, in zone: TimeZone = .current) -> Date {
+        calendar(zone).date(
+            from: DateComponents(year: 2001, month: 1, day: 1, hour: Int(minute) / 60, minute: Int(minute) % 60))
             ?? Date()
     }
 
-    static func minute(_ time: Date) -> UInt16 {
-        let parts = Calendar.current.dateComponents([.hour, .minute], from: time)
+    private static func calendar(_ zone: TimeZone) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        return calendar
+    }
+
+    static func minute(_ time: Date, in zone: TimeZone = .current) -> UInt16 {
+        let parts = calendar(zone).dateComponents([.hour, .minute], from: time)
         return UInt16((parts.hour ?? 0) * 60 + (parts.minute ?? 0))
     }
 

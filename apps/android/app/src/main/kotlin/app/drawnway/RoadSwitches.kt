@@ -89,8 +89,10 @@ internal fun Core.setSpeedMargin(
     nowMs: ULong,
 ): Update {
     val percent = chosen.speedMarginPercent
-    val first = setSpeedTolerance((if (percent > 0) 0 else chosen.speedMarginKph).toUByte(), nowMs)
-    val second = setSpeedTolerancePercent(percent.toUByte(), nowMs)
+    val inKph = { setSpeedTolerance((if (percent > 0) 0 else chosen.speedMarginKph).toUByte(), nowMs) }
+    val inPercent = { setSpeedTolerancePercent(percent.toUByte(), nowMs) }
+    // The one in use goes first: with neither for a moment, the vehicle could be found too fast.
+    val (first, second) = if (percent > 0) inPercent() to inKph() else inKph() to inPercent()
     // Either can be the one that finds the vehicle too fast.
     return second.copy(events = first.events + second.events, effects = first.effects + second.effects)
 }

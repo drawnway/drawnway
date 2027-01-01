@@ -147,6 +147,18 @@ struct CarFaceTests {
         #expect(!model.driving && model.route?.reversed == true)
     }
 
+    @Test func aWayToAnotherPlaceOfTheSameNameIsNotTheOneOffered() {
+        func offer(_ end: Point, more: Int = 0) -> CarOffer {
+            CarOffer(
+                kept: nil, reversed: false, name: "Museum", end: end,
+                options: (0...more).map { .init(id: $0, summary: "", facts: "5 min") }, chosen: 0,
+                length: CarLength(2000, .metric))
+        }
+        let (here, elsewhere) = (Point(lat: 48.87, lng: 2.35), Point(lat: 49.2, lng: 2.35))
+        #expect(offer(here, more: 1).still(has: 0, of: offer(here)))
+        #expect(!offer(elsewhere).still(has: 0, of: offer(here)))
+    }
+
     @Test func aClosedOfferStaysClosedWhenAWayWasStillBeingRead() async throws {
         let model = try corner.model(ready(), positions: positions)
         await model.open(file: try corner.file())

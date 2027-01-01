@@ -89,6 +89,8 @@ final class Drawer: Identifiable {
         self.ask = ask
         self.others = others
         self.keep = keep
+        // What was done to it already is not to be lost while the roads are asked for.
+        if drawing.canUndo, !restored { keepDraft() }
         solve()
     }
 
@@ -296,11 +298,10 @@ extension DriveModel {
             problem = L("error_no_position")
             return nil
         }
-        guard var (drawing, source) = await reopened(kept) else {
+        guard let (drawing, source) = await reopened(kept, reversed: route.reversed) else {
             problem = L("error_bad_file")
             return nil
         }
-        if route.reversed { drawing = drawing.turnedRound }
         let lines = drawing.trace.lines
         let near = try? await Task.detached { try routeJoin(legs: lines, from: here) }.value
         guard asked == request, !driving, let start = drawing.trace.points.first else { return nil }
@@ -411,8 +412,8 @@ extension DriveModel {
 
     /// A kept route as a drawing. One that was not planned here opens as its line, to be kept as another
     /// route, and so does the corrected line when that is the one in use.
-    private func reopened(_ kept: KeptRoute) async -> (Drawing, Drawer.Source)? {
-        let beside = await shelf.beside(kept.id, reversed: false)
+    private func reopened(_ kept: KeptRoute, reversed: Bool = false) async -> (Drawing, Drawer.Source)? {
+        let beside = await shelf.beside(kept.id, reversed: reversed)
         let corrected = goodToday(beside).flatMap { $0.chosen ? $0.gpx : nil }
         guard let bytes = if let corrected { corrected } else { try? await shelf.file(of: kept.id) } else { return nil }
         return await Task.detached {
@@ -423,7 +424,8 @@ extension DriveModel {
             else { return nil }
             let source = Drawer.Source(
                 id: kept.id, name: kept.name, bytes: bytes, trace: drawing.trace, replaces: plan != nil)
-            return (drawing, source)
+            // A corrected line is kept the way it is driven.
+            return (reversed && corrected == nil ? drawing.turnedRound : drawing, source)
         }.value
     }
 }

@@ -14,7 +14,8 @@ struct Way: Identifiable, Equatable {
     var unlit: Int?
 
     /// What the driver avoids that this one still uses.
-    var avoidedPlace: String? { choice.stillAlong.first?.street ?? enters.first }
+    var avoidedPlace: String? { avoidedPlaces.first }
+    var avoidedPlaces: [String] { choice.stillAlong.map(\.street) + enters }
 }
 
 /// A place to pass on the way.
@@ -281,6 +282,12 @@ final class Planner {
     /// Puts these on offer. A way that was there keeps its number, and the one the driver picked is kept:
     /// what is found only adds to the first ones.
     private func offer(_ found: [Counted]) {
+        var found = found
+        if picked, let way, !found.contains(where: { $0.choice == way.choice }),
+            let mine = routes.first(where: { $0.choice == way.choice })
+        {
+            found = found.prefix(MoreWays.mostShown - 1) + [mine]
+        }
         var next = (ways.map(\.id).max() ?? -1) + 1
         let numbers = found.map { route in
             if chosen != nil, let known = ways.first(where: { $0.choice == route.choice }) { return known.id }

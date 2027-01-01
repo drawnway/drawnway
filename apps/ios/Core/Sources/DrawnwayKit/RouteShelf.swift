@@ -86,7 +86,7 @@ actor RouteShelf {
         if let same { return same }
         let older = routes.filter { one in
             guard let searched, let before = one.searched else { return false }
-            return one.id != sparing && before.isSame(as: searched)
+            return one.id != sparing && before.isSame(as: searched) && one.parksFor == parksFor
         }
         routes.removeAll { older.contains($0) }
         let route = KeptRoute(

@@ -157,6 +157,8 @@ public struct RootView<Map: View>: View {
     }
 
     private func goOn() {
+        // What is being drawn is not hidden under it, nor does it hide what was asked for.
+        guard model.drawer == nil, !model.driving else { return }
         go(on: toured)
         toured = .home
     }
@@ -205,7 +207,11 @@ public struct RootView<Map: View>: View {
         }
         .sheet(isPresented: $showsPlaces) { SavedPlacesSheet(model: model) }
         .sheet(isPresented: $showsNearby) { NearbySheet(model: model) }
-        .onChange(of: model.drawer == nil && !model.driving) { openWaiting() }
+        .onChange(of: model.drawer == nil && !model.driving) {
+            if waiting != nil { toured = .home }
+            openWaiting()
+            if !showsSettings { goOn() }
+        }
         .onChange(of: model.pinned) { _, pinned in if !pinned.isEmpty { following = false } }
         // Back at the vehicle the place is not looked at any more.
         .onChange(of: following) { _, back in if back, model.driving { model.nearby.unpin() } }

@@ -231,15 +231,22 @@ public final class Settings {
 
     /// Tells the core everything chosen here.
     func apply(to core: Core, nowMs: UInt64) -> [Update] {
-        [
+        // The one in use goes first: with neither for a moment, the vehicle could be found too fast.
+        let (kph, percent) = (speedMargin.kph, speedMargin.percent)
+        let first =
+            percent > 0
+            ? core.setSpeedTolerancePercent(percent: percent, nowMs: nowMs)
+            : core.setSpeedTolerance(kph: kph, nowMs: nowMs)
+        return [
+            first,
             core.setUnits(units: units, nowMs: nowMs),
             core.setTalk(talk: muted ? .mute : spoken.talk, nowMs: nowMs),
             core.setWayBackMode(mode: leftRoute.mode, nowMs: nowMs),
             core.setRoadLimitShown(on: roadLimits, estimates: limitEstimates, nowMs: nowMs),
             core.setSignWarning(on: roadLimits && signWarning, nowMs: nowMs),
             core.setSpeedLimit(kph: speedAlert.map(UInt16.init), nowMs: nowMs),
-            core.setSpeedTolerance(kph: speedMargin.kph, nowMs: nowMs),
-            core.setSpeedTolerancePercent(percent: speedMargin.percent, nowMs: nowMs),
+            core.setSpeedTolerance(kph: kph, nowMs: nowMs),
+            core.setSpeedTolerancePercent(percent: percent, nowMs: nowMs),
             core.setCamerasOnlyOver(on: camerasOnlyOver, nowMs: nowMs),
             core.setCameraAlerts(on: isOn(.cameras), nowMs: nowMs),
             core.setRedLightAlerts(on: isOn(.redLights), nowMs: nowMs),

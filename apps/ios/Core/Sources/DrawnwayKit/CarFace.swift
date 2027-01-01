@@ -26,6 +26,8 @@ public struct CarOffer: Equatable {
     let kept: UUID?
     let reversed: Bool
     public let name: String
+    /// Where it ends: two places can have one name.
+    let end: Point?
     public let options: [Option]
     public let chosen: Int
     public let length: CarLength
@@ -42,7 +44,7 @@ public struct CarOffer: Equatable {
     }
 
     private func isSameRoute(as other: CarOffer) -> Bool {
-        kept == other.kept && reversed == other.reversed && name == other.name
+        kept == other.kept && reversed == other.reversed && name == other.name && end == other.end
     }
 }
 
@@ -194,7 +196,8 @@ extension DriveModel {
         }
         let only = CarOffer.Option(id: 0, summary: route.name, facts: Shown.distance(route.info.lengthM, units))
         return CarOffer(
-            kept: route.kept?.id, reversed: route.reversed, name: route.name, options: ways.isEmpty ? [only] : ways,
+            kept: route.kept?.id, reversed: route.reversed, name: route.name,
+            end: planner.plan?.destination.point ?? route.info.geometry.last, options: ways.isEmpty ? [only] : ways,
             chosen: planner.chosen ?? 0,
             length: CarLength(route.info.lengthM, units))
     }

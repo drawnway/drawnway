@@ -64,11 +64,12 @@ enum HowTo: CaseIterable {
         }
     }
 
-    /// The steps that speak of what only the Android app has: the signs on the map of the places found.
+    /// The steps that speak of what only the Android app has: the signs on the map of the places found, and
+    /// the limit of the road with no route.
     private var notHere: Set<Int> {
         switch self {
-        case .nearby: [2]
-        case .own, .draw, .check, .record, .avoid, .lights, .speed: []
+        case .nearby, .speed: [2]
+        case .own, .draw, .check, .record, .avoid, .lights: []
         }
     }
 

@@ -51,10 +51,17 @@ extension Drawing {
             return
         }
         // One way alone is the one already drawn, or the only one there is.
-        let offered = found.count > 1 ? found : []
+        let drawn = road(at: index)?.line ?? []
+        // One alone is most often the one already drawn.
+        let offered = found.count == 1 && Self.isSame(found[0].line, drawn) ? [] : found
         ways?.found = .ways(offered)
-        let drawn = road(at: index)?.line
-        ways?.chosen = offered.firstIndex { $0.line == drawn }
+        ways?.chosen = offered.firstIndex { Self.isSame($0.line, drawn) }
+    }
+
+    /// A line read back from its file differs in the last digits.
+    private static func isSame(_ one: [Point], _ other: [Point]) -> Bool {
+        one.count == other.count
+            && zip(one, other).allSatisfy { abs($0.lat - $1.lat) < 1e-5 && abs($0.lng - $1.lng) < 1e-5 }
     }
 
     /// Runs the leg along one of its ways. No other leg is touched, and it can be undone.
@@ -87,8 +94,6 @@ extension Planner {
         } catch let trouble as RoadProblem {
             // No way around what is refused is an answer too.
             return [.noWay, .noRoad, .tooFar].contains(trouble) ? [] : nil
-        } catch is CoreError {
-            return []
         } catch {
             return nil
         }

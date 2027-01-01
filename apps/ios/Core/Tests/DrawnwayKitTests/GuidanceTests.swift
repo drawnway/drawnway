@@ -140,6 +140,14 @@ struct GuidanceTests {
         #expect(maps.kept.map(\.id) == parts && maps.kept.allSatisfy { $0.part.along?.route == kept })
         model.stop()
         #expect(model.plan?.lifted.isEmpty == true)
+        // The route goes through it: another is calculated before it is driven again.
+        let (driven, asked) = (model.route?.info.load, await services.asked.count)
+        await model.go()
+        #expect(!model.driving && model.route?.info.load != driven)
+        #expect(await services.asked.count > asked)
+        await model.go()
+        #expect(model.driving)
+        model.stop()
     }
 
     @Test func aStopStillAheadIsKeptWhenTheRouteIsCalculatedAgain() async throws {
@@ -423,11 +431,12 @@ struct GuidanceTests {
         let (museum, theater) = (
             Searched(name: "Museum", lat: 48.87, lng: 2.35), Searched(name: "Theater", lat: 48.871, lng: 2.35)
         )
-        _ = try await shelf.keepSearched(way, name: "Garage", info: info, parksFor: museum, sparing: nil)
+        let first = try await shelf.keepSearched(way, name: "Garage", info: info, parksFor: museum, sparing: nil)
         let second = try await shelf.keepSearched(way, name: "Garage", info: info, parksFor: theater, sparing: nil)
         #expect(second.parksFor == theater)
         let same = try await shelf.keepSearched(way, name: "Garage", info: info, parksFor: theater, sparing: nil)
         #expect(same == second)
+        #expect(try await Set(shelf.routes().map(\.id)) == [first.id, second.id])
     }
 
     /// The list cannot be written: the route of before is whole, with what was found beside it.
@@ -544,6 +553,27 @@ struct GuidanceTests {
         #expect(try await !isWarned())
         settings.speedAlert = 50
         #expect(try await isWarned())
+        model.stop()
+    }
+
+    /// At 54 km/h on a street of 50, both choices allow it.
+    @Test func changingHowTheMarginIsToldStartsNoWarning() async throws {
+        let settings = corner.settings
+        settings.lookups = true
+        settings.speedMargin = .speed(15)
+        let model = try corner.model(settings, positions: positions, service: Self.fiftyEverywhere)
+        try await drive(model)
+        var step = 5
+        func isWarned() async throws -> Bool {
+            step += 1
+            try await give(Point(lat: 48.85 + Double(step) * 0.00015, lng: 2.35), heading: 0, speed: 54 / 3.6)
+            return model.drive?.speeding == true
+        }
+        for _ in 0..<8 { #expect(try await !isWarned()) }
+        settings.speedMargin = .share(10)
+        #expect(try await !isWarned())
+        settings.speedMargin = .speed(15)
+        #expect(try await !isWarned())
         model.stop()
     }
 

@@ -349,8 +349,12 @@ struct Drawing: Equatable, Sendable {
         // It is the one to lose its mark: the stops of before stay.
         if trace.stopsOnTheWay > Trace.mostStops, let before = past.last {
             let stops = trace.spots.indices.dropFirst().dropLast().filter { trace.spots[$0].stop }
-            let ends = [before.spots.first, before.spots.last]
-            if let extra = stops.last(where: { ends.contains(trace.spots[$0]) }) ?? stops.last {
+            // The route can pass twice by the place of an end: the end is the one nearest to its side.
+            let start = before.spots.first == trace.spots.first ? nil : before.spots.first
+            let end = before.spots.last == trace.spots.last ? nil : before.spots.last
+            let extra =
+                stops.last { trace.spots[$0] == end } ?? stops.first { trace.spots[$0] == start } ?? stops.last
+            if let extra {
                 trace.spots[extra].stop = false
             }
         }

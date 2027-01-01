@@ -58,6 +58,8 @@ public final class DriveModel {
     var edits = 0
     /// The route on the screen was calculated before the last thing to avoid was put on the list.
     @ObservationIgnored var unmet = false
+    /// The last calculated route being put in the list.
+    @ObservationIgnored private var keeping: Task<KeptRoute, any Error>?
     private(set) var paused = false
     private(set) var signalLost = false
     private(set) var arrived: TripTotals?
@@ -489,6 +491,8 @@ public final class DriveModel {
     func go(takingUp: Bool = false) async {
         // A stop or a street to avoid on its way would be left out.
         guard !driving, !busy, let asked = route?.info.load else { return }
+        // It goes through what was let through for the trip before, and only for that one.
+        if !takingUp, unmet, plan != nil { return await offerAgain(avoidsMore: true) }
         // What the driver starts with is not changed any more.
         planner.stopLooking()
         // A trip that goes on was let go when it began.
@@ -555,13 +559,20 @@ public final class DriveModel {
     private func keepSearched(
         _ bytes: Data, name: String, info: RouteInfo, place: Searched?, parksFor: Searched?, sparing: UUID?
     ) async throws -> KeptRoute {
-        let before = try await shelf.routes().map(\.id)
-        let entry = try await shelf.keepSearched(
-            bytes, name: name, info: info, place: place, parksFor: parksFor, sparing: sparing)
-        let gone = Set(before).subtracting(try await shelf.routes().map(\.id))
-        for id in gone { nearby.forget(id) }
-        if !gone.isEmpty { await maps?.handOver(from: gone, to: entry.id) }
-        return entry
+        // One at a time: the map goes from route to route, and would be lost on one already replaced.
+        let last = keeping
+        let task = Task {
+            _ = await last?.result
+            let before = try await shelf.routes().map(\.id)
+            let entry = try await shelf.keepSearched(
+                bytes, name: name, info: info, place: place, parksFor: parksFor, sparing: sparing)
+            let gone = Set(before).subtracting(try await shelf.routes().map(\.id))
+            for id in gone { nearby.forget(id) }
+            if !gone.isEmpty { await maps?.handOver(from: gone, to: entry.id) }
+            return entry
+        }
+        keeping = task
+        return try await task.value
     }
 
     /// The driver left a calculated route: another one is put under the trip, to the same place.

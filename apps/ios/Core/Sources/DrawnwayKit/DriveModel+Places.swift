@@ -178,7 +178,7 @@ extension DriveModel {
         let way = route.info.geometry.prefix(1) + plan.stops.map(\.point) + [plan.destination.point]
         return avoided.near(
             Array(way), lifted: plan.lifted,
-            met: [planner.way?.avoidedPlace].compactMap(\.self))
+            met: planner.way?.avoidedPlaces ?? [])
     }
 
     /// Lets a street or a place through on this trip only, or avoids it again. The list stays as it is.

@@ -149,6 +149,13 @@ struct DrawingTests {
         drawing.leave(from: Spot(at: at(48.84)), joining: nil)
         // The old start is the one that is a stop no more.
         #expect(drawing.trace.spots.map(\.stop) == [false, false] + Array(repeating: true, count: 8) + [false])
+        // Also when one of the stops is where the route began.
+        var round = Drawing()
+        for index in 0..<8 { round.add(at(48.85 + Double(index) * 0.001)) }
+        for lat in [48.85, 48.87] { round.add(at(lat)) }
+        for index in 0...8 { round.toggleStop(index) }
+        round.leave(from: Spot(at: at(48.84)), joining: nil)
+        #expect(round.trace.spots.map(\.stop) == [false, false] + Array(repeating: true, count: 8) + [false])
     }
 
     @Test func stepsGoRoundThePoints() {
@@ -292,6 +299,43 @@ struct DrawerTests {
         #expect(try await !away(at: at(48.851)).startsAway)
     }
 
+    /// The one corrected is the line of that direction only.
+    @Test(arguments: [true, false])
+    func aCorrectedRouteIsJoinedOnTheLineOfItsDirection(_ reversed: Bool) async throws {
+        let model = try await away(at: at(48.84))
+        let kept = try #require(model.routes.first)
+        let detour = [at(48.8536), at(48.852, 2.353), at(48.85)]
+        let line = detour.map { "<trkpt lat=\"\($0.lat)\" lon=\"\($0.lng)\"/>" }.joined()
+        let fixed = Data("<gpx version=\"1.1\"><trk><trkseg>\(line)</trkseg></trk></gpx>".utf8)
+        var beside = await model.shelf.beside(kept.id, reversed: true)
+        beside.corrected = .init(gpx: fixed, chosen: true)
+        await model.shelf.keep(beside: beside, of: kept.id, reversed: true)
+        await model.open(kept, reversed: reversed)
+        let shown = try #require(model.route?.info.geometry)
+        #expect((shown == detour) == reversed)
+        await model.join(try #require(await model.joining()), near: false)
+        let drawer = try #require(model.drawer)
+        await drawer.solved()
+        #expect(drawer.drawing.trace.line == [at(48.84)] + shown)
+    }
+
+    /// Nobody answered for the road yet, and the app is closed.
+    @Test func aRouteJustJoinedIsKeptBeforeItsRoadIsFound() async throws {
+        let services = Services()
+        let positions = NoPositions()
+        positions.place = at(48.84)
+        let model = try corner.model(positions: positions, service: services.service)
+        await model.start()
+        await model.open(file: try corner.file())
+        let joining = try #require(await model.joining())
+        await services.before { _ in try await Task.sleep(for: .seconds(60)) }
+        await model.join(joining, near: false)
+        let drawer = try #require(model.drawer)
+        await drawer.drafted()
+        #expect(await model.shelf.draft() != nil && drawer.drawing.waiting)
+        await drawer.end()
+    }
+
     /// The system can close the app before the longer route is kept.
     @Test func theRouteJoinedStaysWhenTheDrawingComesBack() async throws {
         let model = try await away(at: at(48.84))
@@ -358,7 +402,18 @@ struct DrawerTests {
         await services.send(Services.elsewhere)
         drawer.compareWays(at: 0)
         await drawer.compared()
+        // The only way is not the one drawn: it can be taken.
+        guard case .ways(let ways) = drawer.drawing.ways(at: 0)?.found else { throw CancellationError() }
+        #expect(ways.count == 1 && drawer.drawing.ways(at: 0)?.chosen == nil)
+        drawer.edit { $0.takeWay(0, at: 0) }
+        drawer.compareWays(at: 0)
+        await drawer.compared()
         #expect(drawer.drawing.ways(at: 0)?.found == .ways([]))
+        // What cannot be read says nothing of the ways there are.
+        await services.send("{}")
+        drawer.compareWays(at: 0)
+        await drawer.compared()
+        #expect(drawer.drawing.ways(at: 0)?.found == .nobody)
     }
 
     @Test func aDrawingTakenBackDoesNotComeBack() async throws {

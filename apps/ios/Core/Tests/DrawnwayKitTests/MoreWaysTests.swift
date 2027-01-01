@@ -123,9 +123,24 @@ struct MoreWaysTests {
     @Test func aStartEndsTheSearch() async throws {
         let model = try model()
         await model.routes(to: museum)
-        let plain = try #require(model.route?.file)
-        await model.go()
         await model.planner.lookedFurther()
+        model.closeRoute()
+        // Once more, with the answer held until the trip is under way.
+        let (reached, reach) = AsyncStream.makeStream(of: Void.self)
+        let (open, release) = AsyncStream.makeStream(of: Void.self)
+        await grid.before { path in
+            guard path == "trace_attributes" else { return }
+            reach.yield()
+            for await _ in open {}
+        }
+        await model.routes(to: museum)
+        let plain = try #require(model.route?.file)
+        for await _ in reached { break }
+        let search = Task { await model.planner.lookedFurther() }
+        await Task.yield()
+        await model.go()
+        release.finish()
+        await search.value
         #expect(model.driving && !model.planner.looking && model.route?.file == plain)
     }
 

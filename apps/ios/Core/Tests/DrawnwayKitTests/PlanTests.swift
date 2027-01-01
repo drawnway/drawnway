@@ -153,6 +153,9 @@ struct PlanTests {
         try model.avoided.add(.street(points: [], stretch: part, oneWay: false), name: name)
         await model.routes(to: museum)
         #expect(model.planner.way?.enters == [name ?? L("avoided_unnamed_street")])
+        // It is near the way also when the route found does not use it, to be let through.
+        let way = [Point(lat: 48.85, lng: 2.35), museum.point]
+        #expect(model.avoided.near(way, lifted: [], met: []).count == 1)
     }
 
     @Test(arguments: [(Town.Roads.closedWhenTold, "error_no_road_around"), (.none, "error_no_road")])

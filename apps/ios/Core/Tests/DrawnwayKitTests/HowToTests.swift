@@ -15,8 +15,15 @@ struct HowToTests {
     }
 
     @Test func aSubjectIsFoundByItsWordsInAnyOrder() {
-        #expect(HowTo.allCases.filter { $0.isAbout("  LIGHTS àvenues ") } == [.lights])
+        let words = HowTo.lights.title.split(separator: " ").reversed().joined(separator: "  ").uppercased()
+        #expect(HowTo.allCases.filter { $0.isAbout("  \(words) ") }.contains(.lights))
+        #expect(HowTo.lights.isAbout(words.folding(options: .diacriticInsensitive, locale: nil)))
         #expect(HowTo.allCases.filter { $0.isAbout("") } == HowTo.allCases)
-        #expect(!HowTo.allCases.contains { $0.isAbout("lights submarine") })
+        #expect(!HowTo.allCases.contains { $0.isAbout("\(words) submarine") })
+    }
+
+    /// With no route the iPhone does not look up the limits of the roads.
+    @Test func theLimitWithNoRouteIsNotPromised() {
+        #expect(!HowTo.speed.steps.contains { $0.contains(L("just_drive")) })
     }
 }

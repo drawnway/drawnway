@@ -182,12 +182,10 @@ final class WayBack {
             return (try roadLeg(answer: answer), choices?.first)
         }.value
         guard let (path, choice) = read else { return [] }
-        let found =
-            if let choice {
-                choice.stillAlong.map(\.street) + (await Avoided.entered(by: choice, of: entries))
-            } else {
-                await Avoided.entered(by: path, of: entries)
-            }
+        // The line of the choice is a simpler one, and can pass beside a place the path goes through.
+        var found = choice?.stillAlong.map(\.street) ?? []
+        if let choice { found += await Avoided.entered(by: choice, of: entries) }
+        found += await Avoided.entered(by: path, of: entries)
         var names: [String] = []
         for name in found where !names.contains(name) {
             names.append(name)

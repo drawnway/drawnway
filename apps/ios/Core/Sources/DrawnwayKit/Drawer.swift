@@ -288,6 +288,8 @@ extension DriveModel {
         guard !driving, drawer == nil, let route, let kept = route.kept else { return nil }
         let asked = leaveRequest()
         guard await mayLocate(), asked == request else { return nil }
+        locating = true
+        defer { locating = false }
         let here = await positions.here()
         guard asked == request else { return nil }
         guard let here else {

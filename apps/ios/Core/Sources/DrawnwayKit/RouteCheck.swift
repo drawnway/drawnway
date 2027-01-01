@@ -378,7 +378,6 @@ extension DriveModel {
         let asked = question
         let yes = asked.filter { mustGoAround($0) || chosen.contains($0) }
         guard !yes.isEmpty else { return }
-        if !route.corrected { beside.asDrawn += asked.filter { !yes.contains($0) }.map(Told.init) }
         let mine = leaveRequest()
         correction = .asking
         let (file, reversed) = route.driven
@@ -419,6 +418,7 @@ extension DriveModel {
             }
             let day = yes.contains { $0.kind == .closedNow } ? today : fixed?.day
             let before = beside
+            if !route.corrected { beside.asDrawn += asked.filter { !yes.contains($0) }.map(Told.init) }
             beside.corrected = Beside.Corrected(
                 gpx: made.gpx, day: day, entries: entries.map(\.id),
                 // With more than one answer can hold, the rest is asked about next.

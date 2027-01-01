@@ -135,6 +135,13 @@ struct FreeDriveTests {
         model.stop()
         await model.recorded()
         #expect(model.problem == nil && model.drawer?.incomplete == true)
+        // As many pieces as the core keeps, from the first to the last.
+        #expect(model.drawer?.drawing.trace.spots.count == 80)
+        let line = try #require(model.drawer?.line)
+        for (place, step) in [(line.first, 0), (line.last, 44 * 60 + 20)] {
+            let driven = Point(lat: 48.85 + Double(step) * 0.0001, lng: 2.35)
+            #expect(try #require(place).meters(to: driven) < 15)
+        }
     }
 
     /// A drawing begun the moment the drive ends does not take the place of the one on its way.

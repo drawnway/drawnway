@@ -110,6 +110,8 @@ public struct RootView<Map: View>: View {
     @State private var top = 0.0
     @State private var tall = 0.0
     @State private var bottom = 0.0
+    /// How tall the panel is with nothing of it out of sight.
+    @State private var whole = 0.0
 
     /// `map` draws a scene. The binding says whether it follows the vehicle: a finger on the map ends it.
     public init(model: DriveModel, @ViewBuilder map: @escaping (MapScene, Binding<Bool>) -> Map) {
@@ -123,8 +125,8 @@ public struct RootView<Map: View>: View {
             .tint(Palette.tint(model.chosenScheme ?? systemScheme))
             .task { await model.start() }
             .onOpenURL { file in
-                // Nor does it take the place of what is being drawn.
-                if model.settings.hasAgreed, model.settings.toured, model.drawer == nil {
+                // Nor does it take the place of a trip or of what is being drawn.
+                if model.settings.hasAgreed, model.settings.toured, model.drawer == nil, !model.driving {
                     open(file)
                 } else {
                     waiting = file
@@ -168,7 +170,7 @@ public struct RootView<Map: View>: View {
     }
 
     private func openWaiting() {
-        guard let waiting, model.drawer == nil else { return }
+        guard let waiting, model.drawer == nil, !model.driving else { return }
         open(waiting)
         self.waiting = nil
     }
@@ -203,7 +205,7 @@ public struct RootView<Map: View>: View {
         }
         .sheet(isPresented: $showsPlaces) { SavedPlacesSheet(model: model) }
         .sheet(isPresented: $showsNearby) { NearbySheet(model: model) }
-        .onChange(of: model.drawer == nil) { openWaiting() }
+        .onChange(of: model.drawer == nil && !model.driving) { openWaiting() }
         .onChange(of: model.pinned) { _, pinned in if !pinned.isEmpty { following = false } }
         // Back at the vehicle the place is not looked at any more.
         .onChange(of: following) { _, back in if back, model.driving { model.nearby.unpin() } }
@@ -330,10 +332,17 @@ public struct RootView<Map: View>: View {
 
     private var panel: some View {
         // With large letters the panel can be taller than the room there is: then it scrolls.
-        ViewThatFits(in: .vertical) {
-            now
-            ScrollView { now }
+        // One and the same view either way, so what was chosen or opened in it stays.
+        ScrollView {
+            now.onGeometryChange(for: Double.self) {
+                $0.size.height
+            } action: {
+                whole = $0
+            }
         }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxHeight: whole)
+        .layoutPriority(1)
         .overlay {
             if model.busy, !model.driving {
                 ProgressView(model.loading ? L("loading_route") : L("road_finding")).padding().background(

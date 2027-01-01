@@ -115,6 +115,33 @@ struct GuidanceTests {
         model.stop()
     }
 
+    /// What was let through for the trip, and the map kept for it, are of the new route too.
+    @Test func theTripStaysTheSameOnARouteCalculatedAgain() async throws {
+        let store = FakeStore()
+        let services = Services()
+        let maps = OfflineMaps(store: store, defaults: UserDefaults(suiteName: UUID().uuidString) ?? .standard)
+        let model = try corner.model(positions: positions, service: services.service, maps: maps)
+        await model.avoid(spot: Point(lat: 48.8527, lng: 2.35))
+        try await toTheMuseum(model)
+        let spot = try #require(model.avoided.entries.first)
+        await model.lift(spot, true)
+        await services.send(Self.again)
+        let first = model.route?.info.load
+        await model.go()
+        let route = try #require(model.route)
+        await model.keepMap(of: route)
+        let parts = maps.kept.map(\.id)
+        #expect(!parts.isEmpty)
+        try await leave(model, to: { model.route?.info.load != first })
+        try await wait(model) { model.route?.info.load != first && !model.wayBack.asking }
+        #expect(model.plan?.lifted == [spot.id])
+        let kept = try #require(model.route?.kept?.id)
+        #expect(kept != route.kept?.id)
+        #expect(maps.kept.map(\.id) == parts && maps.kept.allSatisfy { $0.part.along?.route == kept })
+        model.stop()
+        #expect(model.plan?.lifted.isEmpty == true)
+    }
+
     @Test func aStopStillAheadIsKeptWhenTheRouteIsCalculatedAgain() async throws {
         let services = Services()
         let model = try corner.model(positions: positions, service: services.service)

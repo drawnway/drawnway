@@ -400,13 +400,25 @@ final class Planner {
     }
 
     func clearWays() {
+        dropWays()
+        plan = nil
+    }
+
+    /// Another route took their place, of the same plan.
+    func dropWays() {
         calculation?.cancel()
         stopLooking()
         routes = []
         more = nil
         ways = []
         chosen = nil
-        plan = nil
+    }
+
+    /// What was let through for a trip ends with it. Whether there was anything.
+    func endLifts() -> Bool {
+        guard plan?.lifted.isEmpty == false else { return false }
+        plan?.lifted = []
+        return true
     }
 
     func stopCalculating() {

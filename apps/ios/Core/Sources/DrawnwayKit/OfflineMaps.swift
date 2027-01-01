@@ -373,6 +373,20 @@ public final class OfflineMaps {
         await load()
     }
 
+    /// Another route to the same place takes over: what of the map is along it serves it too.
+    func handOver(from gone: Set<UUID>, to id: UUID) async {
+        if let route, gone.contains(route) { await cancel() }
+        await load()
+        for var one in kept {
+            guard let of = one.part.along?.route, gone.contains(of) else { continue }
+            one.part.along?.route = id
+            // One that cannot be written stays in the list of maps, where it can be deleted.
+            guard let note = try? JSONEncoder().encode(one.part) else { continue }
+            try? await store.write(note, on: one.id)
+        }
+        await load()
+    }
+
     /// The route is gone, and so is the map that was for it.
     func forget(_ id: UUID) async {
         if route == id { await cancel() }

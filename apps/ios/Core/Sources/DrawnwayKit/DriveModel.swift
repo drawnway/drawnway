@@ -50,9 +50,11 @@ public final class DriveModel {
     @ObservationIgnored private var opening = 0
     var loading: Bool { opens > 0 }
     var calculating: Bool { wanted != nil }
-    var busy: Bool { loading || calculating || correction == .asking || owed || edits > 0 }
+    var busy: Bool { loading || calculating || correction == .asking || owed || edits > 0 || locating }
     /// A street was put on the list, and the routes are still to be calculated again.
     var owed = false
+    /// Where the driver is was asked for, to lead them to the route.
+    var locating = false
     var edits = 0
     /// The route on the screen was calculated before the last thing to avoid was put on the list.
     @ObservationIgnored var unmet = false
@@ -536,9 +538,9 @@ public final class DriveModel {
     /// A calculated route about to be driven is kept, to go on with it if the system closes the app.
     private func keepWay() async {
         guard let route, route.calculated, route.kept == nil else { return }
-        let entry = try? await shelf.keepSearched(
-            route.file, name: route.name, info: route.info, parksFor: planner.plan?.parksFor.map(Searched.init),
-            sparing: settings.underway?.route)
+        let entry = try? await keepSearched(
+            route.file, name: route.name, info: route.info, place: nil,
+            parksFor: planner.plan?.parksFor.map(Searched.init), sparing: settings.underway?.route)
         guard let entry else {
             problem = L("error_route_not_kept")
             return
@@ -547,6 +549,19 @@ public final class DriveModel {
         self.route?.kept = entry
         await keepLimits()
         await refresh()
+    }
+
+    /// The map that was kept for a route whose place this one takes is now of this one.
+    private func keepSearched(
+        _ bytes: Data, name: String, info: RouteInfo, place: Searched?, parksFor: Searched?, sparing: UUID?
+    ) async throws -> KeptRoute {
+        let before = try await shelf.routes().map(\.id)
+        let entry = try await shelf.keepSearched(
+            bytes, name: name, info: info, place: place, parksFor: parksFor, sparing: sparing)
+        let gone = Set(before).subtracting(try await shelf.routes().map(\.id))
+        for id in gone { nearby.forget(id) }
+        if !gone.isEmpty { await maps?.handOver(from: gone, to: entry.id) }
+        return entry
     }
 
     /// The driver left a calculated route: another one is put under the trip, to the same place.
@@ -585,7 +600,7 @@ public final class DriveModel {
             await loadAgain()
             return false
         }
-        planner.clearWays()
+        planner.dropWays()
         route = OpenRoute(
             kept: before.kept, name: before.name, reversed: false, info: info, file: way.choice.gpx,
             calculated: before.kept == nil, replaced: before.kept != nil)
@@ -605,7 +620,7 @@ public final class DriveModel {
     private func keepRerouted(_ bytes: Data, _ info: RouteInfo) async {
         guard let route, let place = route.kept?.searched else { return }
         guard
-            let entry = try? await shelf.keepSearched(
+            let entry = try? await keepSearched(
                 bytes, name: route.name, info: info, place: place, parksFor: route.kept?.parksFor, sparing: nil)
         else {
             return
@@ -751,6 +766,8 @@ public final class DriveModel {
         nearby.close()
         // A simulation is not the trip that was left unfinished.
         if !simulated, !freely.on { settings.underway = nil }
+        // The route can go through it: it is calculated anew if it is driven again.
+        if !simulated, planner.endLifts() { unmet = true }
         if freely.on {
             surroundings.end()
             marks = nil

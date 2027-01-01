@@ -24,6 +24,9 @@ final class MapBox: UIView {
         static let casing = "dw-route-casing"
         static let line = "dw-route-line"
         static let places = "dw-places"
+        static let others = "dw-others"
+        static let back = "dw-back"
+        static let backCasing = "dw-back-casing"
         static let marks = "dw-marks"
         static let vehicle = "dw-vehicle"
     }
@@ -79,6 +82,8 @@ final class MapBox: UIView {
             night = scene.night
             map.styleURL = SharedFiles.style(night: night)
         }
+        if old.others != scene.others { drawOthers() }
+        if old.wayBack != scene.wayBack { drawWayBack() }
         if old.route != scene.route || old.marks != scene.marks { drawRoute() }
         if old.drive != scene.drive { drawDriven() }
         if scene.showsHere, !showsHere {
@@ -112,7 +117,7 @@ final class MapBox: UIView {
         guard framed != route.load || framedSize != bounds.size else { return }
         framed = route.load
         framedSize = bounds.size
-        var points = route.geometry.map(\.coordinate)
+        var points = (route.geometry + scene.others.flatMap(\.self)).map(\.coordinate)
         let edges = UIEdgeInsets(
             top: safeAreaInsets.top + 32, left: leading + 32, bottom: scene.coveredBottom + safeAreaInsets.bottom + 72,
             right: 32)
@@ -173,6 +178,15 @@ final class MapBox: UIView {
             if underNames, let names { style.insertLayer(layer, below: names) } else { style.addLayer(layer) }
         }
 
+        let others = MLNShapeSource(identifier: Name.others, shape: nil)
+        style.addSource(others)
+        let beside = MLNLineStyleLayer(identifier: Name.others, source: others)
+        beside.lineCap = NSExpression(forConstantValue: "round")
+        beside.lineJoin = NSExpression(forConstantValue: "round")
+        beside.lineColor = NSExpression(forConstantValue: UIColor(Palette.driven))
+        beside.lineWidth = NSExpression(forConstantValue: 5)
+        add(beside, underNames: true)
+
         let route = MLNShapeSource(identifier: Name.route, shape: nil, options: [.lineDistanceMetrics: true])
         style.addSource(route)
         for (name, widths) in [
@@ -183,6 +197,19 @@ final class MapBox: UIView {
             layer.lineJoin = NSExpression(forConstantValue: "round")
             layer.lineWidth = NSExpression(
                 format: "mgl_interpolate:withCurveType:parameters:stops:($zoomLevel, 'linear', nil, %@)", widths)
+            add(layer, underNames: true)
+        }
+
+        let back = MLNShapeSource(identifier: Name.back, shape: nil)
+        style.addSource(back)
+        for (name, color, width) in [
+            (Name.backCasing, UIColor.white, 11.0), (Name.back, UIColor(Palette.wayBack), 6.0),
+        ] {
+            let layer = MLNLineStyleLayer(identifier: name, source: back)
+            layer.lineJoin = NSExpression(forConstantValue: "round")
+            layer.lineColor = NSExpression(forConstantValue: color)
+            layer.lineWidth = NSExpression(forConstantValue: width)
+            if name == Name.back { layer.lineDashPattern = NSExpression(forConstantValue: [2, 1]) }
             add(layer, underNames: true)
         }
 
@@ -220,13 +247,27 @@ final class MapBox: UIView {
         map.style?.source(withIdentifier: name) as? MLNShapeSource
     }
 
+    private func drawOthers() {
+        source(Name.others)?.shape = MLNShapeCollectionFeature(shapes: scene.others.compactMap(Self.line))
+    }
+
+    private func drawWayBack() {
+        source(Name.back)?.shape = Self.line(scene.wayBack)
+    }
+
+    /// MapLibre ends the app for a line with no point in it.
+    private static func line(_ points: [Point]) -> MLNPolylineFeature? {
+        guard points.count > 1 else { return nil }
+        var places = points.map(\.coordinate)
+        return MLNPolylineFeature(coordinates: &places, count: UInt(places.count))
+    }
+
     private func drawRoute() {
         guard let route = scene.route, route.geometry.count > 1 else {
             for name in [Name.route, Name.places, Name.marks] { source(name)?.shape = nil }
             return
         }
-        var line = route.geometry.map(\.coordinate)
-        source(Name.route)?.shape = MLNPolylineFeature(coordinates: &line, count: UInt(line.count))
+        source(Name.route)?.shape = Self.line(route.geometry)
         let ends = [route.geometry.first, route.geometry.last].compactMap { $0 }
         source(Name.places)?.shape = Self.features(ends + route.stops + route.places.map(\.position))
         source(Name.marks)?.shape = marksShape()
@@ -332,7 +373,9 @@ final class MapBox: UIView {
 extension MapBox: @preconcurrency MLNMapViewDelegate {
     func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
         addLayers(to: style)
+        drawOthers()
         drawRoute()
+        drawWayBack()
         drawVehicle()
     }
 

@@ -1,3 +1,4 @@
+import CoreLocation
 import DrawnwayCore
 import Foundation
 
@@ -7,6 +8,24 @@ public struct KeptRoute: Codable, Identifiable, Hashable, Sendable {
     public let keptAt: Date
     public let lengthM: Double
     public let turns: Int
+    /// The place it was calculated to. Nothing for a route that was brought, or that the driver named.
+    var searched: Searched?
+}
+
+/// A place searched for: its name as it was found, and where it is.
+struct Searched: Codable, Hashable, Sendable {
+    let name: String
+    let lat: Double
+    let lng: Double
+
+    /// Two places of one name in two cities are not the same.
+    func isSame(as other: Searched) -> Bool {
+        name == other.name
+            && CLLocation(latitude: lat, longitude: lng)
+                .distance(from: CLLocation(latitude: other.lat, longitude: other.lng)) < Self.sameWithinM
+    }
+
+    private static let sameWithinM = 1000.0
 }
 
 enum ShelfError: Error {
@@ -34,19 +53,45 @@ actor RouteShelf {
 
     /// Keeps a file the core has read. The same file brought again is the route already kept.
     func keep(_ bytes: Data, name: String, info: RouteInfo) throws -> KeptRoute {
+        try keep(bytes, name: name, info: info, searched: nil, sparing: nil)
+    }
+
+    /// Keeps a route calculated to a place, instead of the one before to the same place.
+    /// `place` is the one it was searched for, when the route takes over from a kept one.
+    /// `sparing` is never let go: a trip may still have to go on with it.
+    func keepSearched(
+        _ bytes: Data, name: String, info: RouteInfo, place: Searched? = nil, sparing: UUID?
+    ) throws -> KeptRoute {
+        let searched = place ?? info.geometry.last.map { Searched(name: name, lat: $0.lat, lng: $0.lng) }
+        return try keep(bytes, name: name, info: info, searched: searched, sparing: sparing)
+    }
+
+    private func keep(
+        _ bytes: Data, name: String, info: RouteInfo, searched: Searched?, sparing: UUID?
+    ) throws -> KeptRoute {
         var routes = try routes()
         if let same = routes.first(where: { (try? Data(contentsOf: path($0.id))) == bytes }) { return same }
+        let older = routes.filter { one in
+            guard let searched, let before = one.searched else { return false }
+            return one.id != sparing && before.isSame(as: searched)
+        }
+        routes.removeAll { older.contains($0) }
         let route = KeptRoute(
             id: UUID(),
             name: Self.free(name, among: routes.map(\.name)),
             keptAt: Date(),
             lengthM: info.lengthM,
-            turns: Int(info.turns)
+            turns: Int(info.turns),
+            searched: searched
         )
         try makeFolder()
         try bytes.write(to: path(route.id), options: .atomic)
         routes.insert(route, at: 0)
         try write(routes)
+        for one in older {
+            try? FileManager.default.removeItem(at: path(one.id))
+            forgetLimits(of: one.id)
+        }
         return route
     }
 
@@ -56,6 +101,7 @@ actor RouteShelf {
         if taken { throw ShelfError.nameTaken }
         guard let at = routes.firstIndex(where: { $0.id == id }) else { return }
         routes[at].name = name
+        routes[at].searched = nil
         try write(routes)
     }
 
@@ -63,6 +109,25 @@ actor RouteShelf {
     func delete(_ id: UUID) throws {
         try write(routes().filter { $0.id != id })
         try FileManager.default.removeItem(at: path(id))
+        forgetLimits(of: id)
+    }
+
+    /// What is known of the roads under a route. Driven backwards it has its limits the other way round.
+    func limits(of id: UUID, reversed: Bool) -> Data? { try? Data(contentsOf: limitsPath(id, reversed)) }
+
+    /// Losing them costs only another question to the service.
+    func keep(limits: Data, of id: UUID, reversed: Bool) {
+        // The route may have been deleted while the service answered.
+        guard FileManager.default.fileExists(atPath: path(id).path) else { return }
+        try? limits.write(to: limitsPath(id, reversed), options: .atomic)
+    }
+
+    private func forgetLimits(of id: UUID) {
+        for reversed in [false, true] { try? FileManager.default.removeItem(at: limitsPath(id, reversed)) }
+    }
+
+    private func limitsPath(_ id: UUID, _ reversed: Bool) -> URL {
+        folder.appending(path: "\(id.uuidString)\(reversed ? "-back" : "").limits")
     }
 
     /// A name of its own: "Work", then "Work (2)".

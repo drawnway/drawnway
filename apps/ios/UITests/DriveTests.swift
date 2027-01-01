@@ -72,6 +72,31 @@ final class DriveTests: XCTestCase {
         picture("6b-stopped")
     }
 
+    /// The services answer what they once did, recorded in the folder Answers.
+    func testAPlaceIsSearchedForAndItsRoutesOffered() throws {
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 48.8590, longitude: 2.2934))
+        app.launchEnvironment["DW_ANSWERS"] = Bundle(for: Self.self).resourcePath
+        launch("en-US", ["-agreed", "4", "-lookups", "ask"])
+        tap("Where to?")
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("Musée du Louvre\n")
+        let place = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Louvre'")).firstMatch
+        XCTAssertTrue(place.waitForExistence(timeout: 15))
+        sleep(1)
+        picture("12-places")
+        place.tap()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
+        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        tap("Not now")
+        sleep(5)
+        picture("13-routes-offered")
+        XCTAssertTrue(app.buttons["Start"].exists)
+        let ways = app.buttons.matching(NSPredicate(format: "label CONTAINS ' min'"))
+        XCTAssertGreaterThan(ways.count, 1)
+    }
+
     /// The phone is in the pocket or shows another app: the trip goes on to its end.
     /// The last position is far from the route, so only what was heard meanwhile can have arrived.
     func testATripGoesOnWhileAnotherAppIsOpen() throws {
@@ -88,14 +113,8 @@ final class DriveTests: XCTestCase {
         picture("9-real-trip")
 
         XCUIDevice.shared.press(.home)
-        for (from, to) in zip(line, line.dropFirst()) {
-            place(from, toward: to)
-            Thread.sleep(forTimeInterval: 1)
-        }
-        for _ in 0..<5 {
-            place(line[line.count - 1], toward: line[line.count - 1])
-            Thread.sleep(forTimeInterval: 1)
-        }
+        let end = line[line.count - 1]
+        drive(line + Array(repeating: end, count: 5))
         XCTAssertNotEqual(app.state, .runningForeground)
         picture("10-in-the-background")
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 48.9, longitude: 2.5))
@@ -103,6 +122,49 @@ final class DriveTests: XCTestCase {
         app.activate()
         XCTAssertTrue(sees("You have arrived"))
         picture("11-arrived")
+    }
+
+    /// The limit of the road is shown, and leaving the line gives a way back to it.
+    func testLeavingTheLineGivesAWayBack() throws {
+        app.launchEnvironment["DW_ANSWERS"] = try answers(["route": "back", "trace_attributes": "trace_attributes"])
+        let line = try sampleLine()
+        place(line[0], toward: line[1])
+        launch("en-US", ["-agreed", "4", "-lookups", "ask"])
+        tap("See a simulated trip")
+        tap("Allow")
+        tap("Start")
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
+        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 20))
+        drive(Array(line.prefix(6)))
+        XCTAssertTrue(sees("Speed limit 19 mph"))
+        picture("14-speed-limit")
+
+        // Where the recorded way back begins, a street to the south.
+        let street = CLLocation(latitude: 48.860255, longitude: 2.2999)
+        drive(between(line[5], street))
+        // Only a path held by the app is told like this: pointing at the route has other words.
+        drive(Array(repeating: street, count: 9))
+        XCTAssertTrue(sees("back to the route"))
+        picture("15-way-back")
+    }
+
+    /// A folder with recorded answers under the names the app asks for.
+    private func answers(_ names: [String: String]) throws -> String {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for (name, recorded) in names {
+            let file = try XCTUnwrap(Bundle(for: Self.self).url(forResource: recorded, withExtension: "json"))
+            try FileManager.default.copyItem(at: file, to: folder.appending(path: "\(name).json"))
+        }
+        return folder.path
+    }
+
+    private func drive(_ line: [CLLocation]) {
+        for (from, to) in zip(line, line.dropFirst()) {
+            place(from, toward: to)
+            Thread.sleep(forTimeInterval: 1)
+        }
     }
 
     private static let metersPerSecond = 30.0
@@ -128,17 +190,22 @@ final class DriveTests: XCTestCase {
         }
         XCTAssertGreaterThan(corners.count, 1)
         var line = [corners[0]]
-        for corner in corners.dropFirst() {
-            while let last = line.last, last.distance(from: corner) > Self.metersPerSecond {
-                let share = Self.metersPerSecond / last.distance(from: corner)
-                let (a, b) = (last.coordinate, corner.coordinate)
-                line.append(
-                    CLLocation(
-                        latitude: a.latitude + (b.latitude - a.latitude) * share,
-                        longitude: a.longitude + (b.longitude - a.longitude) * share))
-            }
-        }
+        for corner in corners.dropFirst() { line += between(line[line.count - 1], corner).dropFirst() }
         return line + [corners[corners.count - 1]]
+    }
+
+    /// From a place towards another, one place for each second. The last is less than a second away from it.
+    private func between(_ from: CLLocation, _ to: CLLocation) -> [CLLocation] {
+        var line = [from]
+        while let last = line.last, last.distance(from: to) > Self.metersPerSecond {
+            let share = Self.metersPerSecond / last.distance(from: to)
+            let (a, b) = (last.coordinate, to.coordinate)
+            line.append(
+                CLLocation(
+                    latitude: a.latitude + (b.latitude - a.latitude) * share,
+                    longitude: a.longitude + (b.longitude - a.longitude) * share))
+        }
+        return line
     }
 
     private func zip2(_ a: Double?, _ b: Double?) -> (Double, Double)? {

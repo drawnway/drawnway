@@ -5,7 +5,7 @@ import Testing
 @testable import DrawnwayKit
 
 /// Where a test keeps its files and its settings, apart from every other test.
-private struct Corner {
+struct Corner {
     let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
 
     @MainActor var settings: Settings {
@@ -28,6 +28,7 @@ private struct Corner {
 
     @MainActor func model(
         _ settings: Settings? = nil, positions: (any PositionSource)? = nil,
+        service: RoadService = RoadService { _ in throw URLError(.notConnectedToInternet) },
         roads: @escaping @Sendable (URL) async throws -> Data? = { _ in Data() }
     ) throws -> DriveModel {
         try DriveModel(
@@ -38,28 +39,44 @@ private struct Corner {
             // A second of a trip takes a thousandth of one.
             now: { clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1000 },
             second: .milliseconds(1),
-            positions: positions ?? NoPositions()
+            positions: positions ?? NoPositions(),
+            service: service
         )
     }
 }
 
 /// Positions that come only when a test gives one.
 @MainActor
-private final class NoPositions: PositionSource {
+final class NoPositions: PositionSource {
     let access: LocationAccess
     private(set) var stopped = false
+    var place: Point?
     private var onFix: ((LocationFix) -> Void)?
 
     init(_ access: LocationAccess = .allowed) { self.access = access }
 
-    func ask() async -> LocationAccess { access }
+    /// What happens while the question is on the screen.
+    var asked: () async -> Void = {}
+
+    func ask() async -> LocationAccess {
+        await asked()
+        return access
+    }
     func start(_ onFix: @escaping (LocationFix) -> Void) { self.onFix = onFix }
     func stop() { stopped = true }
+    var last: Point? { place }
+    /// What happens while the place is being found.
+    var finding: () async -> Void = {}
+    func here() async -> Point? {
+        await finding()
+        return place
+    }
 
-    func give(_ place: Point) {
+    func give(_ place: Point, speedMps: Double = 10, bearingDeg: Double = 0) {
         let now = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1000
         onFix?(
-            LocationFix(lat: place.lat, lng: place.lng, accuracyM: 5, speedMps: 10, bearingDeg: 0, timeMs: now))
+            LocationFix(
+                lat: place.lat, lng: place.lng, accuracyM: 5, speedMps: speedMps, bearingDeg: bearingDeg, timeMs: now))
     }
 }
 

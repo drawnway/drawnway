@@ -19,6 +19,8 @@ struct SettingsSheet: View {
                 }
                 Section {
                     Toggle(L("speedometer"), isOn: $settings.speedometer)
+                    Toggle(L("road_limits"), isOn: $settings.roadLimits)
+                    if settings.roadLimits { Toggle(L("road_limit_estimates"), isOn: $settings.limitEstimates) }
                     ForEach(Warning.allCases, id: \.self) { warning in
                         Toggle(
                             warning.text,
@@ -41,6 +43,27 @@ struct SettingsSheet: View {
                     Text(L("settings_alerts"))
                 } footer: {
                     Text(L("camera_law_note"))
+                }
+                Section {
+                    Picker(L("route_style"), selection: $settings.fastest) {
+                        Text(L("route_comfortable")).tag(false)
+                        Text(L("route_fastest")).tag(true)
+                    }
+                    Toggle(L("route_avoid_tolls"), isOn: $settings.avoidTolls)
+                    Toggle(L("route_avoid_highways"), isOn: $settings.avoidHighways)
+                    Toggle(L("route_avoid_ferries"), isOn: $settings.avoidFerries)
+                    Toggle(L("route_avoid_unpaved"), isOn: $settings.avoidUnpaved)
+                } header: {
+                    Text(L("route_style"))
+                } footer: {
+                    Text(settings.fastest ? L("route_fastest_about") : L("route_comfortable_about"))
+                }
+                Section(L("way_back")) {
+                    Picker(L("way_back"), selection: $settings.leftRoute) {
+                        ForEach(LeftRoute.allCases, id: \.self) { Text($0.text) }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
                 }
                 Section(L("settings_map")) {
                     Picker(L("theme"), selection: $settings.look) {
@@ -123,7 +146,8 @@ enum LegalText {
             ]
         case .privacy:
             [
-                "privacy_intro", "privacy_responsible", "privacy_requests", "privacy_row_map", "privacy_row_squares",
+                "privacy_intro", "privacy_responsible", "privacy_requests", "privacy_row_map", "privacy_row_search",
+                "privacy_row_route", "privacy_row_way_back", "privacy_row_line", "privacy_row_squares",
                 "privacy_row_share", "privacy_cameras_alone", "privacy_stays", "privacy_speech", "privacy_basis",
                 "privacy_countries", "privacy_retention", "privacy_rights", "privacy_children", "privacy_changes",
             ]

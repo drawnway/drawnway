@@ -53,6 +53,27 @@ public enum Warning: String, CaseIterable, Sendable {
     }
 }
 
+/// What is done when the driver leaves the route.
+enum LeftRoute: String, CaseIterable {
+    case automatic, ask, never
+
+    var text: String {
+        switch self {
+        case .automatic: L("way_back_automatic")
+        case .ask: L("way_back_ask")
+        case .never: L("way_back_never")
+        }
+    }
+
+    fileprivate var mode: WayBackMode {
+        switch self {
+        case .automatic: .automatic
+        case .ask: .ask
+        case .never: .never
+        }
+    }
+}
+
 /// Which route a trip follows, and which way.
 struct Underway: Equatable {
     let route: UUID
@@ -79,6 +100,15 @@ public final class Settings {
     /// Whether road details may be looked up online. Absent until the driver was asked: nothing is
     /// looked up before a yes.
     var lookups: Bool? { didSet { keep(lookups, "lookups") } }
+    /// How a route by road is calculated.
+    var fastest: Bool { didSet { keep(fastest, "fastest") } }
+    var avoidTolls: Bool { didSet { keep(avoidTolls, "avoidTolls") } }
+    var avoidHighways: Bool { didSet { keep(avoidHighways, "avoidHighways") } }
+    var avoidFerries: Bool { didSet { keep(avoidFerries, "avoidFerries") } }
+    var avoidUnpaved: Bool { didSet { keep(avoidUnpaved, "avoidUnpaved") } }
+    var leftRoute: LeftRoute { didSet { keep(leftRoute.rawValue, "leftRoute") } }
+    var roadLimits: Bool { didSet { keep(roadLimits, "roadLimits") } }
+    var limitEstimates: Bool { didSet { keep(limitEstimates, "limitEstimates") } }
     var camerasOnlyOver: Bool { didSet { keep(camerasOnlyOver, "camerasOnlyOver") } }
     private var silenced: Set<Warning> { didSet { keep(silenced.map(\.rawValue).sorted(), "silenced") } }
     private var agreed: Int { didSet { keep(agreed, "agreed") } }
@@ -100,6 +130,14 @@ public final class Settings {
         flat = store.bool(forKey: "flat")
         speedometer = store.object(forKey: "speedometer") as? Bool ?? true
         lookups = store.object(forKey: "lookups") as? Bool
+        fastest = store.bool(forKey: "fastest")
+        avoidTolls = store.bool(forKey: "avoidTolls")
+        avoidHighways = store.bool(forKey: "avoidHighways")
+        avoidFerries = store.bool(forKey: "avoidFerries")
+        avoidUnpaved = store.bool(forKey: "avoidUnpaved")
+        leftRoute = store.string(forKey: "leftRoute").flatMap(LeftRoute.init) ?? .automatic
+        roadLimits = store.object(forKey: "roadLimits") as? Bool ?? true
+        limitEstimates = store.object(forKey: "limitEstimates") as? Bool ?? true
         camerasOnlyOver = store.object(forKey: "camerasOnlyOver") as? Bool ?? true
         silenced = Set((store.stringArray(forKey: "silenced") ?? []).compactMap(Warning.init))
         agreed = store.integer(forKey: "agreed")
@@ -111,6 +149,9 @@ public final class Settings {
     var units: Units { imperial ? .imperial : .metric }
     var hasAgreed: Bool { agreed == Self.termsVersion }
     func agree() { agreed = Self.termsVersion }
+
+    /// Whether the roads under the whole line are of use: for their limits, or to warn of rough ones.
+    var wantsRoads: Bool { lookups == true && (roadLimits || isOn(.rough)) }
 
     func isOn(_ warning: Warning) -> Bool { !silenced.contains(warning) }
 
@@ -128,6 +169,8 @@ public final class Settings {
         [
             core.setUnits(units: units, nowMs: nowMs),
             core.setTalk(talk: muted ? .mute : spoken.talk, nowMs: nowMs),
+            core.setWayBackMode(mode: leftRoute.mode, nowMs: nowMs),
+            core.setRoadLimitShown(on: roadLimits, estimates: limitEstimates, nowMs: nowMs),
             core.setCamerasOnlyOver(on: camerasOnlyOver, nowMs: nowMs),
             core.setCameraAlerts(on: isOn(.cameras), nowMs: nowMs),
             core.setRedLightAlerts(on: isOn(.redLights), nowMs: nowMs),

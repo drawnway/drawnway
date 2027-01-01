@@ -17,6 +17,9 @@ public enum Palette {
         night ? (Color(rgb: 0xC4B5FD), Color(rgb: 0x2E1065)) : (Color(rgb: 0x5B21B6), .white)
     }
 
+    /// The way back to the route, dashed over white.
+    public static let wayBack = Color(rgb: 0xCC79A7)
+
     public static let driven = Color(rgb: 0x8B95A5)
 }
 

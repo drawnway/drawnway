@@ -19,6 +19,10 @@ protocol PositionSource: AnyObject {
     func ask() async -> LocationAccess
     func start(_ onFix: @escaping (LocationFix) -> Void)
     func stop()
+    /// Where the phone was last seen.
+    var last: Point? { get }
+    /// Where the phone is now, or nothing when it cannot tell in a while.
+    func here() async -> Point?
 }
 
 /// Where the phone is, one reading a second, also with the screen locked.
@@ -63,6 +67,30 @@ final class Positions: NSObject, PositionSource {
         #endif
         manager.startUpdatingLocation()
     }
+
+    var last: Point? {
+        manager.location.map { Point(lat: $0.coordinate.latitude, lng: $0.coordinate.longitude) }
+    }
+
+    func here() async -> Point? {
+        if let last = manager.location, Self.isGood(last) { return self.last }
+        manager.startUpdatingLocation()
+        // A trip that began meanwhile needs the updates: only its end stops them.
+        defer { if onFix == nil { manager.stopUpdatingLocation() } }
+        for _ in 0..<Self.hereTries {
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return nil }
+            if let found = manager.location, Self.isGood(found) { return last }
+        }
+        return nil
+    }
+
+    /// Good enough to leave from: recent, and about the right street.
+    private static func isGood(_ location: CLLocation) -> Bool {
+        (0...100).contains(location.horizontalAccuracy) && abs(location.timestamp.timeIntervalSinceNow) < 30
+    }
+
+    /// Fifteen seconds in all.
+    private static let hereTries = 60
 
     func stop() {
         onFix = nil

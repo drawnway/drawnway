@@ -1,0 +1,185 @@
+import DrawnwayCore
+import Foundation
+
+/// Why a public service gave nothing.
+enum RoadProblem: Error, Equatable {
+    /// No network, or no answer.
+    case unreachable
+    /// It refused the app, or was asked too often. It is left alone for a while.
+    case refused
+    case noWay, noRoad, tooFar, nothing
+
+    /// What the router calls each trouble, by the number it gives.
+    init(routerCode: Int?) {
+        self =
+            switch routerCode {
+            case 442: .noWay
+            case 170, 171: .noRoad
+            case 154: .tooFar
+            default: .nothing
+            }
+    }
+
+    var text: String {
+        switch self {
+        case .unreachable, .refused, .nothing: L("error_road_service")
+        case .noWay, .noRoad: L("error_no_road")
+        case .tooFar: L("error_too_far")
+        }
+    }
+}
+
+/// Asks the free public services for places and routes. They are shared by everyone and promise
+/// nothing: each is asked once a second at most, only when the driver asked, and is left alone for
+/// a minute after it refuses.
+actor RoadService {
+    typealias Ask = @Sendable (URLRequest) async throws -> (Data, Int)
+
+    private struct Lane {
+        var askedAt = Date.distantPast
+        var nextAt = Date.distantPast
+        var refusedUntil = Date.distantPast
+    }
+
+    private struct Refusal: Decodable {
+        let code: Int?
+        enum CodingKeys: String, CodingKey { case code = "error_code" }
+    }
+
+    private enum Service {
+        case search, route
+    }
+
+    private static let between: TimeInterval = 1.1
+    private static let refusedFor: TimeInterval = 60
+    private static let mostBytes = 4 * 1024 * 1024
+    private static let placesAsked = 40
+    /// The languages the place search answers in. Any other gets names as they are written locally.
+    private static let searchLanguages: Set = ["en", "de", "fr"]
+
+    private let ask: Ask
+    private let between: TimeInterval
+    private var lanes: [Service: Lane] = [:]
+
+    init(between: TimeInterval = RoadService.between, ask: @escaping Ask = RoadService.online) {
+        self.between = between
+        self.ask = ask
+    }
+
+    /// Places by name. The service is told only roughly where `near` is: it needs the region, not the driver.
+    func places(_ text: String, near: Point?, language: String) async throws -> Data {
+        let code = Locale(identifier: language).language.languageCode?.identifier ?? ""
+        var items = [
+            URLQueryItem(name: "q", value: text),
+            URLQueryItem(name: "limit", value: String(Self.placesAsked)),
+            URLQueryItem(name: "lang", value: Self.searchLanguages.contains(code) ? code : "default"),
+        ]
+        if let near {
+            items.append(URLQueryItem(name: "lat", value: Self.rough(near.lat)))
+            items.append(URLQueryItem(name: "lon", value: Self.rough(near.lng)))
+            items.append(URLQueryItem(name: "location_bias_scale", value: "0.1"))
+        }
+        guard var url = URLComponents(string: "https://photon.komoot.io/api/") else { throw RoadProblem.nothing }
+        url.queryItems = items
+        // A plus typed by the driver would be read as a space.
+        url.percentEncodedQuery = url.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        guard let url = url.url else { throw RoadProblem.nothing }
+        return try await answer(.search, URLRequest(url: url))
+    }
+
+    /// Calculates a route from a request the core wrote.
+    func route(_ body: String) async throws -> Data { try await router("route", body) }
+
+    /// The roads under a line, with what is known of them.
+    func match(_ body: String) async throws -> Data { try await router("trace_attributes", body) }
+
+    private func router(_ question: String, _ body: String) async throws -> Data {
+        guard let url = URL(string: "https://valhalla1.openstreetmap.de/\(question)") else { throw RoadProblem.nothing }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.httpBody = Data(body.utf8)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        return try await answer(.route, request)
+    }
+
+    private func answer(_ service: Service, _ request: URLRequest) async throws -> Data {
+        var lane = lanes[service] ?? Lane()
+        let now = Date()
+        if now < lane.refusedUntil { throw RoadProblem.refused }
+        // The turn is taken before the wait, so that two questions at once do not take the same.
+        let mine = max(now, lane.nextAt)
+        lane.nextAt = mine.addingTimeInterval(between)
+        lanes[service] = lane
+        // Looked at again after each wait: a phone that slept wakes several of them at once.
+        while case let turn = max(mine, lanes[service, default: Lane()].askedAt.addingTimeInterval(between)),
+            case let wait = turn.timeIntervalSinceNow, wait > 0
+        {
+            try await Task.sleep(for: .seconds(wait))
+        }
+        // One before may have been refused meanwhile.
+        if Date() < lanes[service, default: Lane()].refusedUntil { throw RoadProblem.refused }
+        lanes[service, default: Lane()].askedAt = Date()
+
+        var request = request
+        request.timeoutInterval = 12
+        request.setValue(Self.agent, forHTTPHeaderField: "User-Agent")
+        let (body, status): (Data, Int)
+        do {
+            (body, status) = try await ask(request)
+        } catch {
+            try Task.checkCancellation()
+            throw RoadProblem.unreachable
+        }
+        switch status {
+        case 200:
+            guard body.count <= Self.mostBytes else { throw RoadProblem.nothing }
+            return body
+        case 403, 429:
+            lanes[service, default: Lane()].refusedUntil = Date().addingTimeInterval(Self.refusedFor)
+            throw RoadProblem.refused
+        default:
+            let code = (try? JSONDecoder().decode(Refusal.self, from: body))?.code
+            throw RoadProblem(routerCode: code)
+        }
+    }
+
+    private static func rough(_ degrees: Double) -> String {
+        degrees.formatted(
+            .number.precision(.fractionLength(2)).grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
+    }
+
+    /// Says which app is asking, as the services require.
+    private static let agent: String = {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+        return "Drawnway/\(version) (app.drawnway; iOS)"
+    }()
+
+    private static func online(_ request: URLRequest) async throws -> (Data, Int) {
+        // Nothing of a search or a route is left in the phone's network cache.
+        let (body, answer) = try await session.data(for: request)
+        return (body, (answer as? HTTPURLResponse)?.statusCode ?? 0)
+    }
+
+    private static let session: URLSession = {
+        let settings = URLSessionConfiguration.ephemeral
+        // For the whole answer: one that only trickles in would hold back the next question.
+        settings.timeoutIntervalForResource = 25
+        return URLSession(configuration: settings)
+    }()
+}
+
+extension RoadService {
+    /// Answers recorded before, from the folder a screen test names: it must not depend on the
+    /// network, nor ask a free service on every run. Never in the app people install.
+    static var recorded: RoadService? {
+        #if DEBUG
+            guard let folder = ProcessInfo.processInfo.environment["DW_ANSWERS"] else { return nil }
+            return RoadService(between: 0) { request in
+                let name = request.httpMethod == "POST" ? "\(request.url?.lastPathComponent ?? "").json" : "places.json"
+                return (try Data(contentsOf: URL(filePath: folder).appending(path: name)), 200)
+            }
+        #else
+            return nil
+        #endif
+    }
+}

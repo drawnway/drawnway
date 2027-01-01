@@ -151,6 +151,86 @@ struct GuidanceTests {
         #expect(model.route?.info.geometry == line)
     }
 
+    /// Stopped a little later each time: before, during and after the reading.
+    @Test(arguments: 0..<12) func aTripStoppedWhileTheNewRouteIsReadGoesOnWithTheOneShown(later: Int) async throws {
+        let services = Services()
+        let model = try corner.model(positions: positions, service: services.service)
+        try await toTheMuseum(model)
+        await model.go()
+        model.stop()
+        await model.open(try #require(model.routes.first))
+        let line = model.route?.info.geometry
+        await services.send(Self.again)
+        // The answer waits until the test is looking.
+        let (answers, answer) = AsyncStream.makeStream(of: Void.self)
+        await services.before { _ in for await _ in answers { break } }
+        try await leave(model)
+        try await wait(model) { model.wayBack.asking }
+        answer.yield()
+        while !model.loading {
+            try Task.checkCancellation()
+            await Task.yield()
+        }
+        for _ in 0..<later { await Task.yield() }
+        model.stop()
+        await model.wayBack.ended()
+        #expect(!model.loading)
+        // The new one was already under the trip.
+        guard model.route?.info.geometry == line else { return }
+
+        // What is driven next is what the screen shows.
+        await model.go()
+        for step in 0...9 { try await give(Point(lat: 48.852 + Double(step) * 0.0001, lng: 2.35), heading: 0) }
+        #expect(model.drive?.offRoute == false)
+        #expect(abs((model.drive?.remainingM ?? 0) - 1900) < 60)
+        model.stop()
+    }
+
+    @Test func aNamedRouteKeepsItsOwnLimitsWhenAnotherIsPutUnderTheTrip() async throws {
+        let services = Services()
+        let settings = corner.settings
+        settings.lookups = true
+        let model = try corner.model(
+            settings, positions: positions,
+            service: RoadService(between: 0) { request in
+                if request.url?.lastPathComponent == "trace_attributes" { return try await Self.fifty(request) }
+                return try await services.answer(request)
+            })
+        try await toTheMuseum(model)
+        await model.go()
+        model.stop()
+        #expect(await model.rename(try #require(model.routes.first), to: "Sunday"))
+        let named = try #require(model.routes.first)
+        await model.open(named)
+        await model.limitsFound()
+        let shelf = RouteShelf(folder: corner.folder.appending(path: "shelf"))
+        let own = try #require(await shelf.limits(of: named.id, reversed: false))
+
+        let first = model.route?.info.load
+        await services.send(Self.again)
+        try await leave(model, to: { model.route?.info.load != first })
+        try await wait(model) { model.route?.info.load != first && !model.wayBack.asking }
+        await model.limitsFound()
+        #expect(await shelf.limits(of: named.id, reversed: false) == own)
+        #expect(model.routes.map(\.name) == ["Sunday"])
+        model.stop()
+    }
+
+    @Test func aRouteCalculatedAgainKeepsItsNumberedName() async throws {
+        let shelf = RouteShelf(folder: corner.folder.appending(path: "numbered"))
+        let info = try await Task.detached { [corner] in
+            try Core(languageTag: "en-US").loadRoute(bytes: Data(contentsOf: corner.file()), reversed: false)
+        }.value
+        let place = Searched(name: "Museum", lat: 48.87, lng: 2.35)
+        _ = try await shelf.keep(Data("a".utf8), name: "Museum", info: info)
+        let second = try await shelf.keepSearched(
+            Data("b".utf8), name: "Museum", info: info, place: place, sparing: nil)
+        let again = try await shelf.keepSearched(
+            Data("c".utf8), name: second.name, info: info, place: second.searched, sparing: nil)
+        #expect(again.name == second.name)
+        #expect(try await shelf.routes().count == 2)
+    }
+
     @Test func theLimitsOfACalculatedRouteAreKeptWithIt() async throws {
         let settings = corner.settings
         settings.lookups = true

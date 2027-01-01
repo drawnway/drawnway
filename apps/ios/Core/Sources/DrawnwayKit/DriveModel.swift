@@ -9,9 +9,16 @@ public struct OpenRoute: Equatable, Sendable {
     public var kept: KeptRoute?
     public let name: String
     public let reversed: Bool
-    public let info: RouteInfo
+    public internal(set) var info: RouteInfo
+    /// What the core read.
+    let file: Data
     /// Calculated to a place here, and not kept before it is driven.
-    var way: Data?
+    var calculated = false
+    /// Calculated again during the trip, and the kept file is still the one before.
+    var replaced = false
+
+    /// The kept route, when it is this very line.
+    var sameKept: KeptRoute? { replaced ? nil : kept }
 }
 
 /// The app from the outside: what is open, where the trip is, and everything the driver can do.
@@ -178,7 +185,7 @@ public final class DriveModel {
 
     /// Shows one of the calculated routes. It is kept when it is driven, not when it is looked at.
     func show(_ way: Way) async {
-        await inTurn { await $0.load(way.choice.gpx, name: L("unnamed_route"), keeps: false, way: way.choice.gpx) }
+        await inTurn { await $0.load(way.choice.gpx, name: L("unnamed_route"), keeps: false, calculated: true) }
     }
 
     /// Routes are opened one after the other, each to its end. The core holds the route it read last,
@@ -202,7 +209,7 @@ public final class DriveModel {
 
     private func load(
         _ bytes: Data, name: String, kept: KeptRoute? = nil, reversed: Bool = false, keeps: Bool = true,
-        way: Data? = nil
+        calculated: Bool = false
     ) async {
         do {
             let info = try await Self.load(core, bytes, reversed: reversed)
@@ -215,8 +222,10 @@ public final class DriveModel {
                 await refresh()
             }
             arrived = nil
-            if way == nil { planner.clearWays() }
-            route = OpenRoute(kept: entry, name: entry?.name ?? title, reversed: reversed, info: info, way: way)
+            if !calculated { planner.clearWays() }
+            route = OpenRoute(
+                kept: entry, name: entry?.name ?? title, reversed: reversed, info: info, file: bytes,
+                calculated: calculated)
             findMarks(info.load)
             findLimits()
         } catch let error as CoreError {
@@ -305,9 +314,9 @@ public final class DriveModel {
 
     /// A calculated route about to be driven is kept, to go on with it if the system closes the app.
     private func keepWay() async {
-        guard let route, let way = route.way, route.kept == nil else { return }
+        guard let route, route.calculated, route.kept == nil else { return }
         let entry = try? await shelf.keepSearched(
-            way, name: route.name, info: route.info, sparing: settings.underway?.route)
+            route.file, name: route.name, info: route.info, sparing: settings.underway?.route)
         guard let entry else {
             problem = L("error_route_not_kept")
             return
@@ -327,7 +336,8 @@ public final class DriveModel {
         do {
             let ways = try await planner.ways(
                 from: here, heading: core.offRouteHeading(), to: end, name: before.name, options: settings.routeOptions)
-            guard let way = ways.first else { return .noWay }
+            // Stopped, and perhaps started again: that trip did not ask.
+            guard !Task.isCancelled, let way = ways.first else { return .noWay }
             var done = false
             await queued { done = await $0.follow(way, insteadOf: before) }
             return done ? nil : .noWay
@@ -347,7 +357,8 @@ public final class DriveModel {
             return false
         }
         planner.clearWays()
-        route = OpenRoute(kept: before.kept, name: before.name, reversed: false, info: info, way: way.choice.gpx)
+        route = OpenRoute(
+            kept: before.kept, name: before.name, reversed: false, info: info, file: way.choice.gpx, replaced: true)
         take(update)
         findMarks(info.load)
         await keepRerouted(way.choice.gpx, info)
@@ -358,12 +369,15 @@ public final class DriveModel {
     /// The trip goes on with the new route if the system closes the app. A route the driver gave a
     /// name to stays as it is.
     private func keepRerouted(_ bytes: Data, _ info: RouteInfo) async {
-        guard let route, route.kept?.searched != nil else { return }
-        guard let entry = try? await shelf.keepSearched(bytes, name: route.name, info: info, sparing: nil) else {
+        guard let route, let place = route.kept?.searched else { return }
+        guard let entry = try? await shelf.keepSearched(bytes, name: route.name, info: info, place: place, sparing: nil)
+        else {
             return
         }
         if self.route?.info.load == info.load {
             self.route?.kept = entry
+            self.route?.replaced = false
+            await keepLimits()
             if driving { settings.underway = Underway(route: entry.id, reversed: false) }
         }
         await refresh()
@@ -371,8 +385,15 @@ public final class DriveModel {
 
     /// The core read another route than the one on the screen: it reads that one again.
     private func loadAgain() async {
-        guard let route, let bytes = route.way else { return }
-        await load(bytes, name: route.name, kept: route.kept, reversed: route.reversed, keeps: false, way: bytes)
+        guard let route else { return }
+        do {
+            let info = try await Self.load(core, route.file, reversed: route.reversed)
+            self.route?.info = info
+            findMarks(info.load)
+            findLimits()
+        } catch {
+            problem = L("error_generic")
+        }
     }
 
     /// Shows on the map where the phone is. An approximate place is enough for that.
@@ -542,7 +563,7 @@ public final class DriveModel {
         limitsWork?.cancel()
         limiting = load
         limitsWork = Task { [weak self, limits] in
-            let found = await limits.find(load, kept: route.kept, reversed: route.reversed)
+            let found = await limits.find(load, kept: route.sameKept, reversed: route.reversed)
             guard let self, !Task.isCancelled else { return }
             limiting = nil
             guard let found else { return }
@@ -553,7 +574,7 @@ public final class DriveModel {
 
     /// Kept with the route, which may have become a kept one only after they were found.
     private func keepLimits() async {
-        guard let known, let route, known.load == route.info.load, let id = route.kept?.id else { return }
+        guard let known, let route, known.load == route.info.load, let id = route.sameKept?.id else { return }
         await shelf.keep(limits: known.limits, of: id, reversed: route.reversed)
     }
 

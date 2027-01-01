@@ -40,8 +40,8 @@ internal class RouteSwap(
     private val drop: (String) -> Unit,
 ) {
     /**
-     * Ends even when nobody waits for it any more: the core follows the route from when it is read,
-     * and is given the one shown again when that is not the one of the trip.
+     * Ends even when nobody waits for it any more: the core follows the route from when it is read.
+     * The trip takes it then too, and after the trip the core is given the one shown again.
      */
     suspend fun take(
         gpx: ByteArray,

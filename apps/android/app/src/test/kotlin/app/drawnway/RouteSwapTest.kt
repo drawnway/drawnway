@@ -61,6 +61,18 @@ class RouteSwapTest {
         }
 
     @Test
+    fun aRouteNobodyWaitsForIsStillTakenByTheTrip() =
+        runTest {
+            lateinit var asking: Job
+            whileLoading = { asking.cancel() }
+            asking = launch { swap.take(byteArrayOf(), rerouted = true) }
+            asking.join()
+
+            assertEquals(new, state.value.route)
+            assertEquals(listOf(new to true), followed)
+        }
+
+    @Test
     fun aStopWhileTheRouteIsReadKeepsThePreviewAndHandsItBackToTheCore() =
         runTest {
             whileLoading = { state.update { it.copy(phase = Phase.Ready) } }

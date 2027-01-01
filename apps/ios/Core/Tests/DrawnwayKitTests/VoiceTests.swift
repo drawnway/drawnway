@@ -311,6 +311,19 @@ private func tone(_ count: Int, _ level: Int16 = 5_000) -> [Int16] { [Int16](rep
         #expect(packs.all.count == 10)
     }
 
+    @Test func aVoiceDeletedWhileTheListIsReadStaysOutOfIt() async throws {
+        let file = try archive([("\(known(1)[0]).wav", WaveAudio.file(tone(500)))])
+        let packs = VoicePacks(folder: folder)
+        let voice = try await packs.bring(file)
+        let read = Task { await packs.load() }
+        await Task.yield()
+        // The list is read by now, and not taken yet.
+        packs.files.sync {}
+        try packs.delete(voice.id)
+        await read.value
+        #expect(packs.all.isEmpty)
+    }
+
     /// Past what a pack may hold, it is refused before it is kept and not when it is handed on.
     @Test func aVoiceTooLargeToHandOnIsNotKept() async throws {
         let sound = WaveAudio.file([Int16](repeating: 0, count: 950_000))

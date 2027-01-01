@@ -61,6 +61,8 @@
 	<false/>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>During a trip, Drawnway uses your precise location to follow the route and announce turns.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Drawnway reads the events of the next two weeks on this phone and shows those with a place. A place is searched only when you tap Plan.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Drawnway listens when you tap the microphone, to search or to take a command, and when you record your own voice. The sound stays on this phone.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

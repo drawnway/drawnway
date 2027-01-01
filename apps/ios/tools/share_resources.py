@@ -22,6 +22,7 @@ LANGUAGES = {"en": "values", "pt-BR": "values-pt-rBR", "es": "values-es", "zh-Ha
 # What iOS itself shows when it asks, and the text of each in the Android app.
 ASKED_BY_IOS = {
     "NSLocationWhenInUseUsageDescription": "permission_location_body",
+    "NSCalendarsFullAccessUsageDescription": "calendar_explain",
     "NSMicrophoneUsageDescription": "permission_microphone_body",
     "NSSpeechRecognitionUsageDescription": "permission_speech_body",
 }

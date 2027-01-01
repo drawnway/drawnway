@@ -173,6 +173,8 @@ public final class DriveModel {
     /// Nothing where there is no map library, as in a test.
     public let maps: OfflineMaps?
     @ObservationIgnored let voice = VoiceOut()
+    @ObservationIgnored var calendars = Calendars.phone
+    let tracker: Tracker
     @ObservationIgnored private(set) lazy var backups = Backups(model: self, folder: shelf.folder)
     let packs: VoicePacks
     let listening: Listening
@@ -223,6 +225,7 @@ public final class DriveModel {
         service: RoadService = RoadService(),
         maps: OfflineMaps? = nil,
         reminders: any Reminding,
+        tracker: Tracker? = nil,
         ear: (any Hearing)? = nil,
         lists: URL = URL.cachesDirectory.appending(path: "nearby")
     ) throws {
@@ -242,6 +245,7 @@ public final class DriveModel {
         self.positions = positions ?? Positions()
         saved = SavedPlaces(folder: shelf.folder)
         trips = TripLog(folder: shelf.folder)
+        self.tracker = tracker ?? Tracker(folder: shelf.folder)
         planned = PlannedDrives(folder: shelf.folder, reminders: reminders)
         let avoided = Avoided(folder: shelf.folder)
         self.avoided = avoided

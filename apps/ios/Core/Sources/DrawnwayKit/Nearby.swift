@@ -313,7 +313,10 @@ extension DriveModel {
 
     /// The place picked and, for a car park, where the driver walks to.
     var pinned: [Point] {
-        guard let pin = shownNearby?.pin else { return [] }
+        guard let pin = shownNearby?.pin else {
+            // With nothing else on the map, where the tracker saw the vehicle.
+            return route == nil && !driving ? [tracker.car?.point].compactMap(\.self) : []
+        }
         return [pin.position] + (nearby.target == .destination ? [end].compactMap(\.self) : [])
     }
 

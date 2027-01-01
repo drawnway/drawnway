@@ -626,6 +626,7 @@ private struct PressedPlace: ViewModifier {
             Button(L("save")) { save(place, nil) }
             Button(L("place_set_home")) { save(place, .home) }
             Button(L("place_set_work")) { save(place, .work) }
+            OtherMapButtons(point: spot)
             Button(L("refused_list_never_here"), role: .destructive) { Task { await model.avoid(spot: spot) } }
             Button(L("refused_list_stretch_here"), role: .destructive) { model.mark(.stretch, at: spot) }
             Button(L("refused_list_area_here"), role: .destructive) { model.mark(.circle, at: spot) }

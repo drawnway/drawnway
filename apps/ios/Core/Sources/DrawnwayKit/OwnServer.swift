@@ -46,32 +46,34 @@ func serverAddress(_ typed: String) -> URL? {
 typealias AskServer = @Sendable (_ request: URLRequest, _ body: Data?) async throws -> (Data, HTTPURLResponse)
 
 enum OwnServer {
-    static let ask: AskServer = { request, body in
-        if let body {
-            let (answer, response) = try await session.upload(for: request, from: body, delegate: Stays())
-            return (answer, try http(response))
+    static let ask = asks(most: maxBackupBytes(), within: 30 * 60)
+
+    /// Asks with no answer larger than `most`, nor any that takes longer than `within`.
+    static func asks(most: UInt64, within: TimeInterval) -> AskServer {
+        let settings = URLSessionConfiguration.ephemeral
+        settings.timeoutIntervalForRequest = min(60, within)
+        settings.timeoutIntervalForResource = within
+        settings.httpShouldSetCookies = false
+        settings.urlCredentialStorage = nil
+        let session = URLSession(configuration: settings)
+        return { request, body in
+            if let body {
+                let (answer, response) = try await session.upload(for: request, from: body, delegate: Stays())
+                return (answer, try http(response))
+            }
+            // To a file first: how long an answer is may not be what it says.
+            let (file, response) = try await session.download(for: request, delegate: Stays())
+            defer { try? FileManager.default.removeItem(at: file) }
+            let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            if UInt64(size) > most { throw URLError(.dataLengthExceedsMaximum) }
+            return (try Data(contentsOf: file), try http(response))
         }
-        // To a file first: how long an answer is may not be what it says.
-        let (file, response) = try await session.download(for: request, delegate: Stays())
-        defer { try? FileManager.default.removeItem(at: file) }
-        let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-        if UInt64(size) > maxBackupBytes() { throw URLError(.dataLengthExceedsMaximum) }
-        return (try Data(contentsOf: file), try http(response))
     }
 
     private static func http(_ response: URLResponse) throws -> HTTPURLResponse {
         guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         return response
     }
-
-    private static let session: URLSession = {
-        let settings = URLSessionConfiguration.ephemeral
-        settings.timeoutIntervalForRequest = 60
-        settings.timeoutIntervalForResource = 30 * 60
-        settings.httpShouldSetCookies = false
-        settings.urlCredentialStorage = nil
-        return URLSession(configuration: settings)
-    }()
 
     /// A redirect is not followed: the password goes to the server the driver typed and nowhere else.
     private final class Stays: NSObject, URLSessionTaskDelegate {

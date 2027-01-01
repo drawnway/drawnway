@@ -16,14 +16,14 @@ enum HowToGroup: CaseIterable {
         switch self {
         case .route: [.own, .draw, .check, .record]
         case .way: [.avoid, .lights]
-        case .trip: [.speed, .nearby, .voice, .myVoice]
+        case .trip: [.speed, .nearby, .voice, .myVoice, .tracker]
         }
     }
 }
 
 /// What the app does that is worth being shown how.
 enum HowTo: CaseIterable {
-    case own, draw, check, record, avoid, lights, speed, nearby, voice, myVoice
+    case own, draw, check, record, avoid, lights, speed, nearby, voice, myVoice, tracker
 
     var title: String {
         switch self {
@@ -37,6 +37,7 @@ enum HowTo: CaseIterable {
         case .nearby: L("howto_nearby")
         case .voice: L("howto_voice")
         case .myVoice: L("howto_myvoice")
+        case .tracker: L("howto_tracker")
         }
     }
 
@@ -65,6 +66,7 @@ enum HowTo: CaseIterable {
         case .nearby: L("howto_nearby_text", L("nearby_along"))
         case .voice: L("howto_voice_text", L("command_say"), L("command_examples"))
         case .myVoice: L("howto_myvoice_text", L("voice_choice"), L("voice_record"), L("voice_pack_import"))
+        case .tracker: L("howto_tracker_text", L("tracker_title"), L("tracker_check"), L("tracker_locate"))
         }
     }
 
@@ -73,7 +75,7 @@ enum HowTo: CaseIterable {
     private var notHere: Set<Int> {
         switch self {
         case .nearby, .speed: [2]
-        case .own, .draw, .check, .record, .avoid, .lights, .voice, .myVoice: []
+        case .own, .draw, .check, .record, .avoid, .lights, .voice, .myVoice, .tracker: []
         }
     }
 
@@ -82,7 +84,7 @@ enum HowTo: CaseIterable {
         switch self {
         case .own: .own
         case .avoid: .avoid
-        case .draw, .check, .record, .lights, .speed, .nearby, .voice, .myVoice: nil
+        case .draw, .check, .record, .lights, .speed, .nearby, .voice, .myVoice, .tracker: nil
         }
     }
 

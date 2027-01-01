@@ -175,8 +175,11 @@ struct GuidanceTests {
         model.stop()
         await model.wayBack.ended()
         #expect(!model.loading)
-        // The new one was already under the trip.
-        guard model.route?.info.geometry == line else { return }
+        guard model.route?.info.geometry == line else {
+            // The new one was already under the trip. Stopped at once, it never is.
+            #expect(later > 0)
+            return
+        }
 
         // What is driven next is what the screen shows.
         await model.go()

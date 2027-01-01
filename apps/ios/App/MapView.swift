@@ -299,6 +299,8 @@ final class MapBox: UIView {
             showsHere = true
             map.showsUserLocation = true
         }
+        // A first position that comes late does not move the map under the finger that draws.
+        if scene.drawn?.untouched == false { wantsHere = false }
         if old.hereAsked != scene.hereAsked {
             wantsHere = true
             center(on: map.userLocation)

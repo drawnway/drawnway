@@ -1,6 +1,7 @@
 import DrawnwayCore
 import Foundation
 import Testing
+import os
 
 @testable import DrawnwayKit
 
@@ -165,6 +166,42 @@ struct GuidanceTests {
         #expect(model.hasCarNotice)
         #expect(model.carNotice()?.hasPrefix(L("route_still_enters", "")) == true)
         #expect(!model.hasCarNotice && model.carProblem() == nil)
+        model.stop()
+    }
+
+    /// The first way comes to the line from behind, by a street far to the east. Only it has the spot.
+    @Test func whatOnlyTheWayNotTakenGoesThroughIsNotTold() async throws {
+        struct Asked: Decodable {
+            struct Place: Decodable { let lat, lon: Double }
+            let locations: [Place]
+        }
+        let first = OSAllocatedUnfairLock<Double?>(initialState: nil)
+        let model = try corner.model(
+            positions: positions,
+            service: RoadService(between: 0) { request in
+                let places = try JSONDecoder().decode(Asked.self, from: request.httpBody ?? Data()).locations
+                guard let from = places.first, let to = places.last else { throw URLError(.badURL) }
+                let (end, east) = (to.lat, from.lon)
+                let loops = first.withLock { asked in
+                    asked = asked ?? end
+                    return asked == end
+                }
+                let line =
+                    loops
+                    ? [
+                        (from.lat, east), (end + 0.001, east), (end + 0.001, 2.35), (end + 0.0025, 2.35),
+                        (end + 0.0025, 2.357), (end - 0.001, 2.357), (end - 0.001, 2.35), (end, 2.35),
+                    ] : [(from.lat, east), (end, east), (end, 2.35)]
+                let shape = Services.shape(line)
+                return (Data(#"{"trip":{"legs":[{"shape":"\#(shape)"}]}}"#.utf8), 200)
+            })
+        await model.open(file: try corner.file(meters: 2000))
+        await model.avoid(spot: Point(lat: 48.853, lng: 2.357))
+        model.notice = nil
+        try await leave(model)
+        try await wait(model) { model.drive?.wayBack == true }
+        #expect(!model.wayBack.path.contains { $0.lng > 2.356 })
+        #expect(model.notice == nil)
         model.stop()
     }
 

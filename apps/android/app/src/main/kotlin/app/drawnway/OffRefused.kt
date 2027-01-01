@@ -59,13 +59,17 @@ internal class OffRefused(
 
     fun entered(choice: RoadChoice): List<Entered> = named(stretches(choice))
 
+    /** What was found a while ago can be refused no more: its hours ended, or it was taken off the list. */
     fun named(problems: List<RouteProblem>): List<Entered> {
         val names = refused().associate { it.id to it.name }
-        return problems.map { Entered(it.kind, names[it.refused] ?: it.road, it.refused) }.distinct()
+        return problems.filter { it.refused in names }.map { Entered(it.kind, names[it.refused] ?: it.road, it.refused) }.distinct()
     }
 
     /** The same of a calculated route, with the parts of streets too. */
-    fun stretches(choice: RoadChoice): List<RouteProblem> = stretches(choice.gpx) + choice.refusedParts
+    fun stretches(choice: RoadChoice): List<RouteProblem> {
+        val inForce = refused().map { it.id }.toSet()
+        return stretches(choice.gpx) + choice.refusedParts.filter { it.refused in inForce }
+    }
 
     /** The parts of the route of this file on what is refused, to be marked on the map. */
     fun stretches(gpx: ByteArray): List<RouteProblem> {

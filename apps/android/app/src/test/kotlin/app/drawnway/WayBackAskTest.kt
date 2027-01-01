@@ -88,6 +88,10 @@ class WayBackAskTest {
         assertEquals(1u, told(unnamed).second.single().refused)
         assertEquals(emptyList<AvoidedStreet>(), told(unnamed).first)
         assertEquals(listOf(listOf(entry), listOf(unnamed), listOf(unnamed)), parts)
+        // Its hours ended since the way was calculated.
+        val open = OffRefused({ emptyList() }, find = { _, _ -> emptyList() })
+        assertEquals(emptyList<Entered>(), open.entered(way))
+        assertEquals(emptyList<RouteProblem>(), open.stretches(way))
     }
 
     @Test

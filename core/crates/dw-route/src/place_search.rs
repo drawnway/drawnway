@@ -101,6 +101,8 @@ struct Candidate {
     city: Option<String>,
     /// A town the text is the name of. Who types "Campinas" does not mean the street called so nearby.
     is_named_town: bool,
+    /// A stop, or the shelter of one. Two that look the same on the screen are one.
+    is_by_a_stop: bool,
     /// What it is, when it is of a kind drawn in several parts, each with the name of the whole.
     part_of: Option<String>,
     kind: Kind,
@@ -386,7 +388,8 @@ fn candidate(feature: &Value, wanted: &Wanted, around: Option<LatLng>) -> Option
             Kind::Other
         },
         is_named_town: kind == "place" && is_town && words(&place.name) == *wanted,
-        part_of: (!is_stop
+        is_by_a_stop: is_stop || value == "shelter",
+        part_of: ((!is_stop || kind == "railway")
             && matches!(
                 kind,
                 "highway" | "leisure" | "landuse" | "natural" | "waterway" | "place" | "railway"
@@ -463,9 +466,7 @@ fn same_place(a: &Candidate, b: &Candidate) -> bool {
     let apart = a.place.position.distance_to(b.place.position).get();
     let near = match &a.part_of {
         // The stops of a street, one on each side: nothing on the screen tells them apart.
-        _ if a.kind == Kind::Stop && b.kind == Kind::Stop && a.place.detail == b.place.detail => {
-            SAME_STATION_M
-        }
+        _ if a.is_by_a_stop && b.is_by_a_stop && a.place.detail == b.place.detail => SAME_STATION_M,
         Some(kind) if a.part_of == b.part_of && kind == "railway" => SAME_STATION_M,
         Some(_) if a.part_of == b.part_of => SAME_PLACE_M,
         _ => SAME_SPOT_M,
@@ -765,7 +766,7 @@ mod tests {
         let station = ("railway", "station");
         let found = [
             feature("Museum", "A", station, (-23.5620, -46.6560)),
-            feature("Museum", "A", ("railway", "stop"), (-23.5621, -46.6563)),
+            feature("Museum", "A", ("railway", "platform"), (-23.5621, -46.6563)),
             feature("Museum", "A", ("railway", "stop"), (-23.5619, -46.6557)),
             feature("Museum", "A", station, (-23.5820, -46.6560)),
         ];
@@ -784,7 +785,12 @@ mod tests {
                 (-23.5625, -46.6570),
             ),
             feature("Museum Square", "A", stop, (-23.5630, -46.6560)),
-            feature("Museum Square", "A", stop, (-23.5645, -46.6560)),
+            feature(
+                "Museum Square",
+                "A",
+                ("amenity", "shelter"),
+                (-23.5645, -46.6560),
+            ),
             feature("Museum Square", "A", stop, (-23.5745, -46.6560)),
         ];
         assert_eq!(

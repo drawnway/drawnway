@@ -19,14 +19,21 @@ xcrun swiftc -O "$here/car_look.swift" -o "$work/look"
 
 picture() { xcrun simctl io "$phone" screenshot --display=external "$pictures/$1.png" 2>/dev/null; }
 
+# The window that shows the car, then everything in it: "x y width height" a line.
 window() {
-  osascript <<'SCRIPT' | tr -d ','
+  osascript <<'SCRIPT'
 tell application "System Events" to tell process "Simulator"
   set car to first window whose name contains "CarPlay"
   perform action "AXRaise" of car
-  set {x, y} to position of car
-  set {w, h} to size of car
-  return (x as text) & " " & y & " " & w & " " & h
+  set found to ""
+  repeat with part in {car} & (entire contents of car)
+    try
+      set {x, y} to position of part
+      set {w, h} to size of part
+      set found to found & x & " " & y & " " & w & " " & h & linefeed
+    end try
+  end repeat
+  return found
 end tell
 SCRIPT
 }
@@ -46,12 +53,22 @@ sees() {
 }
 
 tap() {
-  local at x y w h
-  read -r x y w h < <(window)
-  at=$("$work/look" "$pictures/$1.png" "$2" "$x" "$y" "$w" "$h")
+  local at
+  window >"$work/window"
+  at=$("$work/look" "$pictures/$1.png" "$2" "$work/window")
   echo "$1: taps $2 at $at"
-  osascript -e 'tell application "Simulator" to activate' \
-    -e "tell application \"System Events\" to click at {${at/ /, }}" >/dev/null
+  osascript -e 'tell application "Simulator" to activate'
+  osascript -l JavaScript - "$at" <<'SCRIPT'
+ObjC.import("CoreGraphics");
+function run([at]) {
+  const [x, y] = at.split(" ").map(Number);
+  // Moved there, pressed, let go.
+  for (const kind of [5, 1, 2]) {
+    $.CGEventPost(0, $.CGEventCreateMouseEvent($(), kind, $.CGPointMake(x, y), 0));
+    delay(0.15);
+  }
+}
+SCRIPT
   sleep 2
 }
 
@@ -87,6 +104,7 @@ end tell
 SCRIPT
 sleep 15
 screencapture -x "$pictures/mac.png" || true
+window | sort -u | head -20
 
 sees 1-car Drawnway
 tap 1-car Drawnway

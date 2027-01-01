@@ -1,16 +1,16 @@
 // Reads a picture of the car's screen, and says where a text of it is on the screen of the Mac.
-// Usage: car_look PICTURE TEXT [X Y WIDTH HEIGHT]: the window of the simulator that shows the car.
+// Usage: car_look PICTURE TEXT [WINDOW]: a file with the window that shows the car and its parts.
 // Prints "x y", or only "yes" with no window. Ends with 1 when the text is not there.
 import Foundation
 import ImageIO
 import Vision
 
 let words = CommandLine.arguments
-guard words.count == 3 || words.count == 7,
+guard words.count == 3 || words.count == 4,
     let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: words[1]) as CFURL, nil),
     let picture = CGImageSourceCreateImageAtIndex(source, 0, nil)
 else {
-    print("usage: car_look PICTURE TEXT [X Y WIDTH HEIGHT]")
+    print("usage: car_look PICTURE TEXT [WINDOW]")
     exit(2)
 }
 
@@ -25,13 +25,24 @@ guard let (_, box) = read.first(where: { $0.0.localizedCaseInsensitiveContains(w
     print("not there, only: " + read.map(\.0).joined(separator: " | "))
     exit(1)
 }
-let window = words.dropFirst(3).compactMap(Double.init)
-guard window.count == 4 else {
+guard words.count == 4 else {
     print("yes")
     exit(0)
 }
-// The picture fills the width of the window, under its title bar. Vision counts from the bottom.
-let height = window[2] * Double(picture.height) / Double(picture.width)
-let x = window[0] + box.midX * window[2]
-let y = window[1] + window[3] - box.midY * height
-print(Int(x), Int(y))
+let parts = try String(contentsOfFile: words[3], encoding: .utf8).split(separator: "\n").compactMap { line -> CGRect? in
+    let sides = line.split(separator: " ").compactMap { Double($0) }
+    return sides.count == 4 ? CGRect(x: sides[0], y: sides[1], width: sides[2], height: sides[3]) : nil
+}
+guard let window = parts.first else {
+    print("no window")
+    exit(2)
+}
+// The screen is the largest part of the picture's shape. Else it fills the width, at the bottom.
+let shape = Double(picture.width) / Double(picture.height)
+let screens = parts.filter { $0.width > window.width / 2 && abs($0.width / $0.height / shape - 1) < 0.04 }
+let height = window.width / shape
+let screen =
+    screens.max { $0.width < $1.width }
+    ?? CGRect(x: window.minX, y: window.maxY - height, width: window.width, height: height)
+// Vision counts from the bottom.
+print(Int(screen.minX + box.midX * screen.width), Int(screen.maxY - box.midY * screen.height))

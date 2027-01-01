@@ -16,6 +16,12 @@ struct CarFaceTests {
         return settings
     }
 
+    private func give(_ place: Point) async throws {
+        positions.give(place)
+        // A second of the trip: two positions of one moment are one.
+        try await Task.sleep(for: .milliseconds(1))
+    }
+
     @Test func nothingIsOfferedBeforeTheYesToTheTerms() throws {
         let settings = corner.settings
         let model = try corner.model(settings)
@@ -42,7 +48,7 @@ struct CarFaceTests {
             return
         }
         #expect(waiting.step.text == L("waiting_for_gps") && waiting.step.away == nil)
-        for step in 0...5 { positions.give(Point(lat: 48.85 + Double(step) * 0.0001, lng: 2.35)) }
+        for step in 0...5 { try await give(Point(lat: 48.85 + Double(step) * 0.0001, lng: 2.35)) }
         guard case .driving(let moving) = model.carFace else {
             Issue.record("Not driving: \(model.carFace)")
             return
@@ -60,8 +66,8 @@ struct CarFaceTests {
         let model = try corner.model(ready(), positions: positions)
         await model.open(file: try corner.file())
         await model.carStart()
-        for step in 0...2 { positions.give(Point(lat: 48.85 + Double(step) * 0.0001, lng: 2.35)) }
-        for step in 3...14 { positions.give(Point(lat: 48.85 + Double(step) * 0.0001, lng: 2.354)) }
+        for step in 0...2 { try await give(Point(lat: 48.85 + Double(step) * 0.0001, lng: 2.35)) }
+        for step in 3...14 { try await give(Point(lat: 48.85 + Double(step) * 0.0001, lng: 2.354)) }
         guard case .driving(let trip) = model.carFace else {
             Issue.record("Not driving: \(model.carFace)")
             return

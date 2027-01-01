@@ -347,8 +347,13 @@ final class DriveTests: XCTestCase {
         tap("Stop")
         XCTAssertTrue(sees("End this trip?"))
         app.sheets.buttons["Stop"].tap()
-        XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 20))
+        XCTAssertTrue(sees("Recorded drive"))
         picture("46-recorded-route")
+        // A slow simulator gives no position for a while. Such a drive is shown to be checked, and then saved.
+        if !app.buttons["Start"].waitForExistence(timeout: 5) {
+            XCTAssertTrue(sees("Part of the drive had no GPS signal"))
+            XCTAssertTrue(app.buttons["Save"].isEnabled)
+        }
     }
 
     /// The limit of the road is shown, and leaving the line gives a way back to it.

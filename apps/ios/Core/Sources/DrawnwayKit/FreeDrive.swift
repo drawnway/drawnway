@@ -186,7 +186,8 @@ extension DriveModel {
         // First of all where nothing that happens next can lose it.
         await keepDriven(seen, as: name)
         draftWaits = true
-        guard !driving, drawer == nil, route == nil else { return }
+        // What the driver went on to meanwhile comes first.
+        guard !driving, !busy, drawer == nil, route == nil else { return }
         if let way {
             guard await openDrawn(way, name: name) else { return }
             draftWaits = false

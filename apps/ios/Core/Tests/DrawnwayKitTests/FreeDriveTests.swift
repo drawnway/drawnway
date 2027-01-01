@@ -18,7 +18,9 @@ struct FreeDriveTests {
     }
 
     @Test func theWayDrivenIsOfferedAndKept() async throws {
-        let model = try corner.model(positions: positions)
+        let settings = corner.settings
+        settings.agree()
+        let model = try corner.model(settings, positions: positions)
         await model.driveFreely()
         #expect(model.driving && model.freely == .justDrive && model.route == nil)
         #expect(model.carFace.trip?.left == nil && model.carFace.trip?.name == L("just_drive"))

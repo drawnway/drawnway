@@ -21,7 +21,7 @@ extension DriveModel {
     private func routes(of plan: Plan, bestOrder: Bool = false) async -> Outcome {
         let outcome = await calculate(plan, bestOrder: bestOrder)
         // The route on the screen goes through what the driver asked to avoid since it was calculated.
-        if outcome == .failed, unmet, planner.plan != nil { closeRoute() }
+        if outcome == .failed, unmet, planner.plan != nil || route?.calculated == true { closeRoute() }
         // Those now offered, or those of before when there are no others.
         if outcome != .left { lookFurther() }
         return outcome
@@ -193,6 +193,9 @@ extension DriveModel {
 
     func removeAvoided(_ entry: RefusedEntry) async {
         if changing({ () throws(AvoidTrouble) in try avoided.remove(entry.id) }) {
+            // The next one on the list can be given its number.
+            planner.forgetLift(entry.id)
+            wanted?.lifted.remove(entry.id)
             await offerAgain(avoidsMore: false)
         }
     }
@@ -217,7 +220,9 @@ extension DriveModel {
         edits += 1
         defer { edits -= 1 }
         await opened()
-        guard let plan, !driving else { return }
+        guard var plan, !driving else { return }
+        // One let through can be gone from the list since.
+        plan.lifted.formIntersection(avoided.entries.map(\.id))
         // Until a route without it is shown, whatever else is asked for meanwhile.
         if avoidsMore { unmet = true }
         await routes(of: plan)

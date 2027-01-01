@@ -30,7 +30,7 @@
     <string name="howto_none">No se encontró nada. Prueba otra palabra.</string>
     <string name="howto_go">Abrir %1$s</string>
     <string name="howto_draw">Dibujar una ruta en el mapa</string>
-    <string name="howto_draw_text">1. Toca \"%1$s\". Mueve el mapa hasta que la cruz quede en la calle y toca \"%2$s\". Repite en cada giro que quieras.\n2. La línea sigue las calles. Activa \"%3$s\" para una línea recta donde el mapa no tiene calle.\n3. Toca un punto para moverlo o quitarlo. \"%4$s\" deja un tramo como está y \"%5$s\" muestra opciones para él.\n4. Guarda. La ruta va a tu lista.</string>
+    <string name="howto_draw_text">1. Toca \"%1$s\". Mueve el mapa hasta que la cruz quede en la calle y toca \"%2$s\". Repite en cada giro que quieras.\n2. La línea sigue las calles. Donde el mapa no tiene calle, activa \"%3$s\" y dibuja la línea con el dedo.\n3. Toca un punto para moverlo o quitarlo. \"%4$s\" deja un tramo como está y \"%5$s\" muestra opciones para él.\n4. Guarda. La ruta va a tu lista.</string>
     <string name="howto_check">Encontrar un problema en la ruta antes de conducir</string>
     <string name="howto_check_text">1. Abre la ruta. La app la compara con el mapa: sentido contrario, giro prohibido, tramo sin calle, lugar que evitas.\n2. Si encuentra algo, pregunta. \"%1$s\" cambia solo ese tramo. \"%2$s\" deja la línea como llegó.\n3. Donde no pueden ir coches, el tramo debe cambiar antes de iniciar, si hay otro camino.\nEl mapa puede estar desactualizado: mandan las señales de la calle.</string>
     <string name="howto_loop">Hacer un paseo de ida y vuelta</string>

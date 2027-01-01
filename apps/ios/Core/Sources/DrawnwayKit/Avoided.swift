@@ -124,19 +124,25 @@ final class Avoided {
     /// are told by where it is `stillAlong`.
     nonisolated static func entered(by choice: RoadChoice, of entries: [RefusedEntry]) async -> [String] {
         let parts = names(of: choice.refusedParts, in: entries)
-        return parts + (await entered(by: choice.line, of: entries)).filter { !parts.contains($0) }
+        // The line for the map is made simpler, and can pass a spot by that the road goes through.
+        return parts + (await entered(byFile: choice.gpx, of: entries)).filter { !parts.contains($0) }
     }
 
     /// The names of the spots and areas a path goes through. A street needs the names of the roads under it.
     nonisolated static func entered(by path: [Point], of entries: [RefusedEntry]) async -> [String] {
+        guard path.count > 1 else { return [] }
+        let points = path.map { "<trkpt lat=\"\($0.lat)\" lon=\"\($0.lng)\"/>" }.joined()
+        let file = Data("<gpx version=\"1.1\"><trk><trkseg>\(points)</trkseg></trk></gpx>".utf8)
+        return await entered(byFile: file, of: entries)
+    }
+
+    private nonisolated static func entered(byFile file: Data, of entries: [RefusedEntry]) async -> [String] {
         let here = entries.contains { entry in
             if case .street = entry.place { false } else { true }
         }
-        guard path.count > 1, here else { return [] }
+        guard here else { return [] }
         let found = await Task.detached {
-            let points = path.map { "<trkpt lat=\"\($0.lat)\" lon=\"\($0.lng)\"/>" }.joined()
-            let file = Data("<gpx version=\"1.1\"><trk><trkseg>\(points)</trkseg></trk></gpx>".utf8)
-            return try? routeCheckKept(bytes: file, reversed: false, limits: nil, refused: entries).problems
+            try? routeCheckKept(bytes: file, reversed: false, limits: nil, refused: entries).problems
         }.value
         return names(of: found ?? [], in: entries)
     }

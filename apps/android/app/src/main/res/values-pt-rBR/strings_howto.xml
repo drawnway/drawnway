@@ -30,7 +30,7 @@
     <string name="howto_none">Nada encontrado. Tente outra palavra.</string>
     <string name="howto_go">Abrir %1$s</string>
     <string name="howto_draw">Desenhar uma rota no mapa</string>
-    <string name="howto_draw_text">1. Toque em \"%1$s\". Mova o mapa até a cruz ficar na rua e toque em \"%2$s\". Repita em cada mudança de rua que você quiser.\n2. A linha segue as ruas. Ligue \"%3$s\" para fazer uma linha reta onde o mapa não tem rua.\n3. Toque em um ponto para mover ou remover. \"%4$s\" mantém um trecho como está, e \"%5$s\" mostra opções para ele.\n4. Salve. A rota vai para a sua lista.</string>
+    <string name="howto_draw_text">1. Toque em \"%1$s\". Mova o mapa até a cruz ficar na rua e toque em \"%2$s\". Repita em cada mudança de rua que você quiser.\n2. A linha segue as ruas. Onde o mapa não tem rua, ligue \"%3$s\" e desenhe a linha com o dedo.\n3. Toque em um ponto para mover ou remover. \"%4$s\" mantém um trecho como está, e \"%5$s\" mostra opções para ele.\n4. Salve. A rota vai para a sua lista.</string>
     <string name="howto_check">Achar um problema na rota antes de dirigir</string>
     <string name="howto_check_text">1. Abra a rota. O app compara com o mapa: contramão, conversão proibida, trecho sem rua, lugar que você evita.\n2. Se achar algo, ele pergunta. \"%1$s\" muda só aquele trecho. \"%2$s\" deixa a linha como veio.\n3. Onde carro não pode passar, o trecho precisa mudar antes de iniciar, se houver outro caminho.\nO mapa pode estar desatualizado: vale a placa da rua.</string>
     <string name="howto_loop">Criar um passeio de ida e volta</string>

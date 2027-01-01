@@ -491,8 +491,9 @@ public final class DriveModel {
     func go(takingUp: Bool = false) async {
         // A stop or a street to avoid on its way would be left out.
         guard !driving, !busy, let asked = route?.info.load else { return }
-        // It goes through what was let through for the trip before, and only for that one.
-        if !takingUp, unmet, plan != nil { return await offerAgain(avoidsMore: true) }
+        // It goes through what was let through for the trip before, and only for that one, or through what is
+        // avoided since an hour that came after it was calculated.
+        if !takingUp, plan != nil, unmet || planner.avoidsMoreNow { return await offerAgain(avoidsMore: true) }
         // What the driver starts with is not changed any more.
         planner.stopLooking()
         // A trip that goes on was let go when it began.
@@ -834,8 +835,9 @@ public final class DriveModel {
             case .arrived:
                 arrived = core.tripTotals()
                 record(arrived, lastSeen: drive?.position)
-                // There is nothing left to offer a route to.
-                planner.clearWays()
+                // There is nothing left to offer a route to. One that goes through what was let through for this
+                // trip is calculated anew if it is driven again, and for that its plan is needed.
+                if planner.plan?.lifted.isEmpty == false { planner.dropWays() } else { planner.clearWays() }
                 // What is left to say is said: the voice does not need the trip.
                 end()
                 return

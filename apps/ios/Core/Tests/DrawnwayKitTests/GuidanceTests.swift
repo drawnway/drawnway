@@ -150,6 +150,38 @@ struct GuidanceTests {
         model.stop()
     }
 
+    /// Arriving ends the trip as Stop does, and with it what was let through.
+    @Test func whatWasLetThroughEndsWithTheArrival() async throws {
+        let model = try corner.model(positions: positions, service: Services().service)
+        await model.avoid(spot: Point(lat: 48.86, lng: 2.35))
+        try await toTheMuseum(model)
+        await model.lift(try #require(model.avoided.entries.first), true)
+        #expect(model.route?.info.geometry.count == 2)
+        await model.go()
+        for step in 0...225 where model.driving {
+            try await give(Point(lat: min(48.85 + Double(step) * 0.00009, 48.87), lng: 2.35), heading: 0)
+        }
+        #expect(model.arrived != nil)
+        await model.go()
+        #expect(!model.driving && model.route?.info.geometry.count == 4)
+    }
+
+    /// The same when what cannot be had is the way to another place.
+    @Test func aRouteOfAnExceptionThatEndedIsNotLeftUnderAnotherSearch() async throws {
+        let services = Services()
+        let model = try corner.model(positions: positions, service: services.service)
+        await model.avoid(spot: Point(lat: 48.86, lng: 2.35))
+        try await toTheMuseum(model)
+        await model.lift(try #require(model.avoided.entries.first), true)
+        await model.go()
+        model.stop()
+        await services.before { _ in throw URLError(.notConnectedToInternet) }
+        var other = try #require(model.plan?.destination)
+        other.point = Point(lat: 48.88, lng: 2.36)
+        await model.routes(to: other)
+        #expect(model.route == nil)
+    }
+
     /// With no network the route that goes through it is not left there, with a Start that does nothing.
     @Test func aRouteOfAnExceptionThatEndedIsClosedWhenNoOtherCanBeHad() async throws {
         let services = Services()

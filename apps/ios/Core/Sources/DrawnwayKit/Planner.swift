@@ -72,6 +72,8 @@ final class Planner {
     @ObservationIgnored private var more: MoreWays?
     /// What was looked for to the end.
     @ObservationIgnored private var looked: Further?
+    /// What was in force when they were calculated.
+    @ObservationIgnored private var keptOff: Set<UInt32> = []
     /// The driver picked one of them: no other takes its place.
     @ObservationIgnored private var picked = false
 
@@ -123,6 +125,7 @@ final class Planner {
             _ = await before?.value
             guard !Task.isCancelled else { return nil }
             do {
+                let keptOff = inForce(for: plan)
                 let answer = try await ways(
                     from: here, through: plan.stops, to: plan.destination.point, name: plan.destination.name,
                     options: options, lifting: plan.lifted, bestOrder: bestOrder)
@@ -130,6 +133,7 @@ final class Planner {
                 var ordered = plan
                 ordered.stops = answer.stops
                 self.plan = ordered
+                self.keptOff = keptOff
                 stopLooking()
                 (more, looked) = (answer.more, nil)
                 picked = false
@@ -426,6 +430,15 @@ final class Planner {
         guard plan?.lifted.isEmpty == false else { return false }
         plan?.lifted = []
         return true
+    }
+
+    func forgetLift(_ id: UInt32) { plan?.lifted.remove(id) }
+
+    /// Whether the hours of something on the list began since the routes were calculated.
+    var avoidsMoreNow: Bool { plan.map { !inForce(for: $0).isSubset(of: keptOff) } ?? false }
+
+    private func inForce(for plan: Plan) -> Set<UInt32> {
+        Set(avoided.inForce(lifting: plan.lifted).entries.map(\.id))
     }
 
     func stopCalculating() {

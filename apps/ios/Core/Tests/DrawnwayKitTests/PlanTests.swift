@@ -207,6 +207,52 @@ struct PlanTests {
         #expect(again.avoided.entries.map(\.hours) == [hours])
     }
 
+    @Test func aStreetWhoseHoursBeganSinceIsGoneAroundBeforeTheTripStarts() async throws {
+        let model = try model(Town().service)
+        try await avoidHighStreet(model)
+        await model.setAvoided(model.avoided.entries[0], hours: RefusedHours(days: 1 << 4, from: 1320, until: 300))
+        let (noon, night) = (friday(12), friday(23))
+        model.clock = { noon }
+        await model.routes(to: museum)
+        #expect(model.route?.info.geometry.count == 2)
+        model.clock = { night }
+        await model.go()
+        #expect(!model.driving && model.route?.info.geometry.count == 4)
+        await model.go()
+        #expect(model.driving)
+        model.stop()
+    }
+
+    /// The core gives the number of a street taken off the list to the next one.
+    @Test func whatIsAddedAfterALiftedStreetWasDeletedIsAvoided() async throws {
+        let model = try model(Town().service)
+        try await avoidHighStreet(model)
+        await model.routes(to: museum)
+        let street = try #require(model.avoidedHere.first)
+        await model.lift(street, true)
+        await model.removeAvoided(street)
+        try await avoidHighStreet(model)
+        #expect(model.avoided.entries.map(\.id) == [street.id])
+        #expect(model.route?.info.geometry.count == 4)
+    }
+
+    /// The line on the map is made simpler, and leaves out a bend of a few meters.
+    @Test func aSpotIsFoundOnTheRoadAndNotOnTheLineOfTheMap() async throws {
+        let road = [(48.85, 2.35), (48.85995, 2.35), (48.86, 2.350123), (48.86005, 2.35), (48.87, 2.35)]
+        let answer = """
+            {"trip":{"legs":[{"shape":"\(Services.shape(road))","summary":{"time":300,"length":2.2}}],
+            "summary":{"time":300,"length":2.2}}}
+            """
+        let options = RouteOptions(style: .shortest, avoidHighways: false, avoidTolls: false, vehicleKind: .car)
+        let choice = try #require(
+            try roadChoices(answer: Data(answer.utf8), name: "", stops: [], streets: [], options: options).first)
+        #expect(choice.line.count == 2)
+        let model = try model(Town().service)
+        // 18 m from the bend, and 27 m from the line.
+        await model.avoid(spot: Point(lat: 48.86, lng: 2.350369))
+        #expect(await Avoided.entered(by: choice, of: model.avoided.entries).count == 1)
+    }
+
     @Test func aStreetIsLetThroughOnOneTripOnly() async throws {
         let model = try model(Town().service)
         try await avoidHighStreet(model)

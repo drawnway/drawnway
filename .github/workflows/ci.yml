@@ -228,7 +228,9 @@ jobs:
       - name: Drive the app
         if: matrix.part == 'app'
         working-directory: apps/ios
+        # Ready before the first test: a phone still starting up loses its touches.
         run: |
+          xcrun simctl bootstatus "$PHONE" -b
           xcodebuild test -quiet -project Drawnway.xcodeproj -scheme Drawnway \
             -destination "id=$PHONE,arch=arm64" -resultBundlePath "$RUNNER_TEMP/run.xcresult"
       - name: Drive on the car's screen

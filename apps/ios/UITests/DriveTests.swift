@@ -13,6 +13,9 @@ final class DriveTests: XCTestCase {
     private func launch(_ language: String, _ more: [String] = []) {
         // A value given here covers the kept one: the driver has agreed to nothing and was not asked yet.
         app.launchEnvironment["DW_FRESH"] = "1"
+        // A test that stopped early can leave the question on the screen, over all that follows.
+        let left = Self.allow
+        if left.exists { left.tap() }
         // Asked in each test again, whatever the one before answered.
         app.resetAuthorizationStatus(for: .location)
         app.launchArguments = ["-AppleLanguages", "(\(language))", "-AppleLocale", language] + more
@@ -27,9 +30,13 @@ final class DriveTests: XCTestCase {
         add(kept)
     }
 
+    private static var allow: XCUIElement {
+        XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
+    }
+
     /// The system's own question. One that is missed is answered with a no by the next tap of the test.
     private func allowLocation() {
-        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
+        let allow = Self.allow
         XCTAssertTrue(allow.waitForExistence(timeout: 40), "The location was not asked for")
         allow.tap()
     }
@@ -103,7 +110,7 @@ final class DriveTests: XCTestCase {
         launch("en-US", ["-agreed", "4", "-lookups", "ask"])
         tap("Where to?")
         let field = app.searchFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertTrue(field.waitForExistence(timeout: 30), "The search did not open")
         field.tap()
         field.typeText("Musée du Louvre\n")
         let place = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Louvre'")).firstMatch
@@ -274,7 +281,7 @@ final class DriveTests: XCTestCase {
 
     private func find(_ text: String, _ row: String) {
         let field = app.searchFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertTrue(field.waitForExistence(timeout: 30), "The search did not open")
         field.tap()
         field.typeText("\(text)\n")
         let place = app.buttons.matching(

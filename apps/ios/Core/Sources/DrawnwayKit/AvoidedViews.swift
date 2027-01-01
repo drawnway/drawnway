@@ -55,39 +55,39 @@ struct AvoidedPage: View {
         if !entries.isEmpty {
             Section(title) {
                 ForEach(entries, id: \.id) { entry in
-                    HStack {
-                        Toggle(
-                            isOn: Binding {
-                                entry.enabled
-                            } set: { on in
-                                Task { await model.setAvoided(entry, on: on) }
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack {
+                            Toggle(
+                                isOn: Binding {
+                                    entry.enabled
+                                } set: { on in
+                                    Task { await model.setAvoided(entry, on: on) }
+                                }
+                            ) {
+                                Text(entry.title)
+                                if let part = entry.part { Text(part).font(.footnote).foregroundStyle(.secondary) }
                             }
-                        ) {
-                            Text(entry.title)
-                            if let part = entry.part { Text(part).font(.footnote).foregroundStyle(.secondary) }
-                            if entry.hours != nil {
-                                Text(entry.hoursText).font(.footnote).foregroundStyle(.secondary)
+                            .accessibilityLabel(
+                                [L("refused_list_switch", entry.title), entry.part].compactMap(\.self).joined(
+                                    separator: ", "))
+                            Button {
+                                deleting = entry
+                            } label: {
+                                Image(systemName: "trash").frame(width: 44, height: 44).contentShape(.rect)
                             }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel(L("refused_list_delete", entry.title))
                         }
-                        .accessibilityLabel(
-                            [L("refused_list_switch", entry.title), entry.part].compactMap(\.self).joined(
-                                separator: ", "))
                         Button {
                             timing = entry
                         } label: {
-                            Image(systemName: entry.hours == nil ? "clock" : "clock.fill")
-                                .frame(width: 44, height: 44).contentShape(.rect)
+                            Label(entry.hoursText, systemImage: entry.hours == nil ? "clock" : "clock.fill")
+                                .font(.footnote).multilineTextAlignment(.leading)
+                                .frame(minWidth: 44, minHeight: 44, alignment: .leading).contentShape(.rect)
                         }
                         .buttonStyle(.borderless)
                         .accessibilityLabel(L("refused_hours_of", entry.title))
                         .accessibilityValue(entry.hoursText)
-                        Button {
-                            deleting = entry
-                        } label: {
-                            Image(systemName: "trash").frame(width: 44, height: 44).contentShape(.rect)
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel(L("refused_list_delete", entry.title))
                     }
                 }
             }

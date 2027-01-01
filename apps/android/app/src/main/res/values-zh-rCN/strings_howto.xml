@@ -30,7 +30,7 @@
     <string name="howto_none">未找到。请换个词试试。</string>
     <string name="howto_go">打开%1$s</string>
     <string name="howto_draw">在地图上绘制路线</string>
-    <string name="howto_draw_text">1. 点按“%1$s”。移动地图，让十字对准街道，然后点按“%2$s”。在每个想转弯的地方重复一次。\n2. 线条会沿街道走。地图上没有街道的地方，打开“%3$s”画直线。\n3. 点按一个点可移动或删除它。“%4$s”让一段保持不变，“%5$s”显示这一段的其他走法。\n4. 保存后，路线会进入您的列表。</string>
+    <string name="howto_draw_text">1. 点按“%1$s”。移动地图，让十字对准街道，然后点按“%2$s”。在每个想转弯的地方重复一次。\n2. 线条会沿街道走。地图上没有街道的地方，打开“%3$s”，用手指画线。\n3. 点按一个点可移动或删除它。“%4$s”让一段保持不变，“%5$s”显示这一段的其他走法。\n4. 保存后，路线会进入您的列表。</string>
     <string name="howto_check">出发前找出路线问题</string>
     <string name="howto_check_text">1. 打开路线。应用会与地图比对：逆行、禁止转弯、没有道路、您要避开的地点。\n2. 发现问题时会询问您。“%1$s”只改那一段，“%2$s”保持原线。\n3. 汽车不能通行的路段，若有其他走法，出发前必须更改。\n地图可能过时：以道路标志为准。</string>
     <string name="howto_loop">创建往返兜风路线</string>

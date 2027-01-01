@@ -318,7 +318,9 @@ final class MapBox: UIView {
     }()
 }
 
-extension MapBox: MLNMapViewDelegate {
+// The library calls its delegate on the main thread and does not say so in its types. This makes a
+// call from any other thread stop the app instead of passing unseen.
+extension MapBox: @preconcurrency MLNMapViewDelegate {
     func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
         addLayers(to: style)
         drawRoute()

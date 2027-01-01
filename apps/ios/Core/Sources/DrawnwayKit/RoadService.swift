@@ -38,10 +38,13 @@ enum RoadProblem: Error, Equatable {
 actor RoadService {
     typealias Ask = @Sendable (URLRequest) async throws -> (Data, Int)
 
+    /// Times of a clock that only goes forward: the phone's own can be set back, and a wait for it would not end.
     private struct Lane {
-        var askedAt = Date.distantPast
-        var nextAt = Date.distantPast
-        var refusedUntil = Date.distantPast
+        var askedAt: ContinuousClock.Instant?
+        var nextAt: ContinuousClock.Instant?
+        var refusedUntil: ContinuousClock.Instant?
+
+        func refused(at now: ContinuousClock.Instant = .now) -> Bool { refusedUntil.map { now < $0 } ?? false }
         /// How many times in a row it failed.
         var failures = 0
         /// The last question did not leave the phone.
@@ -198,7 +201,7 @@ actor RoadService {
             request.httpBody = Data(body.utf8)
             request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
             let lane = Service.roads(at)
-            guard Date() >= lanes[lane, default: Lane()].refusedUntil else { continue }
+            guard !lanes[lane, default: Lane()].refused() else { continue }
             let asked = lanes[lane, default: Lane()].askedAt
             do {
                 // One that is down may say so in an answer that looks good.
@@ -215,7 +218,7 @@ actor RoadService {
             }
             let failures = lanes[lane, default: Lane()].failures
             let rest = Self.restedFor * Double(1 << min(failures, Self.longestRestDoublings))
-            lanes[lane, default: Lane()].refusedUntil = Date().addingTimeInterval(rest)
+            lanes[lane, default: Lane()].refusedUntil = .now + .seconds(rest)
             lanes[lane, default: Lane()].failures = failures + 1
         }
         throw RoadProblem.unreachable
@@ -254,21 +257,19 @@ actor RoadService {
         _ service: Service, _ request: URLRequest, within seconds: TimeInterval = 12
     ) async throws -> Data {
         var lane = lanes[service] ?? Lane()
-        let now = Date()
-        if now < lane.refusedUntil { throw RoadProblem.refused }
+        let now = ContinuousClock.now
+        if lane.refused(at: now) { throw RoadProblem.refused }
         // The turn is taken before the wait, so that two questions at once do not take the same.
-        let mine = max(now, lane.nextAt)
-        lane.nextAt = mine.addingTimeInterval(between)
+        let mine = max(now, lane.nextAt ?? now)
+        lane.nextAt = mine + .seconds(between)
         lanes[service] = lane
         // Looked at again after each wait: a phone that slept wakes several of them at once.
-        while case let turn = max(mine, lanes[service, default: Lane()].askedAt.addingTimeInterval(between)),
-            case let wait = turn.timeIntervalSinceNow, wait > 0
-        {
-            try await Task.sleep(for: .seconds(wait))
+        while case let turn = lanes[service]?.askedAt.map({ max(mine, $0 + .seconds(between)) }) ?? mine, turn > .now {
+            try await Task.sleep(until: turn, clock: .continuous)
         }
         // One before may have been refused meanwhile.
-        if Date() < lanes[service, default: Lane()].refusedUntil { throw RoadProblem.refused }
-        lanes[service, default: Lane()].askedAt = Date()
+        if lanes[service, default: Lane()].refused() { throw RoadProblem.refused }
+        lanes[service, default: Lane()].askedAt = .now
 
         var request = request
         request.timeoutInterval = seconds
@@ -288,7 +289,7 @@ actor RoadService {
             guard body.count <= Self.mostBytes else { throw RoadProblem.nothing }
             return body
         case 403, 429:
-            lanes[service, default: Lane()].refusedUntil = Date().addingTimeInterval(Self.refusedFor)
+            lanes[service, default: Lane()].refusedUntil = .now + .seconds(Self.refusedFor)
             throw RoadProblem.refused
         default:
             let code = (try? JSONDecoder().decode(Refusal.self, from: body))?.code

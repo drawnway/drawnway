@@ -106,6 +106,19 @@ actor RoadService {
         return try await answer(.search, URLRequest(url: url))
     }
 
+    /// The car parks the place search knows around a place.
+    func parking(around place: Point) async throws -> Data {
+        guard var url = URLComponents(string: "https://photon.komoot.io/reverse") else { throw RoadProblem.nothing }
+        let here = [place.lat, place.lng].map { String(format: "%.5f", locale: Locale(identifier: "en_US_POSIX"), $0) }
+        url.queryItems = [
+            URLQueryItem(name: "lat", value: here[0]), URLQueryItem(name: "lon", value: here[1]),
+            URLQueryItem(name: "lang", value: "default"), URLQueryItem(name: "osm_tag", value: "amenity:parking"),
+            URLQueryItem(name: "radius", value: "1"), URLQueryItem(name: "limit", value: String(Self.placesAsked)),
+        ]
+        guard let url = url.url else { throw RoadProblem.nothing }
+        return try await answer(.search, URLRequest(url: url))
+    }
+
     /// The streets of a name, all over, the ones near first.
     func streets(_ name: String, near: Point?) async throws -> Data {
         try await streets(name, near: near, limit: 20, more: [])

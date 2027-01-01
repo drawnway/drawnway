@@ -79,6 +79,7 @@ struct RoutePanel: View {
     let model: DriveModel
     let route: OpenRoute
     let addStop: () -> Void
+    let showNearby: (NearbyTarget?) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -112,6 +113,10 @@ struct RoutePanel: View {
                 Button(L("start")) { Task { await model.go() } }.buttonStyle(MainButton()).disabled(!model.mayStart)
                 Button(L("simulate")) { model.simulate() }.buttonStyle(SideButton())
             }
+            if model.nearbyTargets.contains(.destination) {
+                more(L("nearby_destination"), "parkingsign") { showNearby(.destination) }
+            }
+            more(L("nearby_along"), "magnifyingglass") { showNearby(nil) }
             if route.kept != nil {
                 Button {
                     Task { await model.turnAround() }
@@ -123,6 +128,10 @@ struct RoutePanel: View {
             }
             RouteMapRow(model: model, route: route)
         }
+    }
+
+    private func more(_ text: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Label(text, systemImage: symbol).frame(minHeight: 44) }
     }
 
     private var facts: String {

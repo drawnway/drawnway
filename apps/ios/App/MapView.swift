@@ -43,6 +43,7 @@ final class MapBox: UIView {
         static let marks = "dw-marks"
         static let areas = "dw-areas"
         static let dots = "dw-dots"
+        static let pinned = "dw-pinned"
         static let vehicle = "dw-vehicle"
     }
 
@@ -144,6 +145,13 @@ final class MapBox: UIView {
         aim()
         if old.areas != scene.areas || old.dots != scene.dots { drawMarked() }
         if old.wayBack != scene.wayBack { drawWayBack() }
+        if old.pinned != scene.pinned {
+            drawPinned()
+            if scene.pinned.isEmpty { framed = nil }
+        }
+        if old.pinned != scene.pinned || (scene.drive == nil && old.coveredBottom != scene.coveredBottom) {
+            lookAtPinned()
+        }
         if old.route != scene.route || old.marks != scene.marks { drawRoute() }
         if old.drive != scene.drive { drawDriven() }
         if scene.showsHere, !showsHere {
@@ -174,7 +182,8 @@ final class MapBox: UIView {
     /// The whole route between what covers the map.
     private func frameRoute() {
         // The map stays where it is under the finger that marks on it.
-        guard scene.drive == nil, !scene.marking, let route = scene.route, route.geometry.count > 1, bounds.height > 0
+        guard scene.drive == nil, !scene.marking, scene.pinned.isEmpty, let route = scene.route,
+            route.geometry.count > 1, bounds.height > 0
         else { return }
         let free = bounds.inset(by: safeAreaInsets)
         guard framed != route.load || framedIn != free else { return }
@@ -190,6 +199,27 @@ final class MapBox: UIView {
         map.camera = flat
         map.setVisibleCoordinates(
             &points, count: UInt(points.count), edgePadding: edges, direction: 0, duration: 0,
+            animationTimingFunction: nil, completionHandler: nil)
+    }
+
+    /// The place picked from a list between what covers the map, and where the driver walks to from it.
+    private func lookAtPinned() {
+        guard let first = scene.pinned.first, bounds.height > 0 else { return }
+        let edges = UIEdgeInsets(
+            top: safeAreaInsets.top + scene.coveredTop + 48, left: leading + 48,
+            bottom: scene.coveredBottom + safeAreaInsets.bottom + 88, right: 48)
+        // Seen from above, and never nearer than the streets around it.
+        let half = 0.0012
+        var corners =
+            (scene.pinned + [
+                Point(lat: first.lat - half, lng: first.lng - half),
+                Point(lat: first.lat + half, lng: first.lng + half),
+            ]).map(\.coordinate)
+        let flat = map.camera
+        flat.pitch = 0
+        map.camera = flat
+        map.setVisibleCoordinates(
+            &corners, count: UInt(corners.count), edgePadding: edges, direction: 0, duration: 0,
             animationTimingFunction: nil, completionHandler: nil)
     }
 
@@ -319,6 +349,15 @@ final class MapBox: UIView {
         spots.circleStrokeWidth = NSExpression(forConstantValue: 3)
         add(spots, underNames: false)
 
+        let picked = MLNShapeSource(identifier: Name.pinned, shape: nil)
+        style.addSource(picked)
+        let pin = MLNCircleStyleLayer(identifier: Name.pinned, source: picked)
+        pin.circleRadius = NSExpression(forConstantValue: 11)
+        pin.circleColor = NSExpression(forConstantValue: UIColor(Palette.navy))
+        pin.circleStrokeColor = NSExpression(forConstantValue: UIColor.white)
+        pin.circleStrokeWidth = NSExpression(forConstantValue: 4)
+        add(pin, underNames: false)
+
         let here = MLNShapeSource(identifier: Name.vehicle, shape: nil)
         style.addSource(here)
         style.setImage(Self.arrow, forName: Name.vehicle)
@@ -352,6 +391,8 @@ final class MapBox: UIView {
             })
         source(Name.dots)?.shape = Self.features(scene.dots)
     }
+
+    private func drawPinned() { source(Name.pinned)?.shape = Self.features(Array(scene.pinned.prefix(1))) }
 
     private func drawWayBack() {
         source(Name.back)?.shape = Self.line(scene.wayBack)
@@ -479,6 +520,7 @@ extension MapBox: @preconcurrency MLNMapViewDelegate {
         drawRoute()
         drawProblems()
         drawMarked()
+        drawPinned()
         drawWayBack()
         drawVehicle()
     }

@@ -77,7 +77,8 @@ struct Corner {
             second: .milliseconds(1),
             positions: positions ?? NoPositions(),
             service: service,
-            maps: maps
+            maps: maps,
+            lists: folder.appending(path: "lists")
         )
     }
 }

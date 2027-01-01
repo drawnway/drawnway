@@ -143,6 +143,44 @@ final class DriveTests: XCTestCase {
         picture("21-pressed-place")
     }
 
+    /// Made-up car parks near a museum: one is looked at on the map, and the trip then ends there.
+    func testACarParkNearTheDestinationEndsTheTrip() throws {
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 48.8590, longitude: 2.2934))
+        app.launchEnvironment["DW_ANSWERS"] = try answers([
+            "route": "route", "places": "places", "interpreter": "parking",
+        ])
+        launch("en-US", ["-agreed", "4", "-lookups", "ask"])
+        tap("Where to?")
+        find("Musée du Louvre", "Louvre")
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
+        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        tap("Not now")
+        tap("Search the route")
+        XCTAssertTrue(app.buttons["Food"].waitForExistence(timeout: 10))
+        sleep(1)
+        picture("32-search-the-route")
+        // The list, and not the panel under it, which offers the same.
+        app.collectionViews.buttons["Park near the destination"].firstMatch.tap()
+        XCTAssertTrue(sees("Carrousel Garage"))
+        sleep(1)
+        picture("33-car-parks")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Carrousel Garage'")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["Park here"].waitForExistence(timeout: 10))
+        sleep(4)
+        picture("34-car-park-on-the-map")
+        tap("Park here")
+        XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 20))
+        XCTAssertTrue(sees("Carrousel Garage"))
+        sleep(4)
+        picture("35-trip-to-the-car-park")
+        tap("Start")
+        tap("Search the route")
+        XCTAssertTrue(app.buttons["Food"].waitForExistence(timeout: 10))
+        tap("Close")
+        sleep(2)
+        picture("36-search-while-driving")
+    }
+
     private func find(_ text: String, _ row: String) {
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))

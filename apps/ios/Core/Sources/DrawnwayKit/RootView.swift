@@ -18,6 +18,8 @@ public struct MapScene: Equatable {
     public var marking = false
     public var dots: [DrawnwayCore.Point] = []
     public var areas: [[DrawnwayCore.Point]] = []
+    /// The place looked at, and what it is near to.
+    public var pinned: [DrawnwayCore.Point] = []
     public var night = false
     public var northUp = false
     /// Where the phone is can be shown: the driver allowed it.
@@ -50,6 +52,7 @@ public struct MapScene: Equatable {
             // Dashed as what is wrong on a route: the part that would be avoided, or the sides so far.
             problems = [marker.part?.line ?? (marker.marking.kind == .corners ? outline : [])]
         }
+        pinned = model.pinned
         showsHere = model.locationAllowed
         hereAsked = model.hereAsked
         northUp = model.settings.northUp
@@ -85,6 +88,7 @@ public struct RootView<Map: View>: View {
     @State private var showsPlaces = false
     @State private var showsRoutes = false
     @State private var showsSettings = false
+    @State private var showsNearby = false
     @State private var top = 0.0
     @State private var bottom = 0.0
 
@@ -139,6 +143,10 @@ public struct RootView<Map: View>: View {
             PlacesSheet(model: model, planner: model.planner, purpose: $0)
         }
         .sheet(isPresented: $showsPlaces) { SavedPlacesSheet(model: model) }
+        .sheet(isPresented: $showsNearby) { NearbySheet(model: model) }
+        .onChange(of: model.pinned) { _, pinned in if !pinned.isEmpty { following = false } }
+        // Back at the vehicle the place is not looked at any more.
+        .onChange(of: following) { _, back in if back, model.driving { model.nearby.unpin() } }
         .modifier(PressedPlace(model: model))
         .sheet(isPresented: $showsSettings) {
             SettingsSheet(model: model, settings: model.settings)
@@ -152,7 +160,7 @@ public struct RootView<Map: View>: View {
         } message: {
             Text(L("lookups_body"))
         }
-        .problems(model, covered: looking != nil || showsPlaces || showsRoutes || showsSettings)
+        .problems(model, covered: looking != nil || showsPlaces || showsRoutes || showsSettings || showsNearby)
         .onChange(of: model.driving, initial: true) { _, driving in
             following = true
             #if os(iOS)
@@ -207,16 +215,28 @@ public struct RootView<Map: View>: View {
             if let notice = model.notice {
                 NoticePill(text: notice, lasts: model.driving ? 12 : 5) { model.notice = nil }
             }
+            if model.driving, let pin = model.shownNearby?.pin {
+                PinnedPill(model: model, place: pin) { following = true }
+            }
             onMap
         }
+    }
+
+    private func showNearby(_ target: NearbyTarget?) {
+        model.offerNearby()
+        if let target { model.lookNearby(for: target) }
+        showsNearby = true
     }
 
     private var onMap: some View {
         HStack(alignment: .bottom) {
             MapCredit()
             Spacer()
-            if model.driving, !following {
-                floating(L("follow_again"), "location.north.fill") { following = true }
+            if model.driving {
+                VStack(spacing: 10) {
+                    floating(L("nearby_along"), "magnifyingglass") { showNearby(nil) }
+                    if !following { floating(L("follow_again"), "location.north.fill") { following = true } }
+                }
             } else if !model.driving {
                 VStack(spacing: 10) {
                     floating(L("settings_more"), "gearshape.fill") { showsSettings = true }
@@ -262,8 +282,13 @@ public struct RootView<Map: View>: View {
             MarkingPanel(model: model, marker: marker)
         } else if let totals = model.arrived {
             ArrivalPanel(totals: totals, units: model.settings.units) { model.closeArrival() }
+        } else if let pin = model.shownNearby?.pin {
+            PinnedPanel(model: model, place: pin) {
+                model.nearby.unpin()
+                showsNearby = true
+            }
         } else if let route = model.route {
-            RoutePanel(model: model, route: route) { looking = .stop }
+            RoutePanel(model: model, route: route, addStop: { looking = .stop }, showNearby: showNearby)
         } else {
             HomePanel(
                 model: model, whereTo: { looking = .go }, openFile: { picking = true },

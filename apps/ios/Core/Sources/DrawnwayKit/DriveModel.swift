@@ -100,6 +100,8 @@ public final class DriveModel {
     @ObservationIgnored private let core: Core
     @ObservationIgnored let shelf: RouteShelf
     @ObservationIgnored let service: RoadService
+    /// The fuel, chargers, car parks and food beside the route.
+    let nearby: Nearby
     @ObservationIgnored private let roadside: Roadside
     @ObservationIgnored let closedRoads: Roadside
     @ObservationIgnored private let limits: RoadLimits
@@ -151,7 +153,8 @@ public final class DriveModel {
         second: Duration = .seconds(1),
         positions: (any PositionSource)? = nil,
         service: RoadService = RoadService(),
-        maps: OfflineMaps? = nil
+        maps: OfflineMaps? = nil,
+        lists: URL = URL.cachesDirectory.appending(path: "nearby")
     ) throws {
         self.maps = maps
         self.settings = settings
@@ -176,6 +179,7 @@ public final class DriveModel {
         } keepOff: {
             avoided.off($0)
         }
+        nearby = Nearby(core: core, service: service, folder: lists)
         limits = RoadLimits(core: core, service: service, shelf: shelf, now: now)
         wayBack.handOn = { [weak self] in self?.take($0) }
         wayBack.enters = { [weak self] places in
@@ -350,6 +354,7 @@ public final class DriveModel {
         leaveRequest()
         planner.clearWays()
         marking?.cancel()
+        nearby.close()
         limitsWork?.cancel()
         limiting = nil
         route = nil
@@ -385,6 +390,7 @@ public final class DriveModel {
         do {
             try await shelf.delete(kept.id)
             await maps?.forget(kept.id)
+            nearby.forget(kept.id)
             if route?.kept?.id == kept.id { closeRoute() }
             if unfinished?.id == kept.id { letUnfinishedGo() }
         } catch {

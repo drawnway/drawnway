@@ -27,8 +27,10 @@ struct Plan: Equatable {
     /// The core asks the route service for no more.
     static let mostStops = 8
 
-    let destination: FoundPlace
+    var destination: FoundPlace
     var stops: [Stop] = []
+    /// The place the driver walks to, when the trip ends at a car park near it.
+    var parksFor: FoundPlace?
 
     var takesStops: Bool { stops.count < Self.mostStops }
 }
@@ -107,7 +109,9 @@ final class Planner {
                     from: here, through: plan.stops, to: plan.destination.point, name: plan.destination.name,
                     options: options, bestOrder: bestOrder)
                 try Task.checkCancellation()
-                self.plan = Plan(destination: plan.destination, stops: answer.stops)
+                var ordered = plan
+                ordered.stops = answer.stops
+                self.plan = ordered
                 self.ways = answer.ways
                 chosen = answer.ways.first?.id
                 return nil

@@ -34,6 +34,8 @@ struct AvoidedPage: View {
             }
         }
         .navigationTitle(L("refused_list_title"))
+        // Too long a title for the large letters.
+        .toolbarTitleDisplayMode(.inline)
         .toolbar { if model.busy { ProgressView().accessibilityLabel(L("road_finding")) } }
         .alert(
             deleting.map { L("refused_list_delete", $0.title) } ?? "", isPresented: .present($deleting),

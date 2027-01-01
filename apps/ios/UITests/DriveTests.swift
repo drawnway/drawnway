@@ -35,7 +35,7 @@ final class DriveTests: XCTestCase {
     }
 
     func testASampleTripIsDriven() {
-        launch("en-US")
+        launch("en-US", ["-agreed", "0", "-lookups", "ask"])
         XCTAssertTrue(sees("Before you drive"))
         picture("1-first-run")
         tap("I agree")
@@ -77,8 +77,9 @@ final class DriveTests: XCTestCase {
     func testATripGoesOnWhileAnotherAppIsOpen() throws {
         let line = try sampleLine()
         place(line[0], toward: line[1])
-        launch("en-US", ["-agreed", "4", "-lookups", "NO"])
+        launch("en-US", ["-agreed", "4", "-lookups", "ask"])
         tap("See a simulated trip")
+        tap("Not now")
         tap("Start")
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
         if allow.waitForExistence(timeout: 10) { allow.tap() }
@@ -149,7 +150,7 @@ final class DriveTests: XCTestCase {
         launch(
             "pt-BR",
             [
-                "-agreed", "4", "-lookups", "NO", "-look", "dark", "-UIPreferredContentSizeCategoryName",
+                "-agreed", "4", "-look", "dark", "-UIPreferredContentSizeCategoryName",
                 "UICTContentSizeCategoryAccessibilityL",
             ])
         XCTAssertTrue(app.buttons["Abrir rota"].waitForExistence(timeout: 20))

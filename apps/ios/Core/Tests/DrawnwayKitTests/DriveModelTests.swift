@@ -241,6 +241,7 @@ struct DriveModelTests {
         let large = try corner.file("large", meters: 2_000_000)
         let small = try corner.file("small")
         async let first: Void = model.open(file: large)
+        while !model.loading { await Task.yield() }
         async let second: Void = model.open(file: small)
         _ = await (first, second)
         let shown = try #require(model.route)
@@ -270,6 +271,39 @@ struct DriveModelTests {
         await model.go()
         #expect(!model.driving && model.needsSettings)
         #expect(model.problem == L("location_blocked"))
+    }
+
+    @Test func anUnfinishedTripIsStillOfferedWhenTheLocationIsRefused() async throws {
+        let settings = corner.settings
+        let model = try corner.model(settings)
+        await model.open(file: try corner.file())
+        settings.underway = Underway(route: try #require(model.route?.kept?.id), reversed: false)
+
+        let later = try corner.model(settings, positions: NoPositions(.refused))
+        await later.start()
+        await later.goOn()
+        #expect(!later.driving)
+        #expect(later.unfinished != nil)
+    }
+
+    @Test func aFileOfTheDriverIsNeverTakenForACopyOfOurs() {
+        let ours = URL.documentsDirectory.appending(path: "Inbox/route.gpx")
+        #expect(DriveModel.isOurCopy(ours))
+        #expect(!DriveModel.isOurCopy(URL(filePath: "/Users/someone/iCloud/Inbox/route.gpx")))
+        #expect(!DriveModel.isOurCopy(URL.documentsDirectory.appending(path: "route.gpx")))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aRoadFileThatCannotBeReadIsAskedForAgain() async throws {
+        let asked = Counter()
+        let settings = corner.settings
+        settings.lookups = true
+        let model = try corner.model(settings) { _ in
+            await asked.add()
+            return await asked.count == 1 ? Data([0xFF, 0xFE, 0x00]) : Data()
+        }
+        await model.open(file: try corner.file())
+        while model.marks == nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(await asked.count > 1)
     }
 }
 
@@ -302,6 +336,14 @@ struct RehearsalTests {
         let last = try #require(fixes.last)
         #expect(last.lng == 2.3514)
         #expect(abs((last.bearingDeg ?? 0) - 90) < 0.1)
+    }
+
+    @Test func itCrossesTheDateLineTheShortWay() throws {
+        let fiji = [Point(lat: -17, lng: 179.999), Point(lat: -17, lng: -179.999)]
+        let drive = Rehearsal(line: fiji, along: [0, 200], speedMps: 50)
+        let places = (0...4).compactMap { drive.fix(second: $0, nowMs: 0)?.lng }
+        #expect(places.count == 5)
+        #expect(places.allSatisfy { abs($0) > 179.99 })
     }
 
     @Test func aLineOfOnePointHasNoDrive() {

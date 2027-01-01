@@ -104,7 +104,7 @@ extension Sign {
         case .right: "arrow.turn.up.right"
         case .sharpRight: "arrow.turn.right.down"
         case .merge: "arrow.triangle.merge"
-        case .roundabout: "arrow.trianglehead.counterclockwise"
+        case .roundabout: "arrow.counterclockwise"
         case .arrive: "flag.checkered"
         case .stop: "mappin"
         }

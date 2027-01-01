@@ -122,7 +122,10 @@ struct WarningPill: View {
 
     private var camera: (String, String)? {
         drive.camera.map { camera in
-            let name = camera.kind == .redLight ? L("red_light_ahead") : L("camera_ahead")
+            let name =
+                if camera.near { L("camera_near") } else if camera.kind == .redLight {
+                    L("red_light_ahead")
+                } else { L("camera_ahead") }
             let limit = camera.limitKph.map { "\(Shown.speed(Double($0), units)) \(Shown.speedUnit(units))" }
             let away = camera.distanceM.map { Shown.distance($0, units) }
             return ("camera.fill", [name, limit, away].compactMap { $0 }.joined(separator: " · "))

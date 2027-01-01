@@ -27,8 +27,7 @@ final class VoiceOut: NSObject {
             let kind = notice.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             guard kind == AVAudioSession.InterruptionType.began.rawValue else { return }
             Task { @MainActor in
-                voice.stopSpeaking(at: .immediate)
-                for sentence in Array(saying.keys) { ended(sentence, said: false) }
+                silence()
             }
         #endif
     }
@@ -42,8 +41,14 @@ final class VoiceOut: NSObject {
     }
 
     func stop(id: UInt64) {
-        guard saying.values.contains(id) else { return }
+        if saying.values.contains(id) { silence() }
+    }
+
+    /// Ends what is said and all that waits. The system tells nothing of a sentence not yet begun, and
+    /// one never ended would keep the music quiet.
+    private func silence() {
         voice.stopSpeaking(at: .immediate)
+        for sentence in Array(saying.keys) { ended(sentence, said: false) }
     }
 
     private func ended(_ sentence: ObjectIdentifier, said: Bool) {

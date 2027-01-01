@@ -132,9 +132,11 @@ struct Rehearsal {
         let (a, b) = (line[next - 1], line[next])
         let length = along[next] - along[next - 1]
         let share = length > 0 ? (at - along[next - 1]) / length : 0
+        // The short way, also across the line where 180 turns into -180.
+        let east = (b.lng - a.lng).remainder(dividingBy: 360)
         return LocationFix(
             lat: a.lat + (b.lat - a.lat) * share,
-            lng: a.lng + (b.lng - a.lng) * share,
+            lng: (a.lng + east * share).remainder(dividingBy: 360),
             accuracyM: 5,
             speedMps: speedMps,
             bearingDeg: Self.bearing(a, b),

@@ -53,6 +53,7 @@ tools/run_trip.sh
 For the iPhone app, on a Mac with Apple silicon and Xcode 26 or later, from `apps/ios/`:
 
 ```sh
+(cd ../../core && rustup target add aarch64-apple-ios-sim)
 tools/build_core.sh aarch64-apple-darwin aarch64-apple-ios-sim
 swift test --package-path Core
 open Drawnway.xcodeproj

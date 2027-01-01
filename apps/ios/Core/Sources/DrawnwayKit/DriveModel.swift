@@ -56,7 +56,7 @@ public final class DriveModel {
     private static let log = Logger(subsystem: "app.drawnway", category: "drive")
     private static let simulatedMps = 14.0
     /// The server of the road files is asked again this often while one is missing.
-    private static let marksAgain: Duration = .seconds(60)
+    private static let marksAgainS = 60
     private static let marksTries = 45
 
     public convenience init(settings: Settings) throws {
@@ -232,6 +232,7 @@ public final class DriveModel {
         do {
             let first = takingUp ? try core.takeUpTrip(nowMs: now()) : try core.startTrip(nowMs: now())
             begin(first, simulated: false)
+            unfinished = nil
             settings.underway = route.kept.map { Underway(route: $0.id, reversed: route.reversed) }
             positions.start { [weak self] in self?.took($0) }
         } catch {
@@ -285,7 +286,6 @@ public final class DriveModel {
 
     func goOn() async {
         guard let kept = unfinished, let trip = settings.underway else { return }
-        unfinished = nil
         await open(kept, reversed: trip.reversed)
         guard route?.kept?.id == kept.id else { return }
         await go(takingUp: true)
@@ -397,6 +397,7 @@ public final class DriveModel {
         marking = Task { [weak self] in
             for _ in 0..<Self.marksTries {
                 guard let (files, complete) = await self?.roadside.files(tiles), !Task.isCancelled else { return }
+                var readable = true
                 if !files.isEmpty {
                     do {
                         guard let core = self?.core, let at = self?.now() else { return }
@@ -406,13 +407,15 @@ public final class DriveModel {
                     } catch CoreError.BadRouteFile {
                         Self.log.error("A file of the roads could not be read")
                         await self?.roadside.forget(tiles)
+                        readable = false
                     } catch {
                         // Another route was loaded since: it looks for its own.
                         return
                     }
                 }
-                if complete { return }
-                do { try await Task.sleep(for: Self.marksAgain) } catch { return }
+                if complete, readable { return }
+                guard let pause = self.map({ $0.second * Self.marksAgainS }) else { return }
+                do { try await Task.sleep(for: pause) } catch { return }
             }
         }
     }
@@ -438,12 +441,17 @@ public final class DriveModel {
                     read = Result { try whole(place) }
                 }
                 if let refused { read = .failure(refused) }
-                if file.deletingLastPathComponent().lastPathComponent == "Inbox" {
-                    try? FileManager.default.removeItem(at: file)
-                }
+                if case .success = read, isOurCopy(file) { try? FileManager.default.removeItem(at: file) }
                 answer.resume(with: read)
             }
         }
+    }
+
+    /// Whether the system put the file in the inbox of this app. Any other belongs to the driver,
+    /// also one in a folder of the same name.
+    nonisolated static func isOurCopy(_ file: URL) -> Bool {
+        let inbox = URL.documentsDirectory.appending(path: "Inbox").resolvingSymlinksInPath()
+        return file.deletingLastPathComponent().resolvingSymlinksInPath().path == inbox.path
     }
 
     nonisolated private static func whole(_ file: URL) throws -> Data {

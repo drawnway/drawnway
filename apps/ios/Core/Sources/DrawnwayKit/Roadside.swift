@@ -44,8 +44,11 @@ actor Roadside {
         return (files, complete)
     }
 
-    /// The files on the phone, of any age. Nothing is asked for.
-    func kept(_ tiles: [RoadTile]) -> [Data] { tiles.compactMap { try? Data(contentsOf: path($0)) } }
+    /// The files on the phone, of any age, and whether that is all. Nothing is asked for.
+    func kept(_ tiles: [RoadTile]) -> (files: [Data], complete: Bool) {
+        let files = tiles.compactMap { try? Data(contentsOf: path($0)) }
+        return (files, files.count == tiles.count)
+    }
 
     /// Lets go of files the core could not read, for them to be asked for again.
     func forget(_ tiles: [RoadTile]) {

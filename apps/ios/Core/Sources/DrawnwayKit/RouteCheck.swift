@@ -188,6 +188,7 @@ extension DriveModel {
         }
         let load = route.info.load
         if checked?.load != load { checked = nil }
+        if settings.lookups != true || asking?.load != load { stopAsking() }
         let (file, reversed) = route.driven
         let entries = avoided.entries
         let asks = settings.lookups == true
@@ -196,18 +197,21 @@ extension DriveModel {
         let moment = (Int64(at.timeIntervalSince1970 * 1000), Int16(TimeZone.current.secondsFromGMT(for: at) / 60))
 
         /// Nothing when the file cannot be checked.
-        @Sendable func check(_ limits: Data?, _ closings: [Data], _ rules: String?) async -> RouteCheck? {
+        @Sendable func check(_ limits: Data?, _ closings: (files: [Data], complete: Bool), _ rules: String?) async
+            -> RouteCheck?
+        {
             try? await Task.detached {
                 var found = try routeCheckKept(bytes: file, reversed: reversed, limits: limits, refused: entries)
                 if let rules {
-                    // The hours of the roads come from the files, which are newer.
+                    // The hours of the roads come from the files, which are newer, when they are all here.
                     let withTurns = try? routeCheckWithRules(
                         bytes: file, reversed: reversed, check: found, kept: rules, options: options,
-                        nowMs: moment.0, utcOffsetMin: moment.1, newerHours: true)
+                        nowMs: moment.0, utcOffsetMin: moment.1, newerHours: closings.complete)
                     found = withTurns ?? found
                 }
-                let files = closings.filter { !$0.isEmpty }
-                guard !files.isEmpty else { return found }
+                let files = closings.files.filter { !$0.isEmpty }
+                // Files with a gap would take away what the rules say of the hours there.
+                guard closings.complete || !found.turnsChecked, !files.isEmpty else { return found }
                 // A file that cannot be read says nothing of the rest.
                 let withHours = try? routeCheckWithHours(
                     bytes: file, reversed: reversed, check: found, files: files, options: options, nowMs: moment.0,
@@ -219,41 +223,58 @@ extension DriveModel {
         let first = Task { [weak self, closedRoads] in
             guard let self else { return }
             let limits = await keptLimits()
-            var files = closings.flatMap { $0.load == load ? $0.files : nil }
+            var files = closings.flatMap { $0.load == load ? ($0.files, $0.complete) : nil }
             if files == nil { files = await closedRoads.kept(tiles(file, reversed)) }
-            let rules = await keptRules()
-            guard let found = await check(limits, files ?? [], rules) else { return }
-            take(found, of: load, whole: !asks || (knowsClosings(of: load) && (rules != nil || !hasTurnsToCheck)))
+            guard let found = await check(limits, files ?? ([], false), await keptRules()) else { return }
+            take(found, of: load, whole: !asks || (knowsClosings(of: load) && knowsTurns(found)))
         }
         looking = first
         checking = Task { [weak self, closedRoads] in
             await first.value
             guard let self, asks, !Task.isCancelled else { return }
-            var rules = await keptRules()
             if !knowsClosings(of: load) {
                 let (files, complete) = await closedRoads.files(tiles(file, reversed))
                 guard !Task.isCancelled, self.route?.info.load == load else { return }
                 closings = Closings(load: load, files: files, complete: complete)
-                guard let found = await check(await keptLimits(), files, rules) else { return }
-                take(found, of: load, whole: complete && (rules != nil || !hasTurnsToCheck))
+                let found = await check(await keptLimits(), (files, complete), await keptRules())
+                guard let found else { return }
+                take(found, of: load, whole: complete && knowsTurns(found))
             }
-            guard rules == nil, hasTurnsToCheck, !Task.isCancelled else { return }
-            // Once the limits are there the route is looked at again, which would call the question off.
-            await limitsFound()
-            guard !Task.isCancelled else { return }
-            rules = await askRules(file, reversed, options)
+            guard let now = checked, now.load == load, !knowsTurns(now.found), !Task.isCancelled else { return }
+            await askTurns(load, file, reversed, options)
             guard !Task.isCancelled, self.route?.info.load == load else { return }
-            if let rules {
-                turns = TurnRules(load: load, text: rules)
-                await keepRules()
-            }
-            guard let found = await check(await keptLimits(), closings?.files ?? [], rules) else { return }
+            let files = closings.map { ($0.files, $0.complete) } ?? ([], false)
+            guard let found = await check(await keptLimits(), files, await keptRules()) else { return }
             take(found, of: load, whole: knowsClosings(of: load))
         }
     }
 
-    /// The router knows the turns, and a line it calculated has none that is banned.
-    private var hasTurnsToCheck: Bool { route.map { $0.kept?.searched == nil || $0.corrected } ?? false }
+    /// Whether there is nothing to ask of the turns. The router knows them, and a line it calculated has
+    /// none that is banned.
+    private func knowsTurns(_ found: RouteCheck) -> Bool {
+        found.turnsChecked || (route.map { $0.kept?.searched != nil && !$0.corrected } ?? true)
+    }
+
+    /// One question for a route, however often it is looked at meanwhile, and none begun during a trip.
+    private func askTurns(_ load: UInt64, _ file: Data, _ reversed: Bool, _ options: RouteOptions) async {
+        if let asking, asking.load == load { return await asking.task.value }
+        // What was told of this line is not asked again, even if the core made nothing of it.
+        guard !driving, turns?.load != load else { return }
+        let task = Task { [weak self] in
+            guard let text = await self?.askRules(file, reversed, options), !Task.isCancelled else { return }
+            guard let self, route?.info.load == load else { return }
+            turns = TurnRules(load: load, text: text)
+            await keepRules()
+        }
+        asking = (load, task)
+        await task.value
+        if asking?.task == task { asking = nil }
+    }
+
+    func stopAsking() {
+        asking?.task.cancel()
+        asking = nil
+    }
 
     /// What the phone has of the turns of the open route.
     private func keptRules() async -> String? {
@@ -270,12 +291,12 @@ extension DriveModel {
 
     /// Nothing when no map service answers, or its answer cannot be read.
     private nonisolated func askRules(_ file: Data, _ reversed: Bool, _ options: RouteOptions) async -> String? {
-        guard let query = try? routeRulesQuery(bytes: file, reversed: reversed, options: options),
-            let answer = try? await service.roads(query)
-        else { return nil }
-        return try? await Task.detached {
-            try routeRulesKept(bytes: file, reversed: reversed, answer: answer, options: options)
-        }.value
+        guard let query = try? routeRulesQuery(bytes: file, reversed: reversed, options: options) else { return nil }
+        return try? await service.roads(query) { answer in
+            try? await Task.detached {
+                try routeRulesKept(bytes: file, reversed: reversed, answer: answer, options: options)
+            }.value
+        }
     }
 
     private func knowsClosings(of load: UInt64) -> Bool { closings?.load == load && closings?.complete == true }
@@ -297,9 +318,10 @@ extension DriveModel {
                 }
                 // Also to ask again for what could not be had.
                 let closes = closings.map { !$0.complete || $0.files.contains { !$0.isEmpty } } ?? false
-                let lacksTurns =
-                    if !driving, settings.lookups == true, hasTurnsToCheck { await keptRules() == nil } else { false }
-                if closes || lacksTurns { lookAtRoute() }
+                let found = checked.flatMap { $0.load == route.info.load ? $0.found : nil }
+                let lacksTurns = !driving && settings.lookups == true && found.map(knowsTurns) == false
+                let changes = found?.changesWithTheHour == true
+                if closes || changes || lacksTurns { lookAtRoute() }
             }
         }
     }

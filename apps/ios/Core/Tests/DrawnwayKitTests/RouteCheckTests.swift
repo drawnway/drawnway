@@ -28,18 +28,27 @@ actor Streets {
     func now(_ answers: Ways) { self.answers = answers }
     /// Nothing: no service answers.
     func now(turns: String?) { self.turns = turns }
+    /// Whether the map services keep the driver waiting, or cannot be reached at all.
+    private var held = false
+    private var offline = false
+    func hold(_ held: Bool) { self.held = held }
+    func cut(_ offline: Bool) { self.offline = offline }
 
     /// Nobody may go straight on in the middle of the street.
-    static let noStraightOn = """
-        {"elements":[{"type":"relation","id":1,"tags":{"type":"restriction","restriction":"no_straight_on"},"members":[
+    static let noStraightOn = ban(#""restriction":"no_straight_on""#)
+
+    static func ban(_ tags: String) -> String {
+        """
+        {"elements":[{"type":"relation","id":1,"tags":{"type":"restriction",\(tags)},"members":[
         {"type":"way","ref":10,"role":"from","geometry":[{"lat":48.85,"lon":2.35},{"lat":48.8518,"lon":2.35}]},
         {"type":"node","ref":11,"role":"via","lat":48.8518,"lon":2.35},
         {"type":"way","ref":12,"role":"to","geometry":[{"lat":48.8518,"lon":2.35},{"lat":48.8536,"lon":2.35}]}]}]}
         """
+    }
 
     nonisolated var service: RoadService { RoadService(between: 0) { try await self.answer($0) } }
 
-    private func answer(_ request: URLRequest) throws -> (Data, Int) {
+    private func answer(_ request: URLRequest) async throws -> (Data, Int) {
         let body = request.httpBody ?? Data()
         if request.url?.lastPathComponent == "trace_attributes" {
             looks += 1
@@ -47,6 +56,8 @@ actor Streets {
         }
         if request.url?.lastPathComponent == "interpreter" {
             turnsAsked.append(request.url?.host() ?? "")
+            if offline { throw URLError(.notConnectedToInternet) }
+            while held { await Task.yield() }
             guard let turns else { return (Data(), 504) }
             return (Data(turns.utf8), 200)
         }
@@ -450,8 +461,117 @@ struct RouteCheckTests {
             to: FoundPlace(
                 name: "Museum", detail: "", point: Point(lat: 48.87, lng: 2.35), awayM: nil, isStreet: false,
                 approximate: false))
+        // Driven, it is kept. Opened from there it is a route like any other, but for who made it.
+        await model.go()
+        #expect(model.driving)
+        model.stop()
+        model.closeArrival()
+        model.closeRoute()
+        await model.open(try #require(model.routes.first))
         await looked(model)
-        #expect(model.route != nil)
+        #expect(model.route?.kept?.searched != nil && model.route?.calculated == false)
         #expect(await !services.asked.contains { $0.url?.lastPathComponent == "interpreter" })
+    }
+
+    /// A service that is overloaded says so in an answer that looks like any other.
+    @Test func anAnswerThatSaysNothingIsNotAskedForAgainAndAgain() async throws {
+        let streets = Streets(middle: Streets.fine)
+        await streets.now(turns: #"{"remark":"runtime error: Query timed out","elements":[]}"#)
+        let model = try model(streets)
+        try await open(model)
+        for _ in 0..<3 {
+            model.lookAtRoute()
+            await model.looked()
+        }
+        #expect(await streets.turnsAsked == ["overpass.private.coffee", "overpass.openstreetmap.fr"])
+        #expect(model.checked?.found.turnsChecked == false)
+    }
+
+    @Test func aStreetClosedNowIsForbiddenWithoutTheFilesOfTheClosedRoads() async throws {
+        let streets = Streets(middle: Streets.fine)
+        await streets.now(turns: Self.closedOnSundays)
+        let settings = corner.settings
+        settings.lookups = true
+        let model = try corner.model(
+            settings, service: streets.service,
+            roads: { url in
+                guard url.path().contains("/closed/") else { return Data() }
+                throw URLError(.timedOut)
+            })
+        model.clock = { Self.sunday }
+        try await open(model)
+        #expect(model.problems.map(\.kind) == [.closedNow] && !model.mayStart)
+    }
+
+    @Test func whileTheAnswerIsOnItsWayNothingIsAskedTwiceNorDuringTheTrip() async throws {
+        let streets = Streets(middle: Streets.fine)
+        await streets.hold(true)
+        let model = try model(streets)
+        await model.open(file: try corner.file())
+        await model.limitsFound()
+        while await streets.turnsAsked.isEmpty { await Task.yield() }
+        model.lookAtRoute()
+        await model.seen()
+        await model.go()
+        #expect(model.driving)
+        model.lookAtRoute()
+        await streets.hold(false)
+        await model.looked()
+        #expect(model.checked?.found.turnsChecked == true)
+        #expect(await streets.turnsAsked.count == 1)
+    }
+
+    @Test func aTripAsksNothingOfTheTurns() async throws {
+        let streets = Streets(middle: Streets.fine)
+        await streets.cut(true)
+        let model = try model(streets)
+        try await open(model)
+        await model.go()
+        await model.looked()
+        let asked = await streets.turnsAsked.count
+        await streets.cut(false)
+        model.lookAtRoute()
+        await model.looked()
+        #expect(await streets.turnsAsked.count == asked)
+    }
+
+    @Test func withTheNetworkBackTheTurnsAreAskedAtOnce() async throws {
+        let streets = Streets(middle: Streets.fine)
+        await streets.now(turns: Streets.noStraightOn)
+        await streets.cut(true)
+        let model = try model(streets)
+        try await open(model)
+        #expect(model.checked?.found.turnsChecked == false)
+        await streets.cut(false)
+        model.lookAtRoute()
+        await model.looked()
+        #expect(model.problems.map(\.kind) == [.bannedTurn])
+    }
+
+    @Test func rulesOfAnotherLineAreAskedForAgain() async throws {
+        let streets = Streets(middle: Streets.fine)
+        await streets.now(turns: Streets.noStraightOn)
+        let first = try model(streets)
+        try await open(first)
+        let id = try #require(first.route?.kept?.id)
+        await first.shelf.keep(rules: "of another line", of: id, reversed: false, corrected: false)
+        let again = try model(streets)
+        try await open(again)
+        #expect(again.problems.map(\.kind) == [.bannedTurn])
+        #expect(await streets.turnsAsked.count == 2)
+    }
+
+    @Test func aTurnThatIsBannedLaterIsToldWhenTheTimeComes() async throws {
+        let streets = Streets(middle: Streets.fine)
+        await streets.now(turns: Streets.ban(#""restriction:conditional":"no_straight_on @ (Su 12:30-17:00)""#))
+        let model = try model(streets)
+        model.clock = { Self.sunday }
+        model.minute = .milliseconds(5)
+        try await open(model)
+        #expect(model.problems.isEmpty && model.checked?.found.turnsChecked == true)
+        model.clock = { Self.sunday + 3_600 }
+        while model.problems.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(model.problems.map(\.kind) == [.bannedTurn])
+        model.closeRoute()
     }
 }

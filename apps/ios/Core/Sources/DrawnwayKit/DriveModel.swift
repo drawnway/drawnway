@@ -80,6 +80,8 @@ public final class DriveModel {
     /// The files of the roads that close at some hours along the route of a load.
     @ObservationIgnored var closings: Closings?
     @ObservationIgnored var turns: TurnRules?
+    /// The question about the turns that is under way.
+    @ObservationIgnored var asking: (load: UInt64, task: Task<Void, Never>)?
     /// The time of day, by which roads close.
     @ObservationIgnored var clock: () -> Date = { Date() }
 
@@ -355,6 +357,7 @@ public final class DriveModel {
         marks = nil
         arrived = nil
         checking?.cancel()
+        stopAsking()
         minutes?.cancel()
         closings = nil
         checked = nil

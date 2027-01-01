@@ -44,6 +44,8 @@ actor RoadService {
         var refusedUntil = Date.distantPast
         /// How many times in a row it failed.
         var failures = 0
+        /// The last question did not leave the phone.
+        var offline = false
     }
 
     private struct Refusal: Decodable {
@@ -143,9 +145,11 @@ actor RoadService {
     /// The roads under a line, with what is known of them.
     func match(_ body: String) async throws -> Data { try await router("trace_attributes", body) }
 
-    /// Asks a map service what is on the roads of a route: one question for the whole of it. One that fails
-    /// is rested, longer each time, and the next one is asked.
-    func roads(_ query: String) async throws -> Data {
+    /// Asks a map service what is on the roads of a route: one question for the whole of it. One that fails,
+    /// or whose answer `reading` makes nothing of, is rested, longer each time, and the next one is asked.
+    func roads<Found: Sendable>(
+        _ query: String, reading: @Sendable (Data) async -> Found?
+    ) async throws -> Found {
         var form = URLComponents()
         form.queryItems = [URLQueryItem(name: "data", value: query)]
         let body = form.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B") ?? ""
@@ -157,20 +161,19 @@ actor RoadService {
             request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
             let lane = Service.roads(at)
             guard Date() >= lanes[lane, default: Lane()].refusedUntil else { continue }
-            let found: Data?
-            do { found = try await answer(lane, request, within: 40) } catch let trouble as RoadProblem {
-                // Another question found it down while this one waited.
-                if trouble == .refused, Date() < lanes[lane, default: Lane()].refusedUntil,
-                    lanes[lane, default: Lane()].failures > 0
-                {
-                    continue
+            let asked = lanes[lane, default: Lane()].askedAt
+            do {
+                // One that is down may say so in an answer that looks good.
+                if let found = await reading(try await answer(lane, request, within: 40)) {
+                    lanes[lane, default: Lane()].failures = 0
+                    return found
                 }
-                found = nil
-            }
-            // One that is down may say so in a page sent as a good answer.
-            if let found, found.first(where: { !Self.blanks.contains($0) }) == UInt8(ascii: "{") {
-                lanes[lane, default: Lane()].failures = 0
-                return found
+                try Task.checkCancellation()
+            } catch let trouble as RoadProblem {
+                // Another question found it down while this one waited, and this one was not sent.
+                if trouble == .refused, lanes[lane, default: Lane()].askedAt == asked { continue }
+                // With no network it is not the service that failed.
+                if lanes[lane, default: Lane()].offline { throw trouble }
             }
             let failures = lanes[lane, default: Lane()].failures
             let rest = Self.restedFor * Double(1 << min(failures, Self.longestRestDoublings))
@@ -180,7 +183,9 @@ actor RoadService {
         throw RoadProblem.unreachable
     }
 
-    private static let blanks = Set(" \t\r\n".utf8)
+    private static let offline: Set<URLError.Code> = [
+        .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff,
+    ]
 
     private func router(_ question: String, _ body: String) async throws -> Data {
         guard let url = URL(string: "https://valhalla1.openstreetmap.de/\(question)") else { throw RoadProblem.nothing }
@@ -217,8 +222,11 @@ actor RoadService {
         let (body, status): (Data, Int)
         do {
             (body, status) = try await ask(request)
+            lanes[service, default: Lane()].offline = false
         } catch {
             try Task.checkCancellation()
+            lanes[service, default: Lane()].offline =
+                (error as? URLError).map { Self.offline.contains($0.code) } ?? false
             throw RoadProblem.unreachable
         }
         switch status {

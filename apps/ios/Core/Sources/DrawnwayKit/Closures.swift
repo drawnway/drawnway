@@ -11,46 +11,49 @@ extension DriveModel {
     /// turn off, joins it past the closure.
     func closeRoadAhead() async {
         guard mayCloseRoad, !closing, let load = route?.info.load else { return }
+        let trip = trip
         closing = true
-        defer { closing = false }
+        defer { if trip == self.trip { closing = false } }
+        /// The trip may have ended meanwhile, and its closures with it, and another one begun.
+        func isOn() -> Bool { driving && trip == self.trip }
+        func isStill() -> Bool { isOn() && route?.info.load == load }
         let before = avoided.closed
         guard let place = core.markRoadClosed(furtherM: 0) else {
             problem = L("closed_nothing_ahead")
             return
         }
-        avoided.close(place, after: before)
+        keepOff(place, after: before)
         guard drive?.reroutes == true else {
             notice = L("closed_kept")
-            return keepClosures()
+            return
         }
         notice = nil
         var trouble = await calculateAgain(offClosures: true)
         var tries = 1
         // The vehicle and the place can be on one block, which has no other way out of it.
-        while trouble == .noWay, tries < Self.closureTries, isStill(on: load),
+        while trouble == .noWay, tries < Self.closureTries, isStill(),
             let further = core.markRoadClosed(furtherM: Self.furtherM * Double(tries))
         {
             tries += 1
-            avoided.close(further, after: before)
+            keepOff(further, after: before)
             trouble = await calculateAgain(offClosures: true)
         }
-        // The trip may have ended meanwhile, and its closures with it.
-        guard driving else { return }
-        defer { keepClosures() }
-        if trouble != nil, !isStill(on: load), let now = route?.info.geometry {
+        guard isOn() else { return }
+        if trouble != nil, !isStill(), let now = route?.info.geometry {
             // The driver was given another route meanwhile, which may have been asked for before this was marked.
             let isClear = await Avoided.entered(by: now, of: avoided.closures).isEmpty
+            guard isOn() else { return }
             trouble = isClear ? nil : await calculateAgain(offClosures: true)
-            guard driving else { return }
+            guard isOn() else { return }
         }
         switch trouble {
         // What it still goes through is told as well.
         case nil: notice = [L("closed_around"), notice].compactMap(\.self).joined(separator: "\n")
         case .noWay:
-            avoided.close(place, after: before)
+            keepOff(place, after: before)
             problem = L("closed_no_way")
         case .offline, .service:
-            avoided.close(place, after: before)
+            keepOff(place, after: before)
             problem = L("error_road_service")
         }
     }
@@ -58,10 +61,9 @@ extension DriveModel {
     /// A simulation goes on along the line it began with.
     var mayCloseRoad: Bool { driving && !simulated && !freely.on }
 
-    private func isStill(on load: UInt64) -> Bool { driving && route?.info.load == load }
-
-    /// For the trip to keep off them still, should the system close the app.
-    private func keepClosures() {
+    /// Kept at once, for the trip to keep off it still should the system close the app.
+    private func keepOff(_ place: Point, after before: [Point]) {
+        avoided.close(place, after: before)
         settings.underway?.closed = avoided.closed
     }
 }

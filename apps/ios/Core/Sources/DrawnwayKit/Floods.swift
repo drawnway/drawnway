@@ -37,6 +37,14 @@ actor FloodFiles {
         return files
     }
 
+    /// Files that cannot be read are asked for anew.
+    func forget(_ tiles: [RoadTile]) {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path())) ?? []
+        for name in names where tiles.contains(where: { name.hasSuffix("-\($0.x)-\($0.y).json") }) {
+            try? FileManager.default.removeItem(at: folder.appending(path: name))
+        }
+    }
+
     private func file(_ path: String, as name: String) async -> Data? {
         let kept = folder.appending(path: name)
         let old = try? Data(contentsOf: kept)
@@ -138,9 +146,14 @@ struct FloodFinder: Sendable {
                 return ways.map { _ in Floods(ahead: [], floodedM: 0, entered: [], places: [], sources: []) }
             }
             guard let found = await files.of(tiles) else { return nil }
-            return try await Task.detached {
-                try zip(ways, wet).map { try floodsAlong(files: found, line: $0.line, wet: $1) }
-            }.value
+            do {
+                return try await Task.detached {
+                    try zip(ways, wet).map { try floodsAlong(files: found, line: $0.line, wet: $1) }
+                }.value
+            } catch {
+                await files.forget(tiles)
+                throw error
+            }
         } catch {
             Self.log.error("What floods on a way cannot be read")
             return nil

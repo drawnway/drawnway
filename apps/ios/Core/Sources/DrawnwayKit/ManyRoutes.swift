@@ -126,11 +126,11 @@ extension DriveModel {
 
     private func keep(_ file: URL, in folder: String?, _ told: inout RoutesBrought) async {
         let name = file.deletingPathExtension().lastPathComponent
-        let lines = (try? await Self.lines(of: Self.read(file))) ?? []
+        let (lines, more) = (try? await Self.lines(of: Self.read(file))) ?? ([], false)
         let before = told.refused
         for line in lines { await keep(line, called: name, in: folder, &told) }
         // A file counts once, whatever is wrong in it.
-        if lines.isEmpty || told.refused > before {
+        if lines.isEmpty || more || told.refused > before {
             told.refused = before + 1
             told.failed.append(file.lastPathComponent)
         }
@@ -150,17 +150,19 @@ extension DriveModel {
         }
     }
 
-    private nonisolated static func lines(of file: Data) async throws -> [LineFile] {
+    /// The lines of a file, and whether it holds `more` than are read.
+    private nonisolated static func lines(of file: Data) async throws -> (lines: [LineFile], more: Bool) {
         try await Task.detached {
             let tracks = try routeTracks(bytes: file)
             guard tracks.isEmpty else {
-                return try tracks.enumerated().map { index, track in
+                let lines = try tracks.enumerated().map { index, track in
                     LineFile(name: track.name, bytes: try routeOfTracks(bytes: file, index: UInt32(index)))
                 }
+                return (lines, (try? routeOfTracks(bytes: file, index: UInt32(tracks.count))) != nil)
             }
             // A route the app wrote and calculated is a line like any other once it is brought in.
             let bytes = broughtInRoute(bytes: file) ?? file
-            return [LineFile(name: try routeInfo(bytes: bytes).name, bytes: bytes)]
+            return ([LineFile(name: try routeInfo(bytes: bytes).name, bytes: bytes)], false)
         }.value
     }
 
@@ -189,13 +191,13 @@ extension DriveModel {
         guard !busy, !driving else { return }
         var told = RoutesBrought()
         bringing = BringProgress(done: 0, total: question.tracks.count)
-        let lines = (try? await Self.lines(of: question.bytes)) ?? []
+        let (lines, more) = (try? await Self.lines(of: question.bytes)) ?? ([], false)
         for (index, line) in lines.enumerated() {
             if bringing?.stopping == true { break }
             bringing?.done = index
             await keep(line, called: question.name(of: index), in: nil, &told)
         }
-        if lines.isEmpty { told.refused = 1 }
+        if lines.isEmpty || more { told.refused += 1 }
         await endBringing(told)
     }
 }

@@ -97,6 +97,8 @@ final class Nearby {
     /// The route all of this is about.
     private(set) var load: UInt64?
     private(set) var target: NearbyTarget?
+    /// What a charger was to offer.
+    @ObservationIgnored private(set) var needs: ChargerNeeds?
     private(set) var stage = Stage.choosing
     /// The place picked from the list, shown on the map.
     private(set) var pin: NearbyPlace?
@@ -136,9 +138,9 @@ final class Nearby {
     func unpin() { pin = nil }
 
     func look(for ask: Ask, at now: Date) {
-        if stage == .asking, load == ask.load, target == ask.target { return }
+        if stage == .asking, load == ask.load, target == ask.target, needs == ask.needs { return }
         offer(on: ask.load)
-        target = ask.target
+        (target, needs) = (ask.target, ask.needs)
         stage = .asking
         work = Task { [weak self] in
             let found = await self?.find(ask, now)
@@ -295,8 +297,18 @@ extension DriveModel {
         nearby.look(
             for: Nearby.Ask(
                 target: target, load: route.info.load, lengthM: route.info.lengthM, fromM: along, end: end, key: key,
-                needs: target == .charging && settings.electricCar.on ? settings.electricCar.needs : nil),
+                needs: target == .charging ? chargerNeeds : nil),
             at: clock())
+    }
+
+    private var chargerNeeds: ChargerNeeds? { settings.electricCar.on ? settings.electricCar.needs : nil }
+
+    /// A list of chargers is of those the car can use.
+    func chargersWantedChanged() {
+        guard let shownNearby, shownNearby.target == .charging, shownNearby.stage != .choosing,
+            shownNearby.needs != chargerNeeds
+        else { return }
+        lookNearby(for: .charging)
     }
 
     /// The place picked and, for a car park, where the driver walks to.

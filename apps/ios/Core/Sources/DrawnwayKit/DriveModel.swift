@@ -132,6 +132,8 @@ public final class DriveModel {
 
     /// The road ahead was marked as closed, and a way around it is being looked for.
     var closing = false
+    /// Which trip this is, to tell what was asked for on one from the next on the same route.
+    @ObservationIgnored private(set) var trip = 0
     let ownAlerts: OwnAlerts
     @ObservationIgnored let weather: RouteWeather
     @ObservationIgnored private let finder: FloodFinder
@@ -668,6 +670,7 @@ public final class DriveModel {
         guard driving, let before = route, let here = drive?.position, let end = before.info.geometry.last else {
             return .noWay
         }
+        let trip = trip
         do {
             // Through the stops still ahead, and not those already made.
             let stops = before.info.stops.suffix(Int(drive?.stopsLeft ?? 0))
@@ -686,7 +689,7 @@ public final class DriveModel {
             // Stopped, and perhaps started again: that trip did not ask.
             guard !Task.isCancelled, let found, let way = found.first else { return .noWay }
             var done = false
-            await queued { done = await $0.follow(way, insteadOf: before) }
+            await queued { done = await $0.follow(way, insteadOf: before, on: trip) }
             if done {
                 let through = way.avoidedPlace.map { L("blocked_ways_through", $0) } ?? L("blocked_ways")
                 // Who started into a zone was told before.
@@ -734,8 +737,8 @@ public final class DriveModel {
     }
 
     /// Puts a route under the trip, unless the trip ended meanwhile.
-    private func follow(_ way: Way, insteadOf before: OpenRoute) async -> Bool {
-        func isUnderWay() -> Bool { driving && route?.info.load == before.info.load }
+    private func follow(_ way: Way, insteadOf before: OpenRoute, on trip: Int) async -> Bool {
+        func isUnderWay() -> Bool { driving && trip == self.trip && route?.info.load == before.info.load }
         guard isUnderWay(), let info = try? await Self.load(core, way.choice.gpx, reversed: false) else { return false }
         guard isUnderWay(), let update = try? core.followLoadedRoute(nowMs: now(), rerouted: true) else {
             await loadAgain()
@@ -898,6 +901,8 @@ public final class DriveModel {
         signalLost = false
         drive = nil
         self.simulated = simulated
+        trip += 1
+        closing = false
         driving = true
         tellTime()
         take(update)

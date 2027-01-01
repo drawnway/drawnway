@@ -135,6 +135,8 @@ public struct RootView<Map: View>: View {
     @State private var showsRoutes = false
     @State private var showsSettings = false
     @State private var showsNearby = false
+    @State private var showsDetails = false
+    @State private var joining: DriveModel.Joining?
     /// What the driver chose at the end of the tour seen from the settings.
     @State private var toured = TourEnd.home
     @State private var top = 0.0
@@ -162,7 +164,7 @@ public struct RootView<Map: View>: View {
             .onChange(of: model.due, initial: true) { openWaiting() }
             .onReceive(timeChanges) { _ in model.tellTime() }
             // The driver may be back from allowing the notices.
-            .onChange(of: phase) { if phase == .active { model.planned.remindAgain() } }
+            .onChange(of: phase) { if phase == .active { Task { await model.planned.remindAgain() } } }
     }
 
     @ViewBuilder private var content: some View {
@@ -207,6 +209,7 @@ public struct RootView<Map: View>: View {
         // Opened under another screen it would not be seen. This is called again when that one is gone.
         guard !covered else {
             (looking, showsPlaces, showsRoutes, showsSettings, showsNearby) = (nil, false, false, false, false)
+            (showsDetails, joining) = (false, nil)
             return
         }
         if model.route != nil || model.arrived != nil { asksToReplace = true } else { takeWaiting() }
@@ -256,6 +259,7 @@ public struct RootView<Map: View>: View {
         }
         .sheet(isPresented: $showsPlaces, onDismiss: openWaiting) { SavedPlacesSheet(model: model) }
         .sheet(isPresented: $showsNearby, onDismiss: openWaiting) { NearbySheet(model: model) }
+        .modifier(RouteSheets(model: model, showsDetails: $showsDetails, joining: $joining, closed: openWaiting))
         // What was drawn and saved, or is driven, is not to give way to what was asked for before it.
         .onChange(of: model.route?.info.load) { if model.drawer != nil { toured = .home } }
         .onChange(of: model.driving) { _, driving in if driving { toured = .home } }
@@ -311,7 +315,9 @@ public struct RootView<Map: View>: View {
     }
 
     /// Under another screen nothing more can be shown.
-    private var covered: Bool { looking != nil || showsPlaces || showsRoutes || showsSettings || showsNearby }
+    private var covered: Bool {
+        looking != nil || showsPlaces || showsRoutes || showsSettings || showsNearby || showsDetails || joining != nil
+    }
 
     private var cardsOver: some View {
         VStack(spacing: 10) {
@@ -468,7 +474,9 @@ public struct RootView<Map: View>: View {
                 showsNearby = true
             }
         } else if let route = model.route {
-            RoutePanel(model: model, route: route, addStop: { looking = .stop }, showNearby: showNearby)
+            RoutePanel(
+                model: model, route: route, addStop: { looking = .stop }, showNearby: showNearby,
+                showDetails: { showsDetails = true }, joining: $joining)
         } else {
             HomePanel(
                 model: model, whereTo: { looking = .go }, openFile: { picking = true },

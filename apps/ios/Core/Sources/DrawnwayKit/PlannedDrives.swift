@@ -42,6 +42,8 @@ protocol Reminding: AnyObject {
     var opened: (UUID) -> Void { get set }
     /// Whether the driver lets the app tell them. Asks once.
     func ask() async -> Bool
+    /// The same, without asking.
+    func isAllowed() async -> Bool
     func set(_ plan: PlannedDrive, now: Date)
     func cancel(_ id: UUID)
 }
@@ -59,6 +61,8 @@ final class PlannedDrives {
     @ObservationIgnored private let file: PrivateFile
     @ObservationIgnored let reminders: any Reminding
     @ObservationIgnored var clock: () -> Date = { Date() }
+    /// The plans made while notices were not allowed: the time of theirs may have come since.
+    @ObservationIgnored private var untold: Set<UUID> = []
 
     init(folder: URL, reminders: any Reminding) {
         file = PrivateFile(folder: folder, name: "planned.json")
@@ -70,7 +74,7 @@ final class PlannedDrives {
         switch file.read(as: { try JSONDecoder().decode([PlannedDrive].self, from: $0) }) {
         case .read(let plans):
             all = PlannedDrive.current(plans, now: clock())
-            remindAgain()
+            remind()
         case .none: break
         case .damaged: return false
         }
@@ -78,20 +82,29 @@ final class PlannedDrives {
     }
 
     /// Sets the notices still to come once more: those asked for while they were not allowed were dropped.
-    func remindAgain() {
+    func remindAgain() async {
+        guard await reminders.isAllowed() else { return }
+        remind()
+    }
+
+    private func remind() {
         let now = clock()
         for plan in all where plan.leaveAt.addingTimeInterval(-PlannedDrive.noticeLead) > now {
             reminders.set(plan, now: now)
         }
+        // One whose time has come was told already, unless it could not be.
+        for plan in all where untold.contains(plan.id) && plan.leaveAt > now { reminders.set(plan, now: now) }
+        untold = []
     }
 
     /// Keeps a plan and sets its notice.
-    func add(_ plan: PlannedDrive) throws(PlanTrouble) {
+    func add(_ plan: PlannedDrive, told: Bool = true) throws(PlanTrouble) {
         let now = clock()
         guard plan.leaveAt > now else { throw .passed }
         let others = PlannedDrive.current(all.filter { $0.id != plan.id }, now: now)
         guard others.count < Self.most else { throw .notKept }
         do { try write(PlannedDrive.current(others + [plan], now: now)) } catch { throw .notKept }
+        if !told { untold.insert(plan.id) }
         reminders.set(plan, now: now)
     }
 
@@ -121,6 +134,8 @@ final class PhoneReminders: NSObject, Reminding, UNUserNotificationCenterDelegat
         // Before the app has started, or the notice that opened it is not handed over.
         center.delegate = self
     }
+
+    func isAllowed() async -> Bool { await center.notificationSettings().authorizationStatus == .authorized }
 
     func ask() async -> Bool { (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false }
 

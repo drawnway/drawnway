@@ -321,6 +321,8 @@ final class Planner {
                     } else if met.floods?.isEmpty == false, let driest = counted.first {
                         // Nobody knows what floods on the new ones: the one that was driest stays ahead of them.
                         best = [driest] + best.filter { $0.choice != driest.choice }
+                        // Nor what is known of those looked at before.
+                        best = best.map { route in counted.first { $0.choice == route.choice } ?? route }
                     }
                 }
                 try Task.checkCancellation()

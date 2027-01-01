@@ -56,7 +56,9 @@ enum Costs {
     }
 
     /// As the driver reads it: in the money of the country the phone is set to.
-    static func shown(_ amount: Decimal) -> String {
+    static func shown(_ amount: Decimal) -> String { shown(amount, in: currency) }
+
+    static func shown(_ amount: Decimal, in currency: String?) -> String {
         guard let currency else { return rounded(amount, 2).formatted(.number.precision(.fractionLength(2))) }
         return amount.formatted(.currency(code: currency))
     }
@@ -218,8 +220,8 @@ struct TripMonth: Equatable {
     let trips: Int
     let meters: Double
     let seconds: Double
-    /// By the price of the day of each trip. Nothing when none of them had one.
-    let cost: Decimal?
+    /// By the price of the day of each trip, one of each money. None when none of them had one.
+    let costs: [Spent]
 
     /// The months with trips, the latest first.
     static func of(_ trips: [TripEntry], calendar: Calendar = .current) -> [TripMonth] {
@@ -229,8 +231,19 @@ struct TripMonth: Equatable {
             .map { month, driven in
                 TripMonth(
                     month: month, trips: driven.count, meters: driven.reduce(0) { $0 + $1.distanceM },
-                    seconds: driven.reduce(0) { $0 + $1.durationS }, cost: TripEntry.cost(of: driven))
+                    seconds: driven.reduce(0) { $0 + $1.durationS }, costs: TripEntry.costs(of: driven))
             }
+    }
+}
+
+/// What was spent, in one money.
+struct Spent: Equatable {
+    var amount: Decimal
+    /// Nothing when the phone names no country.
+    let currency: String?
+
+    static func written(_ sums: [Spent]) -> String? {
+        sums.isEmpty ? nil : sums.map { Costs.shown($0.amount, in: $0.currency) }.joined(separator: " + ")
     }
 }
 
@@ -238,9 +251,17 @@ extension TripEntry {
     /// By the price of its day. Nothing when none was typed then.
     var cost: Decimal? { costPerKmMicros.map { Costs.of(meters: distanceM, perKm: $0) } }
 
-    static func cost(of trips: [TripEntry]) -> Decimal? {
-        let costs = trips.compactMap(\.cost)
-        return costs.isEmpty ? nil : costs.reduce(0, +)
+    var spent: Spent? { cost.map { Spent(amount: $0, currency: currency ?? Costs.currency) } }
+
+    /// Two moneys make no sum.
+    static func costs(of trips: [TripEntry]) -> [Spent] {
+        trips.compactMap(\.spent).reduce(into: []) { sums, one in
+            if let at = sums.firstIndex(where: { $0.currency == one.currency }) {
+                sums[at].amount += one.amount
+            } else {
+                sums.append(one)
+            }
+        }
     }
 }
 
@@ -269,7 +290,8 @@ extension DriveModel {
 
     /// The whole cost of the route in one money, or nothing while a part of it is not known.
     var wholeCost: TollSum? {
-        guard let cost, tolls != nil, cost.unpriced == 0, cost.sums.count == 1, let sum = cost.sums.first,
+        guard let cost, settings.aKilometer != nil, tolls != nil, cost.unpriced == 0, cost.sums.count == 1,
+            let sum = cost.sums.first,
             sum.amount > 0
         else { return nil }
         return sum

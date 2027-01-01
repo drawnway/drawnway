@@ -278,6 +278,30 @@ struct PlannerTests {
         #expect(await services.asked.count == 1)
     }
 
+    @Test func closingTheSearchLeavesTheRoutesJustAskedFor() async throws {
+        let services = Services()
+        let planner = Planner(service: services.service)
+        planner.text = "museum"
+        await planner.search(near: nil)
+        let place = try #require(planner.found?.first)
+        // A second search that does not end at once when it is cancelled.
+        let (ends, end) = AsyncStream.makeStream(of: Void.self)
+        await services.before { _ in await Task.detached { for await _ in ends { break } }.value }
+        let search = Task { await planner.search(near: nil) }
+        while !planner.searching { try await Task.sleep(for: .milliseconds(1)) }
+        let routes = Task {
+            await planner.routes(
+                from: Point(lat: 48.85, lng: 2.35), to: place, options: Settings(store: .standard).routeOptions)
+        }
+        await Task.yield()
+        planner.forgetSearch()
+        await services.before(nil)
+        end.yield()
+        await search.value
+        await routes.value
+        #expect(planner.ways.count == 2)
+    }
+
     @Test func questionsAtOnceWaitForEachOther() async throws {
         let services = Services()
         let service = RoadService(between: 0.1) { try await services.answer($0) }

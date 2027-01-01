@@ -184,7 +184,6 @@ struct CostTests {
 
     @Test func whatWasLookedUpForOneComparisonIsNotOfTheNext() async throws {
         let held = Gate()
-        await held.close()
         let settings = corner.settings
         (settings.unlitCounts, settings.lookups) = (false, true)
         let service = RoadService(between: 0) { _ in
@@ -194,6 +193,9 @@ struct CostTests {
         let model = try corner.model(settings, service: service)
         await model.open(file: try corner.file("near", meters: 1000))
         await model.open(file: try corner.file("far", meters: 2000))
+        // What is asked of an open route is not what is waited for.
+        await model.rules.ended()
+        await held.close()
         await model.compare(model.routes[0], with: model.routes[1])
         let late = Task { await model.lookUpCompared() }
         try await held.waited(1)

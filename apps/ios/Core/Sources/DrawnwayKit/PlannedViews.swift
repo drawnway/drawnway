@@ -65,12 +65,14 @@ struct PlanForm: View {
     let done: () -> Void
     @State private var arrives = true
     @State private var time = Date(timeIntervalSinceNow: 3600)
-    @State private var minutes: Int?
+    @State private var typed = ""
     @State private var trouble: PlanTrouble?
     /// It is kept, and the phone will not tell of it: notices are off.
     @State private var silent = false
     @State private var saving = false
     @Environment(\.openURL) private var openURL
+
+    private var minutes: Int? { Int(typed.trimmingCharacters(in: .whitespaces)) }
 
     /// Nothing when it is still to be typed. Only a time to arrive needs it.
     private var driveS: TimeInterval? {
@@ -92,7 +94,7 @@ struct PlanForm: View {
                     displayedComponents: [.date, .hourAndMinute])
                 if arrives {
                     FieldRow(text: L("planned_minutes")) {
-                        TextField(L("planned_minutes"), value: $minutes, format: .number)
+                        TextField(L("planned_minutes"), text: $typed)
                             #if os(iOS)
                                 .keyboardType(.numberPad)
                             #endif
@@ -119,7 +121,7 @@ struct PlanForm: View {
         .task {
             let found = await model.driveTime(to: target)
             // What was typed meanwhile stays.
-            if let found, minutes == nil { minutes = max(Int(found / 60), 1) }
+            if let found, typed.isEmpty { typed = String(max(Int(found / 60), 1)) }
         }
         .alert(L("planned_no_notice"), isPresented: $silent) {
             #if os(iOS)

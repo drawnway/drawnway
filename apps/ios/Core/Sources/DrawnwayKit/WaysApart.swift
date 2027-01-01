@@ -128,6 +128,7 @@ extension MoreWays {
 
     /// The zones the routes enter. Nothing when the map could not be asked.
     private func zones(on routes: [Counted], among places: [Point]) async throws -> [EmissionZone]? {
+        guard await now()?.mayAsk == true else { return nil }
         let files = routes.map(\.choice.gpx)
         guard let query = (try? emissionZonesQuery(routes: files)) ?? nil else { return nil }
         do {
@@ -210,9 +211,10 @@ extension MoreWays {
                 line: route.choice.line, seconds: route.choice.timeS > 0 ? route.choice.timeS : nil,
                 lengthM: route.choice.lengthM)
         }
+        guard let now = await now(), now.mayAsk else { return nil }
         let (answers, give) = AsyncStream.makeStream(of: [WayFloods]?.self, bufferingPolicy: .bufferingOldest(1))
         Task {
-            give.yield(await finder.on(ways, places: apart.places))
+            give.yield(await finder.on(ways, places: now.places))
             give.finish()
         }
         let clock = Task {

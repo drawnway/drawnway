@@ -116,7 +116,7 @@ final class RoadRules {
             // One after the other: the prices set last are the ones the core is to end with.
             await before?.value
             guard !Task.isCancelled else { return }
-            if let found, found.load == load { _ = await self?.take(load, found.answer) }
+            if let found, found.load == load { await self?.priceAgain(found) }
             guard !Task.isCancelled, let passes, passes.load == load else { return }
             let tolls = await Task.detached {
                 try? tollsAlong(line: passes.line, answer: passes.answer, own: own)
@@ -157,14 +157,25 @@ final class RoadRules {
         return false
     }
 
+    private func priceAgain(_ old: (load: UInt64, answer: Data, tolls: Tolls)) async {
+        guard let tolls = await tellCore(old.load, old.answer), !Task.isCancelled, found?.load == old.load else {
+            // Another route was looked up meanwhile: what is known of it stays.
+            return
+        }
+        found = (old.load, old.answer, tolls)
+    }
+
     private func take(_ load: UInt64, _ answer: Data) async -> Bool {
-        let (core, own, now) = (core, paid(), now())
-        let read = await Task.detached {
-            try? core.setRoadRules(load: load, answer: answer, own: own, nowMs: now)
-        }.value
-        guard let read else { return false }
-        if !Task.isCancelled { found = (load, answer, read.tolls) }
+        guard let tolls = await tellCore(load, answer) else { return false }
+        if !Task.isCancelled { found = (load, answer, tolls) }
         return true
+    }
+
+    private func tellCore(_ load: UInt64, _ answer: Data) async -> Tolls? {
+        let (core, own, now) = (core, paid(), now())
+        return await Task.detached {
+            try? core.setRoadRules(load: load, answer: answer, own: own, nowMs: now).tolls
+        }.value
     }
 
     private static func kept(_ file: URL) -> (answer: Data, fresh: Bool)? {

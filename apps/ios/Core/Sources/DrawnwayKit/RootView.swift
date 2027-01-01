@@ -166,7 +166,10 @@ public struct RootView<Map: View>: View {
             .onChange(of: model.due, initial: true) { openWaiting() }
             .onReceive(timeChanges) { _ in model.tellTime() }
             // The driver may be back from allowing the notices.
-            .onChange(of: phase) { if phase == .active { Task { await model.planned.remindAgain() } } }
+            .onChange(of: phase) {
+                if phase == .active { Task { await model.planned.remindAgain() } }
+                if phase == .background { model.sendChanges() }
+            }
     }
 
     @ViewBuilder private var content: some View {

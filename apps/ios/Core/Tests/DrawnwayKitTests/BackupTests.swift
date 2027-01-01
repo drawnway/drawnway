@@ -10,7 +10,7 @@ struct BackupTests {
     private let here = Corner()
     private let there = Corner()
     /// The key of the sealed file, whose bytes count from 0 to 31.
-    private static let code = "000G 40R4 0M30 E209 185G R38E 1W81 24GK 2GAH C5RR 34D1 P70X 3RFG CC6W"
+    static let code = "000G 40R4 0M30 E209 185G R38E 1W81 24GK 2GAH C5RR 34D1 P70X 3RFG CC6W"
     private static let crossing = Point(lat: 48.88, lng: 2.31)
 
     /// What the Android app made and encrypted.

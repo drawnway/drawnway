@@ -44,7 +44,7 @@ private struct BesideRoute: Codable {
     let beside: Beside
 }
 
-struct MadeBackup {
+struct MadeBackup: Sendable {
     let bytes: Data
     /// Whether all the routes and voices found room.
     let whole: Bool

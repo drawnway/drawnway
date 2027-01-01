@@ -302,7 +302,7 @@ actor RoadService {
     }
 
     /// Says which app is asking, as the services require.
-    private static let agent: String = {
+    static let agent: String = {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
         return "Drawnway/\(version) (app.drawnway; iOS)"
     }()

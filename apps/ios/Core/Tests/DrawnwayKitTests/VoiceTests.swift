@@ -258,6 +258,17 @@ private func tone(_ count: Int, _ level: Int16 = 5_000) -> [Int16] { [Int16](rep
         #expect(!commands.shown && commands.taken() == nil)
     }
 
+    @Test func whatIsSaidInATripThatEndsIsDropped() async {
+        let (commands, spoken) = commands([.all("pause")])
+        var driving = [true, false]
+        commands.setting = {
+            CommandSetting(
+                routes: [], driving: driving.count > 1 ? driving.removeFirst() : driving[0], hasRoute: true, trip: 1)
+        }
+        await commands.listen()
+        #expect(!commands.shown && commands.taken() == nil && spoken().isEmpty)
+    }
+
     @Test func whatWasAgreedToIsNotDoneToAnotherTrip() async {
         let (commands, _) = commands([.all("pause")])
         var trip = 1
@@ -456,8 +467,29 @@ private func tone(_ count: Int, _ level: Int16 = 5_000) -> [Int16] { [Int16](rep
         // Only a part of this one is recorded: the phone says it, if it has a voice that can.
         out.say("", language: "en", id: 2, recorded: Recorded(files: [URL(filePath: "/a")], whole: false))
         #expect(out.talking && clip.plays == 1)
-        while clip.plays < 2 { await Task.yield() }
-        #expect(asked.withLock { $0 } == 1)
+        for _ in 0..<1_000 where clip.plays < 2 { await Task.yield() }
+        #expect(clip.plays == 2 && asked.withLock { $0 } == 1)
+    }
+
+    /// Told after the turn it is of no use.
+    @Test func aSentenceDoesNotWaitLongForTheVoiceOfThePhone() async throws {
+        let out = VoiceOut()
+        let (clip, held) = (FakeClip(), Gate())
+        await held.close()
+        out.patience = .milliseconds(20)
+        out.open = { _ in clip }
+        out.find = { _, _ in
+            await held.pass()
+            return nil
+        }
+        out.say("", language: "en", id: 1, recorded: Recorded(files: [URL(filePath: "/a")], whole: false))
+        #expect(clip.plays == 0)
+        for _ in 0..<100 where clip.plays == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(clip.plays == 1)
+        // The voice that comes late says nothing a second time.
+        await held.open()
+        for _ in 0..<50 { await Task.yield() }
+        #expect(clip.plays == 1 && out.talking)
     }
 
     @Test func aSentenceStoppedWhileItsVoiceIsLookedForIsNotSaid() async throws {

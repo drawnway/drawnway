@@ -1001,6 +1001,7 @@ public final class DriveModel {
     func chooseVoice() {
         let pack = packs[settings.voice]
         voice.chosen = pack == nil ? settings.voice : nil
+        if !settings.muted { voice.prepare(language: language) }
         let speaks = pack.flatMap { coreLanguage($0.manifest.language) }
         guard speaks != clipLanguage else { return }
         clipLanguage = speaks

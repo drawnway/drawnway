@@ -480,9 +480,8 @@ final class DriveTests: XCTestCase {
         sleep(2)
         picture("30-route-enters-it")
 
-        // What was just told stands over the map, and is closed by a touch.
+        // What was just told stands over the map for a while.
         let told = app.buttons["Added to your avoided streets and areas"].firstMatch
-        if told.exists { told.tap() }
         XCTAssertTrue(told.waitForNonExistence(timeout: 10))
         // The panel has grown, and covers what was the middle of the map.
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).press(forDuration: 1.2)
@@ -610,7 +609,6 @@ final class DriveTests: XCTestCase {
                 speed: speed, timestamp: Date()))
     }
 
-    /// The sample trip, one place for each second of it.
     /// The line of the sample trip as a file of the driver: the sample itself is only simulated.
     private func openLineOfParis() throws {
         XCTAssertTrue(app.buttons["Where to?"].waitForExistence(timeout: 20))
@@ -626,6 +624,7 @@ final class DriveTests: XCTestCase {
             .appending(path: "../../android/app/src/main/assets/samples/paris.gpx").standardized
     }
 
+    /// The sample trip, one place for each second of it.
     private func sampleLine() throws -> [CLLocation] {
         let text = try String(contentsOf: sample, encoding: .utf8)
         let corners = text.matches(of: /<trkpt lat="([-0-9.]+)" lon="([-0-9.]+)"/).compactMap { found in

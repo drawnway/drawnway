@@ -12,9 +12,21 @@ extension AVAudioPlayer: Clip {}
 
 /// The voices of the phone. The system can take seconds to tell of them, and holds the thread meanwhile.
 enum PhoneVoices {
-    private static let queue = DispatchQueue(label: "app.drawnway.phone-voices", qos: .userInitiated)
+    private static let one = DispatchQueue(label: "app.drawnway.phone-voice", qos: .userInitiated)
+    private static let every = DispatchQueue(label: "app.drawnway.phone-voices", qos: .userInitiated)
 
-    static func read<Found: Sendable>(_ task: @escaping @Sendable () -> Found) async -> Found {
+    /// The one chosen, where it speaks the language, or the usual one of it.
+    static func find(_ chosen: String?, _ language: String) async -> AVSpeechSynthesisVoice? {
+        await read(on: one) {
+            let own = chosen.flatMap(AVSpeechSynthesisVoice.init(identifier:))
+            if let own, primaryLanguage(own.language) == primaryLanguage(language) { return own }
+            return AVSpeechSynthesisVoice(language: language)
+        }
+    }
+
+    private static func read<Found: Sendable>(
+        on queue: DispatchQueue, _ task: @escaping @Sendable () -> Found
+    ) async -> Found {
         await withCheckedContinuation { done in
             queue.async { done.resume(returning: task()) }
         }
@@ -22,7 +34,8 @@ enum PhoneVoices {
 
     /// Those that speak the language: the usual one first, and then those of its country.
     static func speaking(_ language: String) async -> (usual: String?, all: [AVSpeechSynthesisVoice]) {
-        await read {
+        // Guidance does not wait behind a page that lists them.
+        await read(on: every) {
             let usual = AVSpeechSynthesisVoice(language: language)
             func rank(_ voice: AVSpeechSynthesisVoice) -> Int {
                 if voice.identifier == usual?.identifier { return 0 }
@@ -68,14 +81,12 @@ final class VoiceOut: NSObject {
     var chosen: String?
     /// The microphone is on, and the sound of the phone is its own.
     var listens = false
-    /// Finds the voice of the phone: the one chosen, where it speaks the language, or the usual one of it.
-    var find: @Sendable (_ chosen: String?, _ language: String) async -> AVSpeechSynthesisVoice? = { chosen, language in
-        await PhoneVoices.read {
-            let own = chosen.flatMap(AVSpeechSynthesisVoice.init(identifier:))
-            if let own, primaryLanguage(own.language) == primaryLanguage(language) { return own }
-            return AVSpeechSynthesisVoice(language: language)
-        }
-    }
+    /// Finds the voice of the phone.
+    var find: @Sendable (_ chosen: String?, _ language: String) async -> AVSpeechSynthesisVoice? = PhoneVoices.find
+    /// Those found, by what was chosen and the language.
+    private var found: [[String?]: AVSpeechSynthesisVoice] = [:]
+    /// A turn told late is of no use: the phone then says it with the voice it takes by itself.
+    var patience = Duration.seconds(2)
     /// Opens a recording. `played` is then told of its end.
     lazy var open: (URL) throws -> any Clip = { [weak self] file in
         let player = try AVAudioPlayer(contentsOf: file)
@@ -180,19 +191,38 @@ final class VoiceOut: NSObject {
         let sentence = waiting.removeFirst()
         if let recorded = sentence.recorded, recorded.whole, play(recorded.files, of: sentence) { return }
         let number = begin(sentence)
+        if let voice = found[[chosen, sentence.language]] { return speak(sentence, number, with: voice) }
+        Task { speak(sentence, number, with: await voice(for: sentence.language)) }
         Task {
-            let voice = await find(chosen, sentence.language)
-            // Stopped meanwhile.
-            guard saying?.number == number else { return }
-            if voice == nil, let recorded = sentence.recorded, !recorded.whole, play(recorded.files, of: sentence) {
-                return
-            }
-            let spoken = AVSpeechUtterance(string: sentence.text)
-            spoken.voice = voice
-            begin(sentence, spoken: spoken)
-            session(active: true)
-            engine.speak(spoken)
+            try? await Task.sleep(for: patience)
+            speak(sentence, number, with: nil)
         }
+    }
+
+    /// Finds the voice before it is needed.
+    func prepare(language: String) {
+        guard found[[chosen, language]] == nil else { return }
+        Task { _ = await voice(for: language) }
+    }
+
+    private func voice(for language: String) async -> AVSpeechSynthesisVoice? {
+        let key = [chosen, language]
+        let voice = await find(chosen, language)
+        found[key] = voice
+        return voice
+    }
+
+    /// Nothing when the sentence was stopped, or is said already.
+    private func speak(_ sentence: Sentence, _ number: Int, with voice: AVSpeechSynthesisVoice?) {
+        guard saying?.number == number else { return }
+        if voice == nil, let recorded = sentence.recorded, !recorded.whole, play(recorded.files, of: sentence) {
+            return
+        }
+        let spoken = AVSpeechUtterance(string: sentence.text)
+        spoken.voice = voice
+        begin(sentence, spoken: spoken)
+        session(active: true)
+        engine.speak(spoken)
     }
 
     @discardableResult private func begin(
@@ -205,13 +235,14 @@ final class VoiceOut: NSObject {
 
     /// All the files are opened first: a sentence that stops halfway is worse than another voice.
     private func play(_ files: [URL], of sentence: Sentence) -> Bool {
+        // First: a player that is made ready takes the sound as it is set, and would stop the music.
+        session(active: true)
         let players = files.compactMap { try? open($0) }
         guard let first = players.first, players.count == files.count else {
             Self.log.error("A recorded voice could not be opened")
             return false
         }
         begin(sentence, players: players)
-        session(active: true)
         if first.play() { return true }
         saying = nil
         return false

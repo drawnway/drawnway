@@ -44,10 +44,13 @@ final class Commands {
         // The question stays up while its answer is listened for.
         if asked == nil { answer = nil }
         shown = true
-        let began = setting().trip
+        let began = setting()
         guard let text = await listening.listen(), shown else { return }
         let now = setting()
-        guard now.trip == began, asked == nil || began == about else { return close() }
+        // It was said of the trip under way, which another followed, or none.
+        guard now.trip == began.trip, now.driving || !began.driving, asked == nil || began.trip == about else {
+            return close()
+        }
         settle(
             heardCommand(
                 text: text, language: language, routes: now.routes, asked: asked, driving: now.driving,

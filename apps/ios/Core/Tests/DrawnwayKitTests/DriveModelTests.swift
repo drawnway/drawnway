@@ -27,7 +27,8 @@ private struct Corner {
     }
 
     @MainActor func model(
-        _ settings: Settings? = nil, roads: @escaping @Sendable (URL) async throws -> Data? = { _ in Data() }
+        _ settings: Settings? = nil, positions: (any PositionSource)? = nil,
+        roads: @escaping @Sendable (URL) async throws -> Data? = { _ in Data() }
     ) throws -> DriveModel {
         try DriveModel(
             settings: settings ?? self.settings,
@@ -36,8 +37,29 @@ private struct Corner {
             language: "en",
             // A second of a trip takes a thousandth of one.
             now: { clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1000 },
-            second: .milliseconds(1)
+            second: .milliseconds(1),
+            positions: positions ?? NoPositions()
         )
+    }
+}
+
+/// Positions that come only when a test gives one.
+@MainActor
+private final class NoPositions: PositionSource {
+    let access: LocationAccess
+    private(set) var stopped = false
+    private var onFix: ((LocationFix) -> Void)?
+
+    init(_ access: LocationAccess = .allowed) { self.access = access }
+
+    func ask() async -> LocationAccess { access }
+    func start(_ onFix: @escaping (LocationFix) -> Void) { self.onFix = onFix }
+    func stop() { stopped = true }
+
+    func give(_ place: Point) {
+        let now = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1000
+        onFix?(
+            LocationFix(lat: place.lat, lng: place.lng, accuracyM: 5, speedMps: 10, bearingDeg: 0, timeMs: now))
     }
 }
 
@@ -178,13 +200,76 @@ struct DriveModelTests {
         let settings = corner.settings
         let model = try corner.model(settings)
         await model.open(file: try corner.file())
-        settings.underway = model.route?.kept?.id
+        settings.underway = Underway(route: try #require(model.route?.kept?.id), reversed: true)
 
         let later = try corner.model(settings)
         await later.start()
         #expect(later.unfinished?.name == "drive")
         later.letUnfinishedGo()
         #expect(settings.underway == nil)
+    }
+
+    @Test func aTripGoneOnWithKeepsItsDirection() async throws {
+        let settings = corner.settings
+        let model = try corner.model(settings)
+        await model.open(file: try corner.file())
+        await model.turnAround()
+        await model.go()
+        #expect(model.driving)
+        // The system closes the app here: nothing is told to it.
+
+        let later = try corner.model(settings)
+        await later.start()
+        await later.goOn()
+        #expect(later.driving)
+        #expect(later.route?.reversed == true)
+    }
+
+    @Test func aSimulationDoesNotLoseTheUnfinishedTrip() async throws {
+        let settings = corner.settings
+        let model = try corner.model(settings)
+        await model.open(file: try corner.file())
+        settings.underway = Underway(route: try #require(model.route?.kept?.id), reversed: false)
+        model.simulate()
+        model.stop()
+        #expect(settings.underway != nil)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func routesOpenedTogetherLeaveTheCoreWithTheOneShown() async throws {
+        let model = try corner.model()
+        // The first takes far longer to read than the second.
+        let large = try corner.file("large", meters: 2_000_000)
+        let small = try corner.file("small")
+        async let first: Void = model.open(file: large)
+        async let second: Void = model.open(file: small)
+        _ = await (first, second)
+        let shown = try #require(model.route)
+        #expect(shown.name == "small")
+        model.simulate()
+        while model.drive == nil { try await Task.sleep(for: .milliseconds(1)) }
+        let left = try #require(model.drive?.remainingM)
+        #expect(left <= shown.info.lengthM + 1 && left > shown.info.lengthM - 2000)
+        model.stop()
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aTripWithNoMorePositionsSaysSo() async throws {
+        let positions = NoPositions()
+        let model = try corner.model(positions: positions)
+        await model.open(file: try corner.file())
+        await model.go()
+        positions.give(Point(lat: 48.85, lng: 2.35))
+        while !model.signalLost { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(model.driving)
+        model.stop()
+        #expect(positions.stopped)
+    }
+
+    @Test func aRefusedLocationStartsNoTrip() async throws {
+        let model = try corner.model(positions: NoPositions(.refused))
+        await model.open(file: try corner.file())
+        await model.go()
+        #expect(!model.driving && model.needsSettings)
+        #expect(model.problem == L("location_blocked"))
     }
 }
 

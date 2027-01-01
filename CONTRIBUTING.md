@@ -50,19 +50,24 @@ its first steps once before. It needs [Maestro](https://docs.maestro.dev), and C
 tools/run_trip.sh
 ```
 
-For the Swift side of the core, on a Mac with Apple silicon, from `apps/ios/`. Xcode is not needed for this:
+For the iPhone app, on a Mac with Apple silicon and Xcode 26 or later, from `apps/ios/`:
 
 ```sh
-tools/build_core.sh aarch64-apple-darwin
+tools/build_core.sh aarch64-apple-darwin aarch64-apple-ios-sim
 swift test --package-path Core
+open Drawnway.xcodeproj
 ```
+
+The script builds the Rust core, and brings in the texts and map styles of the Android app: a text is
+written once, in `apps/android`. Run it again after changing any of them. Almost all of the app is in the
+`DrawnwayKit` package, which runs on the Mac too. `App/` has the map and the start of the app.
 
 ## CI
 
 One workflow, `CI`, runs on every pull request and on pushes to `main`. Its jobs run in parallel:
 format and lint, test, MSRV check (the `rust-version` in `core/Cargo.toml`), Android build (app and
-unit tests, for one ABI), Android lint (with ktlint and detekt), iOS core (a trip in the iPhone
-simulator), licenses and advisories, dependency
+unit tests, for one ABI), Android lint (with ktlint and detekt), iOS (the Swift tests and a build for a
+phone, and in parallel a trip on the screens of the iPhone simulator, with its pictures kept for a week), licenses and advisories, dependency
 review (pull requests only) and workflow lint (actionlint and zizmor).
 The `CI gate` job passes only when all of them pass, so it is the one check to require.
 

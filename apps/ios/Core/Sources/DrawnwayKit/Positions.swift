@@ -7,13 +7,23 @@ enum TripClock {
     static func nowMs() -> UInt64 { clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1_000_000 }
 }
 
+enum LocationAccess {
+    case notAsked, refused, approximate, allowed
+}
+
+/// Where positions come from: the phone, or a test.
+@MainActor
+protocol PositionSource: AnyObject {
+    var access: LocationAccess { get }
+    /// Asks for the location if it was never asked, and waits for the answer.
+    func ask() async -> LocationAccess
+    func start(_ onFix: @escaping (LocationFix) -> Void)
+    func stop()
+}
+
 /// Where the phone is, one reading a second, also with the screen locked.
 @MainActor
-final class Positions: NSObject {
-    enum Access {
-        case notAsked, refused, approximate, allowed
-    }
-
+final class Positions: NSObject, PositionSource {
     private let manager = CLLocationManager()
     private var onFix: ((LocationFix) -> Void)?
     private var answered: [CheckedContinuation<Void, Never>] = []
@@ -26,7 +36,7 @@ final class Positions: NSObject {
         manager.pausesLocationUpdatesAutomatically = false
     }
 
-    var access: Access {
+    var access: LocationAccess {
         switch manager.authorizationStatus {
         case .notDetermined: .notAsked
         case .denied, .restricted: .refused
@@ -34,8 +44,7 @@ final class Positions: NSObject {
         }
     }
 
-    /// Asks for the location if it was never asked, and waits for the answer.
-    func ask() async -> Access {
+    func ask() async -> LocationAccess {
         if access == .notAsked {
             await withCheckedContinuation { answer in
                 answered.append(answer)

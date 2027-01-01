@@ -104,6 +104,8 @@ final class MapBox: UIView {
 
     // MARK: Camera
 
+    private var leading: Double { scene.coveredLeading > 0 ? scene.coveredLeading + safeAreaInsets.left + 12 : 0 }
+
     /// The whole route between what covers the map.
     private func frameRoute() {
         guard scene.drive == nil, let route = scene.route, route.geometry.count > 1, bounds.height > 0 else { return }
@@ -112,7 +114,12 @@ final class MapBox: UIView {
         framedSize = bounds.size
         var points = route.geometry.map(\.coordinate)
         let edges = UIEdgeInsets(
-            top: safeAreaInsets.top + 32, left: 32, bottom: scene.coveredBottom + safeAreaInsets.bottom + 72, right: 32)
+            top: safeAreaInsets.top + 32, left: leading + 32, bottom: scene.coveredBottom + safeAreaInsets.bottom + 72,
+            right: 32)
+        // The last trip may have left it tilted.
+        let flat = map.camera
+        flat.pitch = 0
+        map.camera = flat
         map.setVisibleCoordinates(
             &points, count: UInt(points.count), edgePadding: edges, direction: 0, duration: 0,
             animationTimingFunction: nil, completionHandler: nil)
@@ -124,14 +131,16 @@ final class MapBox: UIView {
         drawVehicle()
         guard following, bounds.height > 0 else { return }
 
-        let free = bounds.height - scene.coveredTop - scene.coveredBottom - safeAreaInsets.top - safeAreaInsets.bottom
+        let covered = scene.coveredTop + scene.coveredBottom + safeAreaInsets.top + safeAreaInsets.bottom
+        // However large the cards are, the vehicle stays in sight.
+        let free = max(bounds.height - covered, Self.vehicleSize)
         // Most of the free map is for what comes ahead.
         let y = safeAreaInsets.top + scene.coveredTop + free * (scene.northUp ? 0.5 : 0.72)
         let down = 2 * y - bounds.height
-        let edges = UIEdgeInsets(top: max(0, down), left: 0, bottom: max(0, -down), right: 0)
+        let edges = UIEdgeInsets(top: max(0, down), left: leading, bottom: max(0, -down), right: 0)
         let bearing = drive.ahead?.bearingDeg ?? drive.bearingDeg
         vehicle.bounds.size = CGSize(width: Self.vehicleSize, height: Self.vehicleSize)
-        vehicle.center = CGPoint(x: bounds.midX, y: y)
+        vehicle.center = CGPoint(x: (bounds.width + leading) / 2, y: y)
         vehicle.transform = CGAffineTransform(rotationAngle: scene.northUp ? bearing * .pi / 180 : 0)
 
         let pace = min(max((drive.speedKph - Self.slowest) / (Self.fastest - Self.slowest), 0), 1)

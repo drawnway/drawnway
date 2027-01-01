@@ -22,7 +22,9 @@ public final class DriveModel {
     /// The trip is a simulation of the open route.
     private(set) var simulated = false
     public private(set) var driving = false
-    private(set) var loading = false
+    /// How many routes are being opened or wait for their turn.
+    private var opens = 0
+    var loading: Bool { opens > 0 }
     private(set) var paused = false
     private(set) var signalLost = false
     private(set) var arrived: TripTotals?
@@ -41,16 +43,15 @@ public final class DriveModel {
     @ObservationIgnored private let core: Core
     @ObservationIgnored private let shelf: RouteShelf
     @ObservationIgnored private let roadside: Roadside
-    @ObservationIgnored private let positions = Positions()
+    @ObservationIgnored private let positions: any PositionSource
     @ObservationIgnored private let voice = VoiceOut()
     @ObservationIgnored private let now: () -> UInt64
-    /// How long a second of a simulation takes.
+    /// How long a second of the clock takes: one, except in a test.
     @ObservationIgnored private let second: Duration
     @ObservationIgnored private var wake: Task<Void, Never>?
     @ObservationIgnored private var rehearsing: Task<Void, Never>?
     @ObservationIgnored private var marking: Task<Void, Never>?
-    /// Which opening of a route is the last one: an older one that ends later changes nothing.
-    @ObservationIgnored private var opening = 0
+    @ObservationIgnored private var lastOpen: Task<Void, Never>?
 
     private static let log = Logger(subsystem: "app.drawnway", category: "drive")
     private static let simulatedMps = 14.0
@@ -70,13 +71,15 @@ public final class DriveModel {
         roadside: Roadside,
         language: String = shownLanguage,
         now: @escaping () -> UInt64 = TripClock.nowMs,
-        second: Duration = .seconds(1)
+        second: Duration = .seconds(1),
+        positions: (any PositionSource)? = nil
     ) throws {
         self.settings = settings
         self.shelf = shelf
         self.roadside = roadside
         self.now = now
         self.second = second
+        self.positions = positions ?? Positions()
         core = try Core(languageTag: language)
         voice.finished = { [weak self] id, said in
             guard let self else { return }
@@ -91,30 +94,32 @@ public final class DriveModel {
     public func start() async {
         locationAllowed = positions.access == .allowed || positions.access == .approximate
         await refresh()
-        if let id = settings.underway { unfinished = routes.first { $0.id == id } }
+        if let trip = settings.underway { unfinished = routes.first { $0.id == trip.route } }
         if unfinished == nil { settings.underway = nil }
     }
 
     /// Opens a file the driver picked or another app handed over.
     public func open(file: URL) async {
-        guard !driving else { return }
-        let ours = file.startAccessingSecurityScopedResource()
-        defer { if ours { file.stopAccessingSecurityScopedResource() } }
-        do {
-            let bytes = try await Self.read(file)
-            await open(bytes, name: file.deletingPathExtension().lastPathComponent, kept: nil)
-        } catch let error as CoreError {
-            problem = error.text
-        } catch {
-            problem = L("error_bad_file")
+        await inTurn { model in
+            do {
+                let bytes = try await Self.read(file)
+                await model.load(bytes, name: file.deletingPathExtension().lastPathComponent)
+            } catch let error as CoreError {
+                model.problem = error.text
+            } catch {
+                model.problem = L("error_bad_file")
+            }
         }
     }
 
     func open(_ kept: KeptRoute, reversed: Bool = false) async {
-        do {
-            await open(try await shelf.file(of: kept.id), name: kept.name, kept: kept, reversed: reversed)
-        } catch {
-            problem = L("error_library")
+        await inTurn { model in
+            do {
+                let bytes = try await model.shelf.file(of: kept.id)
+                await model.load(bytes, name: kept.name, kept: kept, reversed: reversed)
+            } catch {
+                model.problem = L("error_library")
+            }
         }
     }
 
@@ -126,19 +131,29 @@ public final class DriveModel {
 
     func openSample() async {
         guard let file = SharedFiles.sample("paris"), let bytes = try? Data(contentsOf: file) else { return }
-        await open(bytes, name: L("sample_trip"), kept: nil, keeps: false)
+        await inTurn { await $0.load(bytes, name: L("sample_trip"), keeps: false) }
     }
 
-    private func open(
-        _ bytes: Data, name: String, kept: KeptRoute?, reversed: Bool = false, keeps: Bool = true
+    /// Routes are opened one after the other, each to its end. The core holds the route it read last,
+    /// so that has to be the one on the screen: a trip on another line would be the worst of errors.
+    private func inTurn(_ work: @escaping @MainActor (DriveModel) async -> Void) async {
+        guard !driving else { return }
+        opens += 1
+        defer { opens -= 1 }
+        let before = lastOpen
+        let mine = Task {
+            await before?.value
+            await work(self)
+        }
+        lastOpen = mine
+        await mine.value
+    }
+
+    private func load(
+        _ bytes: Data, name: String, kept: KeptRoute? = nil, reversed: Bool = false, keeps: Bool = true
     ) async {
-        opening += 1
-        let mine = opening
-        loading = true
-        defer { if mine == opening { loading = false } }
         do {
             let info = try await Self.load(core, bytes, reversed: reversed)
-            guard mine == opening, !driving else { return }
             let called = info.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let title = kept?.name ?? (called.isEmpty ? name : called)
             var entry = kept
@@ -147,20 +162,18 @@ public final class DriveModel {
                 if entry == nil { problem = L("error_route_not_kept") }
                 await refresh()
             }
-            guard mine == opening, !driving else { return }
             arrived = nil
             route = OpenRoute(kept: entry, name: entry?.name ?? title, reversed: reversed, info: info)
             findMarks(info.load)
         } catch let error as CoreError {
-            if mine == opening { problem = error.text }
+            problem = error.text
         } catch {
-            if mine == opening { problem = L("error_generic") }
+            problem = L("error_generic")
         }
     }
 
     func closeRoute() {
         guard !driving else { return }
-        opening += 1
         marking?.cancel()
         route = nil
         marks = nil
@@ -187,6 +200,7 @@ public final class DriveModel {
         do {
             try await shelf.delete(kept.id)
             if route?.kept?.id == kept.id { closeRoute() }
+            if unfinished?.id == kept.id { letUnfinishedGo() }
         } catch {
             problem = L("error_library")
         }
@@ -195,7 +209,8 @@ public final class DriveModel {
 
     /// The route as GPX, whatever file it came from.
     func gpx(of kept: KeptRoute) async throws -> Data {
-        try routeAsGpx(bytes: try await shelf.file(of: kept.id))
+        let bytes = try await shelf.file(of: kept.id)
+        return try await Task.detached { try routeAsGpx(bytes: bytes) }.value
     }
 
     private func refresh() async {
@@ -213,11 +228,11 @@ public final class DriveModel {
         guard !driving, !loading, let route else { return }
         guard await mayLocate() else { return }
         // The question can stay open long enough for something else to happen.
-        guard !driving, self.route == route else { return }
+        guard !driving, !loading, self.route == route else { return }
         do {
             let first = takingUp ? try core.takeUpTrip(nowMs: now()) : try core.startTrip(nowMs: now())
             begin(first, simulated: false)
-            settings.underway = route.kept?.id
+            settings.underway = route.kept.map { Underway(route: $0.id, reversed: route.reversed) }
             positions.start { [weak self] in self?.took($0) }
         } catch {
             problem = L("error_navigation_start")
@@ -269,9 +284,10 @@ public final class DriveModel {
     }
 
     func goOn() async {
-        guard let kept = unfinished else { return }
+        guard let kept = unfinished, let trip = settings.underway else { return }
         unfinished = nil
-        await open(kept)
+        await open(kept, reversed: trip.reversed)
+        guard route?.kept?.id == kept.id else { return }
         await go(takingUp: true)
     }
 
@@ -298,19 +314,25 @@ public final class DriveModel {
         drive = nil
         self.simulated = simulated
         driving = true
+        tellTime()
+        take(update)
+    }
+
+    /// Tells the core the time of day, by which roads close. Also when the phone changes it.
+    func tellTime() {
         let zone = TimeZone.current.secondsFromGMT() / 60
         take(
             core.setClock(
                 unixMs: Int64(Date().timeIntervalSince1970 * 1000), utcOffsetMin: Int16(zone), nowMs: now()))
-        take(update)
     }
 
     private func end() {
+        // A simulation is not the trip that was left unfinished.
+        if !simulated { settings.underway = nil }
         driving = false
         drive = nil
         paused = false
         signalLost = false
-        settings.underway = nil
         wake?.cancel()
         rehearsing?.cancel()
         positions.stop()
@@ -357,8 +379,9 @@ public final class DriveModel {
         guard let wakeAtMs else { return }
         let current = now()
         let left = wakeAtMs > current ? wakeAtMs - current : 0
+        let pause = second * (Double(left) / 1000)
         wake = Task { [weak self] in
-            do { try await Task.sleep(for: .milliseconds(left)) } catch { return }
+            do { try await Task.sleep(for: pause) } catch { return }
             guard let self, driving else { return }
             take(core.tick(nowMs: now()))
         }
@@ -374,8 +397,19 @@ public final class DriveModel {
         marking = Task { [weak self] in
             for _ in 0..<Self.marksTries {
                 guard let (files, complete) = await self?.roadside.files(tiles), !Task.isCancelled else { return }
-                if let self, !files.isEmpty {
-                    marks = try? core.setRoadTiles(load: load, files: files, nowMs: now())
+                if !files.isEmpty {
+                    do {
+                        guard let core = self?.core, let at = self?.now() else { return }
+                        let found = try await Self.mark(core, load, files, at)
+                        guard let self, !Task.isCancelled, route?.info.load == load else { return }
+                        marks = found
+                    } catch CoreError.BadRouteFile {
+                        Self.log.error("A file of the roads could not be read")
+                        await self?.roadside.forget(tiles)
+                    } catch {
+                        // Another route was loaded since: it looks for its own.
+                        return
+                    }
                 }
                 if complete { return }
                 do { try await Task.sleep(for: Self.marksAgain) } catch { return }
@@ -391,14 +425,39 @@ public final class DriveModel {
 
     // MARK: Off the main thread
 
+    /// Reads a file that may be another app's, or still in the cloud. Waiting for it blocks a thread,
+    /// so it has one of its own. A copy the system made for this app alone is removed afterwards.
     nonisolated private static func read(_ file: URL) async throws -> Data {
-        try await Task.detached {
-            let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-            if size > RouteShelf.mostBytes {
-                throw CoreError.BadRouteFile(problem: .tooLarge, reason: "\(size) bytes")
+        try await withCheckedThrowingContinuation { answer in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let lent = file.startAccessingSecurityScopedResource()
+                defer { if lent { file.stopAccessingSecurityScopedResource() } }
+                var refused: NSError?
+                var read: Result<Data, any Error> = .failure(CocoaError(.fileReadUnknown))
+                NSFileCoordinator().coordinate(readingItemAt: file, options: [], error: &refused) { place in
+                    read = Result { try whole(place) }
+                }
+                if let refused { read = .failure(refused) }
+                if file.deletingLastPathComponent().lastPathComponent == "Inbox" {
+                    try? FileManager.default.removeItem(at: file)
+                }
+                answer.resume(with: read)
             }
-            return try Data(contentsOf: file)
-        }.value
+        }
+    }
+
+    nonisolated private static func whole(_ file: URL) throws -> Data {
+        let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        if size > RouteShelf.mostBytes {
+            throw CoreError.BadRouteFile(problem: .tooLarge, reason: "\(size) bytes")
+        }
+        return try Data(contentsOf: file)
+    }
+
+    nonisolated private static func mark(
+        _ core: Core, _ load: UInt64, _ files: [Data], _ nowMs: UInt64
+    ) async throws -> RoadMarks {
+        try await Task.detached { try core.setRoadTiles(load: load, files: files, nowMs: nowMs) }.value
     }
 
     nonisolated private static func load(_ core: Core, _ bytes: Data, reversed: Bool) async throws -> RouteInfo {

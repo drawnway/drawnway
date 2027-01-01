@@ -46,7 +46,7 @@ final class DriveTests: XCTestCase {
 
         tap("Simulate route")
         XCTAssertTrue(app.staticTexts["Simulation"].waitForExistence(timeout: 10))
-        XCTAssertTrue(sees("km/h"))
+        XCTAssertTrue(sees("mph"))
         sleep(12)
         picture("4-driving")
 
@@ -57,12 +57,18 @@ final class DriveTests: XCTestCase {
         sleep(2)
         picture("5-looked-around")
         tap("Re-center")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(4)
+        picture("5b-on-its-side")
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2)
         tap("Pause")
         XCTAssertTrue(app.staticTexts["Guidance paused"].waitForExistence(timeout: 5))
         picture("6-paused")
         tap("Continue")
         tap("Stop")
         XCTAssertTrue(app.buttons["Simulate route"].waitForExistence(timeout: 5))
+        picture("6b-stopped")
     }
 
     func testTheScreensInPortugueseAtNightWithLargeLetters() {

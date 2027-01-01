@@ -15,6 +15,22 @@ final class VoiceOut: NSObject {
     override init() {
         super.init()
         voice.delegate = self
+        #if os(iOS)
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(interrupted), name: AVAudioSession.interruptionNotification, object: nil)
+        #endif
+    }
+
+    /// A phone call took the sound. What was being said would wait for ever, and all after it too.
+    @objc nonisolated private func interrupted(_ notice: Notification) {
+        #if os(iOS)
+            let kind = notice.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            guard kind == AVAudioSession.InterruptionType.began.rawValue else { return }
+            Task { @MainActor in
+                voice.stopSpeaking(at: .immediate)
+                for sentence in Array(saying.keys) { ended(sentence, said: false) }
+            }
+        #endif
     }
 
     func say(_ text: String, language: String, id: UInt64) {

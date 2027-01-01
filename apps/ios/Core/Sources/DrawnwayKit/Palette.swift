@@ -6,6 +6,8 @@ public enum Palette {
     static let green = Color(rgb: 0x22C55E)
     /// Green dark enough for white text and for text on white.
     static let deepGreen = Color(rgb: 0x147739)
+    /// For what can be tapped, on white and on black.
+    static func tint(_ scheme: ColorScheme) -> Color { scheme == .dark ? green : deepGreen }
     static let quiet = Color(rgb: 0xA3B4C6)
     static let amber = Color(rgb: 0xFBBF24)
     static let red = Color(rgb: 0xB91C1C)
@@ -34,6 +36,7 @@ struct MainButton: ButtonStyle {
         let dark = scheme == .dark
         configuration.label
             .font(.headline)
+            .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, minHeight: 52)
             .padding(.horizontal, 12)
             .foregroundStyle(dark ? Palette.navy : .white)
@@ -46,6 +49,7 @@ struct SideButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline)
+            .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, minHeight: 52)
             .padding(.horizontal, 12)
             .background(.primary.opacity(configuration.isPressed ? 0.16 : 0.08), in: .rect(cornerRadius: 16))

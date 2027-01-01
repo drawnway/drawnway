@@ -27,8 +27,15 @@ actor Roadside {
         return (files, complete)
     }
 
+    /// Lets go of files the core could not read, for them to be asked for again.
+    func forget(_ tiles: [RoadTile]) {
+        for tile in tiles { try? FileManager.default.removeItem(at: path(tile)) }
+    }
+
+    private func path(_ tile: RoadTile) -> URL { folder.appending(path: "\(tile.x)-\(tile.y).csv") }
+
     private func file(_ tile: RoadTile) async -> Data? {
-        let kept = folder.appending(path: "\(tile.x)-\(tile.y).csv")
+        let kept = path(tile)
         let old = try? Data(contentsOf: kept)
         if let old, isFresh(kept) { return old }
         // With no connection an old file is better than none.

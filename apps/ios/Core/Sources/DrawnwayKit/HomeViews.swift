@@ -205,7 +205,10 @@ private struct Problems: ViewModifier {
         content.alert(model.problem ?? "", isPresented: .present($model.problem)) {
             #if os(iOS)
                 if model.needsSettings, let settings = URL(string: UIApplication.openSettingsURLString) {
-                    Button(L("open_app_settings")) { openURL(settings) }
+                    Button(L("open_app_settings")) {
+                        model.needsSettings = false
+                        openURL(settings)
+                    }
                 }
             #endif
             Button(L("close"), role: .cancel) { model.needsSettings = false }

@@ -1,3 +1,4 @@
+import Combine
 import DrawnwayCore
 import SwiftUI
 import UniformTypeIdentifiers
@@ -13,9 +14,10 @@ public struct MapScene: Equatable {
     public var showsHere = false
     /// Goes up each time the driver asks to see where they are.
     public var hereAsked = 0
-    /// What of the map is under the cards at its top and bottom, in points.
+    /// What of the map is under the cards at its edges, in points.
     public var coveredTop = 0.0
     public var coveredBottom = 0.0
+    public var coveredLeading = 0.0
 
     public init() {}
 }
@@ -25,6 +27,9 @@ public struct RootView<Map: View>: View {
     private let model: DriveModel
     private let map: (MapScene, Binding<Bool>) -> Map
     @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.verticalSizeClass) private var height
+    /// A file handed over before the Terms were agreed to.
+    @State private var waiting: URL?
     @State private var following = true
     @State private var picking = false
     @State private var showsRoutes = false
@@ -41,34 +46,49 @@ public struct RootView<Map: View>: View {
     public var body: some View {
         content
             .preferredColorScheme(chosenScheme)
+            .tint(Palette.tint(chosenScheme ?? systemScheme))
             .task { await model.start() }
-            .onOpenURL { file in Task { await model.open(file: file) } }
+            .onOpenURL { file in
+                if model.settings.hasAgreed { open(file) } else { waiting = file }
+            }
+            .onReceive(timeChanges) { _ in model.tellTime() }
     }
 
     @ViewBuilder private var content: some View {
         // Before the yes nothing is asked of any server, and the map asks for its tiles.
-        if model.settings.hasAgreed { main } else { FirstRun { model.settings.agree() } }
+        if model.settings.hasAgreed { main } else { FirstRun(agree: agree) }
     }
+
+    private func agree() {
+        model.settings.agree()
+        if let waiting { open(waiting) }
+        waiting = nil
+    }
+
+    private func open(_ file: URL) { Task { await model.open(file: file) } }
+
+    private var timeChanges: some Publisher<Notification, Never> {
+        let center = NotificationCenter.default
+        return center.publisher(for: .NSSystemClockDidChange)
+            .merge(with: center.publisher(for: .NSSystemTimeZoneDidChange))
+            .receive(on: RunLoop.main)
+    }
+
+    /// A phone on its side: the cards go beside the map, which has no height to give.
+    private var beside: Bool { height == .compact }
+    private let besideWidth = 340.0
 
     private var main: some View {
         ZStack {
             map(scene, $following).ignoresSafeArea()
-            VStack(spacing: 10) {
-                if model.driving { above }
-                Spacer(minLength: 0)
-                besideMap
-                panel
-            }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 8)
-            .frame(maxWidth: 560)
+            if beside { cardsBeside } else { cardsOver }
         }
         .sheet(isPresented: $showsRoutes) { RoutesSheet(model: model) }
         .sheet(isPresented: $showsSettings) {
             SettingsSheet(settings: model.settings, allowLookups: model.allowLookups)
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: Self.fileTypes) { picked in
-            if case .success(let file) = picked { Task { await model.open(file: file) } }
+            if case .success(let file) = picked { open(file) }
         }
         .alert(L("lookups_title"), isPresented: .constant(asksLookups)) {
             Button(L("lookups_allow")) { model.allowLookups(true) }
@@ -83,6 +103,32 @@ public struct RootView<Map: View>: View {
                 UIApplication.shared.isIdleTimerDisabled = driving
             #endif
         }
+    }
+
+    private var cardsOver: some View {
+        VStack(spacing: 10) {
+            if model.driving { above }
+            Spacer(minLength: 0)
+            besideMap
+            panel
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+        .frame(maxWidth: 560)
+    }
+
+    private var cardsBeside: some View {
+        HStack(alignment: .bottom, spacing: 10) {
+            VStack(spacing: 10) {
+                if model.driving { above }
+                Spacer(minLength: 0)
+                panel
+            }
+            .frame(width: besideWidth)
+            besideMap
+        }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
     }
 
     private var above: some View {
@@ -126,19 +172,15 @@ public struct RootView<Map: View>: View {
     }
 
     private var panel: some View {
-        Group {
-            if model.driving {
-                DrivePanel(model: model)
-            } else if let totals = model.arrived {
-                ArrivalPanel(totals: totals, units: model.settings.units) { model.closeArrival() }
-            } else if let route = model.route {
-                RoutePanel(model: model, route: route)
-            } else {
-                HomePanel(model: model, openFile: { picking = true }, showRoutes: { showsRoutes = true })
-            }
+        // With large letters the panel can be taller than the room there is: then it scrolls.
+        ViewThatFits(in: .vertical) {
+            now
+            ScrollView { now }
         }
         .overlay {
-            if model.loading { ProgressView(L("loading_route")).padding().background(.regularMaterial, in: .capsule) }
+            if model.loading {
+                ProgressView(L("loading_route")).padding().background(.regularMaterial, in: .capsule)
+            }
         }
         .padding(16)
         .frame(maxWidth: .infinity)
@@ -151,6 +193,18 @@ public struct RootView<Map: View>: View {
         }
     }
 
+    @ViewBuilder private var now: some View {
+        if model.driving {
+            DrivePanel(model: model)
+        } else if let totals = model.arrived {
+            ArrivalPanel(totals: totals, units: model.settings.units) { model.closeArrival() }
+        } else if let route = model.route {
+            RoutePanel(model: model, route: route)
+        } else {
+            HomePanel(model: model, openFile: { picking = true }, showRoutes: { showsRoutes = true })
+        }
+    }
+
     private var scene: MapScene {
         var scene = MapScene()
         scene.route = model.route?.info
@@ -160,8 +214,9 @@ public struct RootView<Map: View>: View {
         scene.showsHere = model.locationAllowed
         scene.hereAsked = model.hereAsked
         scene.northUp = model.settings.northUp
-        scene.coveredTop = model.driving ? top : 0
-        scene.coveredBottom = bottom
+        scene.coveredTop = model.driving && !beside ? top : 0
+        scene.coveredBottom = beside ? 0 : bottom
+        scene.coveredLeading = beside ? besideWidth : 0
         return scene
     }
 

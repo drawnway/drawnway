@@ -53,6 +53,12 @@ public enum Warning: String, CaseIterable, Sendable {
     }
 }
 
+/// Which route a trip follows, and which way.
+struct Underway: Equatable {
+    let route: UUID
+    let reversed: Bool
+}
+
 /// What the driver chose, kept on the phone. `changed` is called after each change, for the core to
 /// be told of it.
 @MainActor @Observable
@@ -76,9 +82,12 @@ public final class Settings {
     var camerasOnlyOver: Bool { didSet { keep(camerasOnlyOver, "camerasOnlyOver") } }
     private var silenced: Set<Warning> { didSet { keep(silenced.map(\.rawValue).sorted(), "silenced") } }
     private var agreed: Int { didSet { keep(agreed, "agreed") } }
-    /// The route of a trip under way, to go on with it if the system closes the app.
-    @ObservationIgnored var underway: UUID? {
-        didSet { store.set(underway?.uuidString, forKey: "underway") }
+    /// The trip under way, to go on with it if the system closes the app.
+    @ObservationIgnored var underway: Underway? {
+        didSet {
+            store.set(underway?.route.uuidString, forKey: "underway")
+            store.set(underway?.reversed, forKey: "underwayReversed")
+        }
     }
 
     public init(store: UserDefaults = .standard, locale: Locale = .current) {
@@ -94,7 +103,9 @@ public final class Settings {
         camerasOnlyOver = store.object(forKey: "camerasOnlyOver") as? Bool ?? true
         silenced = Set((store.stringArray(forKey: "silenced") ?? []).compactMap(Warning.init))
         agreed = store.integer(forKey: "agreed")
-        underway = store.string(forKey: "underway").flatMap(UUID.init)
+        underway = store.string(forKey: "underway").flatMap(UUID.init).map {
+            Underway(route: $0, reversed: store.bool(forKey: "underwayReversed"))
+        }
     }
 
     var units: Units { imperial ? .imperial : .metric }

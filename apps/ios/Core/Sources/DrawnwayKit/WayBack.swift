@@ -190,7 +190,12 @@ final class WayBack {
 
     /// What to ask with. Nothing when the driver is not off a route.
     private func request(past: Double?, through: Bool = false) -> String? {
-        let off = through ? KeptOff(points: [], streets: []) : off()
+        var off = off()
+        if through {
+            // A street with no point keeps nothing off. It asks for the names, by which it is told.
+            off = KeptOff(
+                points: [], streets: off.streets.map { AvoidedStreet(name: $0.name, points: [], missed: []) })
+        }
         let request = try? core.wayBackRequest(options: options(), off: off, pastM: past)
         return through ? request : request.map(keepOff)
     }

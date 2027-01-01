@@ -62,7 +62,9 @@ struct SettingsSheet: View {
                             }
                             .pickerStyle(.inline)
                             .labelsHidden()
-                            .disabled(settings.lookups != true)
+                            if settings.lookups != true {
+                                Text(L("light_crossings_needs")).font(.footnote).foregroundStyle(.secondary)
+                            }
                         }
                     }
                     Toggle(L("route_avoid_tolls"), isOn: $settings.avoidTolls)

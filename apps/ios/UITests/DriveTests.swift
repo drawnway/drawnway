@@ -13,6 +13,8 @@ final class DriveTests: XCTestCase {
     private func launch(_ language: String, _ more: [String] = []) {
         // A value given here covers the kept one: the driver has agreed to nothing and was not asked yet.
         app.launchEnvironment["DW_FRESH"] = "1"
+        // Asked in each test again, whatever the one before answered.
+        app.resetAuthorizationStatus(for: .location)
         app.launchArguments = ["-AppleLanguages", "(\(language))", "-AppleLocale", language] + more
         if !more.contains("-toured") { app.launchArguments += ["-toured", "1"] }
         app.launch()
@@ -23,6 +25,13 @@ final class DriveTests: XCTestCase {
         kept.name = name
         kept.lifetime = .keepAlways
         add(kept)
+    }
+
+    /// The system's own question. One that is missed is answered with a no by the next tap of the test.
+    private func allowLocation() {
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
+        XCTAssertTrue(allow.waitForExistence(timeout: 40), "The location was not asked for")
+        allow.tap()
     }
 
     private func tap(_ name: String) {
@@ -102,8 +111,7 @@ final class DriveTests: XCTestCase {
         sleep(1)
         picture("12-places")
         place.tap()
-        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
-        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        allowLocation()
         tap("Not now")
         sleep(5)
         picture("13-routes-offered")
@@ -139,8 +147,7 @@ final class DriveTests: XCTestCase {
         tap("Close")
 
         tap("Home")
-        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
-        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        allowLocation()
         tap("Not now")
         XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 20))
         sleep(4)
@@ -166,8 +173,7 @@ final class DriveTests: XCTestCase {
         launch("en-US", ["-agreed", "4", "-lookups", "ask"])
         tap("Where to?")
         find("Musée du Louvre", "Louvre")
-        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
-        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        allowLocation()
         tap("Not now")
         tap("Search the route")
         XCTAssertTrue(app.buttons["Food"].waitForExistence(timeout: 10))
@@ -201,8 +207,7 @@ final class DriveTests: XCTestCase {
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 48.8590, longitude: 2.2934))
         launch("en-US", ["-agreed", "4", "-lookups", "ask"])
         tap("Show where I am")
-        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
-        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        allowLocation()
         sleep(5)
         tap("Draw route")
         flip("Follow the roads")
@@ -279,8 +284,7 @@ final class DriveTests: XCTestCase {
         tap("See a simulated trip")
         tap("Not now")
         tap("Start")
-        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
-        if allow.waitForExistence(timeout: 10) { allow.tap() }
+        allowLocation()
         XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 20))
         XCTAssertTrue(sees("mph"))
         picture("9-real-trip")
@@ -318,8 +322,7 @@ final class DriveTests: XCTestCase {
         launch("en-US", ["-agreed", "4", "-lookups", "ask"])
         picture("44-first-screen")
         tap("Record route")
-        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
-        if allow.waitForExistence(timeout: 10) { allow.tap() }
+        allowLocation()
         tap("Not now")
         XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 20))
         drive(line)
@@ -339,8 +342,7 @@ final class DriveTests: XCTestCase {
         tap("See a simulated trip")
         tap("Allow")
         tap("Start")
-        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
-        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        allowLocation()
         XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 20))
         drive(Array(line.prefix(6)))
         XCTAssertTrue(sees("Speed limit 19 mph"))
@@ -410,9 +412,9 @@ final class DriveTests: XCTestCase {
         let page = app.buttons["Offline maps"].firstMatch
         for _ in 0..<8 where !page.isHittable { app.swipeUp() }
         page.tap()
-        XCTAssertTrue(app.buttons["Delete Along the Seine"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Delete Eiffel Tower to the Louvre, Paris"].waitForExistence(timeout: 10))
         picture("27-offline-maps")
-        tap("Delete Along the Seine")
+        tap("Delete Eiffel Tower to the Louvre, Paris")
         tap("Delete")
         XCTAssertTrue(sees("No map is kept on this device yet."))
         picture("28-no-maps")

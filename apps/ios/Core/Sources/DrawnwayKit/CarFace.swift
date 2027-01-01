@@ -136,6 +136,7 @@ extension DriveModel {
     /// Starts with the way the car shows as chosen, and only what the car showed: the phone may
     /// have opened something else meanwhile.
     public func carStart(_ id: Int, of offer: CarOffer) async {
+        planner.stopLooking()
         await opened()
         guard case .offer(let now) = carFace, now.still(has: id, of: offer) else { return }
         await carChoose(id)

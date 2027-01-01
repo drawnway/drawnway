@@ -129,6 +129,67 @@ struct MoreWaysTests {
         #expect(model.driving && !model.planner.looking && model.route?.file == plain)
     }
 
+    /// The check of the roads under the route takes its time, and the search may come to its end meanwhile.
+    @Test func aStartIsNotLostWhenTheSearchEndsMeanwhile() async throws {
+        let model = try model()
+        await model.routes(to: museum)
+        let plain = try #require(model.route?.file)
+        async let going: Void = model.go()
+        for _ in 0..<50 { await Task.yield() }
+        await model.planner.lookedFurther()
+        await going
+        #expect(model.driving && model.route?.file == plain)
+    }
+
+    @Test func aYesTakenBackEndsTheSearchAndOneThatComesLateBeginsIt() async throws {
+        for turnOff: (Settings) -> Void in [{ $0.lookups = false }, { $0.unlitCounts = false }] {
+            let model = try model()
+            await model.routes(to: museum)
+            turnOff(model.settings)
+            #expect(!model.planner.looking)
+            await model.planner.lookedFurther()
+            #expect(model.planner.ways.count == 1)
+        }
+        let model = try model { ($0.lookups, $0.unlitCounts) = (nil, true) }
+        await model.routes(to: museum)
+        #expect(!model.planner.looking)
+        // The question is asked once the route is there.
+        model.allowLookups(true)
+        await model.planner.lookedFurther()
+        #expect(model.planner.ways.count > 1)
+        let asked = await grid.asked.count
+        model.lookFurther()
+        await model.planner.lookedFurther()
+        #expect(await grid.asked.count == asked)
+    }
+
+    @Test func nothingIsLeftOfASearchWhoseRouteWasClosed() async throws {
+        let model = try model()
+        await model.routes(to: museum)
+        model.closeRoute()
+        await model.planner.lookedFurther()
+        await model.opened()
+        #expect(model.route == nil && model.planner.ways.isEmpty && !model.planner.looking)
+    }
+
+    /// Off the fast roads is not what was asked for then. A trip with stops has no other ways.
+    @Test(arguments: [true, false]) func theFastestAndATripWithStopsAreAskedForAsTheyAre(_ fastest: Bool) async throws {
+        let model = try model { $0.fastest = fastest }
+        await model.routes(to: museum)
+        await model.planner.lookedFurther()
+        await model.opened()
+        let first = await grid.asked.filter { $0.path == "route" }.dropFirst().map(\.body)
+        // Every other question of the fastest is for a way beside those met.
+        #expect(!first.isEmpty && first.allSatisfy { $0.contains("linear_cost_factors") } == fastest)
+        var stop = museum
+        stop.point = Point(lat: 48.86, lng: 2.35)
+        await model.addStop(stop)
+        let before = await grid.asked.count
+        await model.planner.lookedFurther()
+        let after = await grid.asked.dropFirst(before)
+        #expect(model.plan?.stops.count == 1 && !after.contains { $0.body.contains("linear_cost_factors") })
+    }
+
     /// A tap on Start in the car just as more ways come is not lost.
     @Test func theCarStartsAWayOfAnOfferThatGrew() async throws {
         let model = try model()

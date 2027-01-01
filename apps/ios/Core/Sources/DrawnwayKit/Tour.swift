@@ -151,7 +151,10 @@ private struct TourStep: View {
     @ViewBuilder private var words: some View {
         Text(page.title).font(.title.bold()).accessibilityAddTraits(.isHeader)
         Text(page.text)
-        if page.answers { Text(L("tour_tap")).font(.subheadline).foregroundStyle(.secondary) }
+        // The picture is not there for who hears the screen.
+        if page.answers {
+            Text(L("tour_tap")).font(.subheadline).foregroundStyle(.secondary).accessibilityHidden(true)
+        }
     }
 }
 
@@ -172,7 +175,10 @@ private struct Played<Scene: Hashable, Content: View>: View {
             content(part(at: time.date))
         }
         .task(id: Turn(scene: scene, active: active)) {
-            guard active, !still else { return }
+            guard active, !still else {
+                began = nil
+                return
+            }
             (began, over) = (Date(), false)
             do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
             over = true
@@ -252,11 +258,16 @@ private struct WhyStage: View {
             .contentShape(.rect)
             .onTapGesture { pick(turn.shown) }
             .accessibilityHidden(true)
-            Label(turn.shown.others, systemImage: "xmark")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                // Room for the longest, so the list does not jump from one to the next.
-                .lineLimit(2, reservesSpace: true)
+            // Room for the longest, so the list does not jump from one to the next.
+            ZStack(alignment: .topLeading) {
+                ForEach(Difference.allCases, id: \.self) { one in
+                    Label(one.others, systemImage: "xmark").opacity(one == turn.shown ? 1 : 0)
+                }
+            }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            // Each row tells its own.
+            .accessibilityHidden(true)
             ForEach(Difference.allCases, id: \.self) { row($0) }
         }
         .task(id: Turn(shown: turn.shown, taps: turn.taps, active: active)) {
@@ -298,6 +309,7 @@ private struct WhyStage: View {
         }
         .buttonStyle(.plain)
         .multilineTextAlignment(.leading)
+        .accessibilityValue("\(L("why_others")): \(difference.others)")
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

@@ -115,6 +115,8 @@ public final class DriveModel {
     /// The way of a drive with no route that just ended, until the driver keeps it or not.
     var drivenWay: Data?
     @ObservationIgnored var recorder: Task<Void, Never>?
+    /// What may be looked for besides the routes offered, as last told.
+    @ObservationIgnored private var further: Further?
     /// A recorded drive has to be completed, and something else was on the screen at its end.
     @ObservationIgnored var recordedWaits = false
     @ObservationIgnored let surroundings: Surroundings
@@ -480,6 +482,8 @@ public final class DriveModel {
     func go(takingUp: Bool = false) async {
         // A stop or a street to avoid on its way would be left out.
         guard !driving, !busy, let asked = route?.info.load else { return }
+        // What the driver starts with is not changed any more.
+        planner.stopLooking()
         // A trip that goes on was let go when it began.
         if !takingUp {
             lookAtRoute()
@@ -490,8 +494,6 @@ public final class DriveModel {
             problem = forbidden.text
             return
         }
-        // What the driver starts with is not changed any more.
-        planner.stopLooking()
         guard await mayLocate(), route?.info.load == asked else { return }
         await keepWay()
         // Only the route the driver pressed Start on.
@@ -760,6 +762,11 @@ public final class DriveModel {
         for update in settings.apply(to: core, nowMs: now()) { take(update) }
         findLimits()
         lookAtRoute()
+        // Also when the yes comes with the routes already shown, or is taken back.
+        if settings.further != further {
+            further = settings.further
+            lookFurther()
+        }
     }
 
     /// Carries out an answer of the core.

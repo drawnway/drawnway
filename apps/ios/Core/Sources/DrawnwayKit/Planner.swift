@@ -67,6 +67,8 @@ final class Planner {
     /// What `ways` are made of, in the same order, and what finds more of them.
     @ObservationIgnored private var routes: [Counted] = []
     @ObservationIgnored private var more: MoreWays?
+    /// What was looked for to the end.
+    @ObservationIgnored private var looked: Further?
     /// The driver picked one of them: no other takes its place.
     @ObservationIgnored private var picked = false
 
@@ -125,7 +127,8 @@ final class Planner {
                 var ordered = plan
                 ordered.stops = answer.stops
                 self.plan = ordered
-                more = answer.more
+                stopLooking()
+                (more, looked) = (answer.more, nil)
                 picked = false
                 chosen = nil
                 offer(answer.routes)
@@ -241,7 +244,7 @@ final class Planner {
     /// `changed` is told when another one is the first, and the driver had picked none.
     func lookFurther(_ further: Further, changed: @escaping @MainActor (Way) async -> Void) {
         stopLooking()
-        guard let more, !routes.isEmpty else { return }
+        guard let more, !routes.isEmpty, looked != further else { return }
         let first = routes
         looking = true
         furtherLook = Task {
@@ -253,7 +256,7 @@ final class Planner {
                 try Task.checkCancellation()
                 let before = chosen
                 offer(best)
-                looking = false
+                (looking, looked) = (false, further)
                 if let way, way.id != before { await changed(way) }
             } catch {
                 // Ended by what the driver did next, which set the rest right.
@@ -271,15 +274,9 @@ final class Planner {
     /// Waits until no more ways are looked for.
     func lookedFurther() async { await furtherLook?.value }
 
-    /// Puts these on offer. A way that was there keeps its number, and the one the driver picked its place
-    /// among them.
+    /// Puts these on offer. A way that was there keeps its number, and the one the driver picked is kept:
+    /// what is found only adds to the first ones.
     private func offer(_ found: [Counted]) {
-        var found = found
-        if picked, let way, !found.contains(where: { $0.choice == way.choice }),
-            let mine = routes.first(where: { $0.choice == way.choice })
-        {
-            found = found.prefix(MoreWays.mostShown - 1) + [mine]
-        }
         var next = (ways.map(\.id).max() ?? -1) + 1
         let numbers = found.map { route in
             if chosen != nil, let known = ways.first(where: { $0.choice == route.choice }) { return known.id }

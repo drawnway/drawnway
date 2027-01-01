@@ -103,6 +103,8 @@ public struct RootView<Map: View>: View {
     @State private var showsRoutes = false
     @State private var showsSettings = false
     @State private var showsNearby = false
+    /// What the driver chose at the end of the tour seen from the settings.
+    @State private var toured = TourEnd.home
     @State private var top = 0.0
     @State private var tall = 0.0
     @State private var bottom = 0.0
@@ -148,6 +150,11 @@ public struct RootView<Map: View>: View {
             guard waiting == nil, model.drawer == nil else { return openWaiting() }
             go(on: end)
         }
+    }
+
+    private func goOn() {
+        go(on: toured)
+        toured = .home
     }
 
     private func go(on end: TourEnd) {
@@ -199,8 +206,9 @@ public struct RootView<Map: View>: View {
         // Back at the vehicle the place is not looked at any more.
         .onChange(of: following) { _, back in if back, model.driving { model.nearby.unpin() } }
         .modifier(PressedPlace(model: model))
-        .sheet(isPresented: $showsSettings) {
-            SettingsSheet(model: model, settings: model.settings) { go(on: $0) }
+        // Nothing else opens while the sheet is still closing.
+        .sheet(isPresented: $showsSettings, onDismiss: goOn) {
+            SettingsSheet(model: model, settings: model.settings) { toured = $0 }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: Self.fileTypes) { picked in
             if case .success(let file) = picked { open(file) }

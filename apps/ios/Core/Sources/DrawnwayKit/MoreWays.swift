@@ -88,7 +88,7 @@ struct MoreWays: Sendable {
         var best = first
         if let detour = further.detour { best = try await fewerCrossings(first, detour, met: &met) }
         // With stops the service takes no request for other ways.
-        if stops.isEmpty { best = try await others(best, met: met) }
+        if stops.isEmpty { best = try await others(best, met: met, offFastRoads: further.byComfort) }
         try Task.checkCancellation()
         if further.byComfort {
             best = comfortOrder(choices: best.map(\.facts)).map(Int.init).filter(best.indices.contains).map { best[$0] }
@@ -127,14 +127,15 @@ struct MoreWays: Sendable {
     /// `kept` and the ways different from them, out of those already `met` and of a few more questions.
     /// Each is for a way beside every one met so far. Those left out count too: a way the service is not
     /// told of comes back as its next answer, and the question is lost.
-    private func others(_ kept: [Counted], met: [Counted]) async throws -> [Counted] {
+    private func others(_ kept: [Counted], met: [Counted], offFastRoads: Bool) async throws -> [Counted] {
         var offered = distinct(kept + met.filter { !kept.contains($0) }, kept: kept.count)
         var files = (kept + met).map(\.choice.gpx)
         var fresh: [Counted] = []
         for round in 0..<Self.rounds where offered.count < Self.mostShown {
             let asked = files
             let answer = try await again { body in
-                (round == 0 ? roadRequestOffFastRoads(body: body) : nil) ?? roadRequestBeside(body: body, gpx: asked)
+                (round == 0 && offFastRoads ? roadRequestOffFastRoads(body: body) : nil)
+                    ?? roadRequestBeside(body: body, gpx: asked)
             }
             let new = (answer?.files ?? []).filter { !files.contains($0) }
             // The first question is of another kind than the ones after it, which may still find a way.

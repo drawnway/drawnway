@@ -22,7 +22,19 @@ extension DriveModel {
         let outcome = await calculate(plan, bestOrder: bestOrder)
         // The route on the screen goes through what the driver asked to avoid since it was calculated.
         if outcome == .failed, unmet, route?.calculated == true { closeRoute() }
+        // Those now offered, or those of before when there are no others.
+        if outcome != .left { lookFurther() }
         return outcome
+    }
+
+    /// Looks for more ways than those offered, as far as the driver lets it.
+    func lookFurther() {
+        guard !driving, let further = settings.further else { return planner.stopLooking() }
+        let mine = request
+        planner.lookFurther(further) { [weak self] way in
+            guard let self, mine == request, !driving else { return }
+            await show(way)
+        }
     }
 
     private func calculate(_ plan: Plan, bestOrder: Bool) async -> Outcome {
@@ -49,12 +61,6 @@ extension DriveModel {
         }
         unmet = false
         await show(way)
-        if mine == request, !driving, let further = settings.further {
-            planner.lookFurther(further) { [weak self] way in
-                guard let self, mine == request, !driving else { return }
-                await show(way)
-            }
-        }
         return .shown
     }
 

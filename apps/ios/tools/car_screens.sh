@@ -141,7 +141,7 @@ goes 4-offer Start 5-waiting Stop
 xcrun simctl location "$phone" start --speed=14 --interval=1 \
   48.8590,2.3400 48.8580,2.3440 48.8570,2.3480 48.8600,2.3495 48.8630,2.3510
 sleep 15
-sees 6-driving "Stop"
+sees 6-driving "Turn left"
 xcrun simctl io "$phone" screenshot "$pictures/6-phone.png" 2>/dev/null
 sees 7-arrived "You have arrived" || sees 7-arrived "You have arrived" || sees 7-arrived "You have arrived"
 goes 7-arrived Close 8-stopped Close

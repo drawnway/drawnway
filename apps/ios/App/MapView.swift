@@ -41,7 +41,8 @@ final class MapBox: UIView {
     private var following = true
     private var night: Bool
     private var framed: UInt64?
-    private var framedSize = CGSize.zero
+    /// What was free of the system's own bars. In a car the cards of a trip change it.
+    private var framedIn = CGRect.zero
     private var lastFix: Date?
     private var showsHere = false
     private var wantsHere = false
@@ -65,6 +66,11 @@ final class MapBox: UIView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
+
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        setNeedsLayout()
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -114,9 +120,10 @@ final class MapBox: UIView {
     /// The whole route between what covers the map.
     private func frameRoute() {
         guard scene.drive == nil, let route = scene.route, route.geometry.count > 1, bounds.height > 0 else { return }
-        guard framed != route.load || framedSize != bounds.size else { return }
+        let free = bounds.inset(by: safeAreaInsets)
+        guard framed != route.load || framedIn != free else { return }
         framed = route.load
-        framedSize = bounds.size
+        framedIn = free
         var points = (route.geometry + scene.others.flatMap(\.self)).map(\.coordinate)
         let edges = UIEdgeInsets(
             top: safeAreaInsets.top + 32, left: leading + 32, bottom: scene.coveredBottom + safeAreaInsets.bottom + 72,

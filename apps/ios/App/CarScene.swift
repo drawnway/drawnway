@@ -97,7 +97,7 @@ final class CarScreen: NSObject {
         case .arrived(let title, let text):
             bar([], [])
             alert(
-                ["\(title)\n\(text)", title],
+                ["\(title) · \(text)", title],
                 actions: [
                     CPAlertAction(title: CarWords.close, style: .default) { [weak self] _ in self?.model.carClose() }
                 ])
@@ -168,18 +168,40 @@ final class CarScreen: NSObject {
         } else {
             maneuver = CPManeuver()
             maneuver.instructionVariants = [now.step.text]
-            maneuver.symbolImage = UIImage(systemName: now.step.symbol)?
-                .withConfiguration(UIImage.SymbolConfiguration(pointSize: 40, weight: .bold))
+            maneuver.symbolImage = sign(now.step.symbol)
+            maneuver.initialTravelEstimates = now.step.away.map(estimates)
             maneuver.userInfo = now.step.key
             session.upcomingManeuvers = [maneuver]
         }
         if let away = now.step.away {
-            session.updateEstimates(
-                CPTravelEstimates(distanceRemaining: away.measurement, timeRemaining: -1), for: maneuver)
+            session.updateEstimates(estimates(away), for: maneuver)
         }
         map.updateEstimates(
             CPTravelEstimates(distanceRemaining: now.left.measurement, timeRemaining: now.secondsLeft ?? -1), for: trip)
     }
+
+    private func estimates(_ away: CarLength) -> CPTravelEstimates {
+        CPTravelEstimates(distanceRemaining: away.measurement, timeRemaining: -1)
+    }
+
+    /// Drawn at the scale of the car's screen. At the phone's it comes out larger, and the car
+    /// leaves out the words to make room for it.
+    private func sign(_ name: String) -> UIImage? {
+        let bold = UIImage.SymbolConfiguration(pointSize: 34, weight: .bold)
+        guard let symbol = UIImage(systemName: name, withConfiguration: bold) else { return nil }
+        let side = Self.signSide
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = max(controller.carTraitCollection.displayScale, 1)
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
+            let fits = min(1, side / max(symbol.size.width, symbol.size.height))
+            let size = CGSize(width: symbol.size.width * fits, height: symbol.size.height * fits)
+            let corner = CGPoint(x: (side - size.width) / 2, y: (side - size.height) / 2)
+            symbol.withTintColor(.white, renderingMode: .alwaysOriginal).draw(in: CGRect(origin: corner, size: size))
+        }
+    }
+
+    /// Apple gives a sign beside its words 50 points.
+    private static let signSide = 44.0
 
     private func endSession() {
         session?.finishTrip()

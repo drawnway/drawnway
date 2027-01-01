@@ -296,6 +296,25 @@ final class DriveTests: XCTestCase {
         picture("43-trips")
     }
 
+    /// With no route the app shows the drive, and a recorded one is a route at its end.
+    func testADriveIsRecordedAsARoute() throws {
+        let line = Array(try sampleLine().prefix(40))
+        place(line[0], toward: line[1])
+        launch("en-US", ["-agreed", "4", "-lookups", "ask"])
+        picture("44-first-screen")
+        tap("Record route")
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
+        if allow.waitForExistence(timeout: 10) { allow.tap() }
+        tap("Not now")
+        XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 20))
+        drive(line)
+        XCTAssertTrue(sees("Recording your route"))
+        picture("45-recording")
+        tap("Stop")
+        XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 20))
+        picture("46-recorded-route")
+    }
+
     /// The limit of the road is shown, and leaving the line gives a way back to it.
     func testLeavingTheLineGivesAWayBack() throws {
         app.launchEnvironment["DW_ANSWERS"] = try answers(["route": "back", "trace_attributes": "trace_attributes"])

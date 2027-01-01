@@ -59,6 +59,8 @@ enum Correction: Equatable {
 struct Closings {
     let load: UInt64
     let files: [Data]
+    /// Not while one of them could not be had.
+    let complete: Bool
 }
 
 /// The check of the route of a load.
@@ -207,19 +209,21 @@ extension DriveModel {
             var files = closings.flatMap { $0.load == load ? $0.files : nil }
             if files == nil { files = await closedRoads.kept(tiles(file, reversed)) }
             guard let found = await check(limits, files ?? []) else { return }
-            take(found, of: load, whole: !asks || closings?.load == load)
+            take(found, of: load, whole: !asks || knowsClosings(of: load))
         }
         looking = first
         checking = Task { [weak self, closedRoads] in
             await first.value
-            guard let self, asks, closings?.load != load, !Task.isCancelled else { return }
-            let (files, _) = await closedRoads.files(tiles(file, reversed))
+            guard let self, asks, !knowsClosings(of: load), !Task.isCancelled else { return }
+            let (files, complete) = await closedRoads.files(tiles(file, reversed))
             guard !Task.isCancelled, self.route?.info.load == load else { return }
-            closings = Closings(load: load, files: files)
+            closings = Closings(load: load, files: files, complete: complete)
             guard let found = await check(await keptLimits(), files) else { return }
-            take(found, of: load, whole: true)
+            take(found, of: load, whole: complete)
         }
     }
+
+    private func knowsClosings(of load: UInt64) -> Bool { closings?.load == load && closings?.complete == true }
 
     private nonisolated func tiles(_ file: Data, _ reversed: Bool) -> [RoadTile] {
         (try? routeHoursTiles(bytes: file, reversed: reversed)) ?? []
@@ -236,8 +240,19 @@ extension DriveModel {
                     // It went around what is closed on another day.
                     return await open(kept, reversed: route.reversed)
                 }
-                if closings?.files.contains(where: { !$0.isEmpty }) == true { lookAtRoute() }
+                // Also to ask again for what could not be had.
+                if let closings, !closings.complete || closings.files.contains(where: { !$0.isEmpty }) {
+                    lookAtRoute()
+                }
             }
+        }
+    }
+
+    /// Ends when what the phone has was held against the route. A look can take the place of another.
+    func seen() async {
+        while let now = looking {
+            await now.value
+            if looking == now { return }
         }
     }
 
@@ -283,12 +298,18 @@ extension DriveModel {
         let (file, reversed) = route.driven
         let backwards = route.reversed
         let (entries, options) = (avoided.entries, settings.routeOptions)
+        /// Whether the answer is still waited for, and about the list as it is. What was asked of an older one is asked anew.
+        func isWanted() -> Bool {
+            guard mine == request else { return false }
+            if entries != avoided.entries { correction = .none }
+            return entries == avoided.entries
+        }
         do {
             let plan = try await Task.detached {
                 try routeCorrections(
                     bytes: file, reversed: reversed, problems: yes, options: options, refused: entries)
             }.value
-            guard mine == request else { return }
+            guard isWanted() else { return }
             if plan.tooMany {
                 correction = .failed(L("route_version_too_many"))
                 return
@@ -296,7 +317,7 @@ extension DriveModel {
             var answers: [RouteCorrectionAnswer] = []
             for one in plan.asked {
                 let way = try await planner.wayAround(one)
-                guard mine == request else { return }
+                guard isWanted() else { return }
                 answers.append(RouteCorrectionAnswer(fromM: one.fromM, toM: one.toM, answer: way))
             }
             let (ways, name) = (answers, route.name)
@@ -304,17 +325,12 @@ extension DriveModel {
                 try correctedRoute(
                     bytes: file, reversed: reversed, problems: yes, answers: ways, refused: entries, name: name)
             }.value
-            guard mine == request else { return }
+            guard isWanted() else { return }
             guard made.replaced > 0 else {
                 correction = .noneFound
                 return
             }
             let day = yes.contains { $0.kind == .closedNow } ? today : fixed?.day
-            // The list changed meanwhile: this answers what is not asked any more.
-            guard entries == avoided.entries else {
-                correction = .none
-                return
-            }
             let before = beside
             beside.corrected = Beside.Corrected(
                 gpx: made.gpx, day: day, entries: entries.map(\.id),
@@ -330,7 +346,7 @@ extension DriveModel {
             // Also when it takes the place of a corrected line.
             if let kept = self.route?.kept { await open(kept, reversed: backwards) }
         } catch {
-            guard mine == request else { return }
+            guard isWanted() else { return }
             correction = .failed((error as? RoadProblem)?.text ?? L("route_check_failed"))
         }
     }

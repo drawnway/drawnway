@@ -1,6 +1,7 @@
 import DrawnwayCore
 import Foundation
 import Testing
+import os
 
 @testable import DrawnwayKit
 
@@ -287,14 +288,53 @@ struct RouteCheckTests {
         #expect(model.question.contains { $0.kind == .refusedSpot })
     }
 
-    @Test func aWayAroundForAnOlderListIsNotTaken() async throws {
-        let model = try model(Streets())
+    /// Nor that there was none: it was not looked for with what is on the list now.
+    @Test(arguments: [Streets.Ways.around, .none, .noAnswer])
+    func aWayAroundForAnOlderListIsNotTaken(ways: Streets.Ways) async throws {
+        let model = try model(Streets(ways))
         try await open(model)
         let going = Task { await model.goAround([]) }
         while model.correction != .asking { await Task.yield() }
         try model.avoided.add(.spot(point: Point(lat: 48.8518, lng: 2.353)), name: nil)
         await going.value
         #expect(model.route?.corrected == false && model.correction == .none && !model.question.isEmpty)
+    }
+
+    @Test func startWaitsForALookThatTookThePlaceOfAnother() async throws {
+        let model = try model(Streets())
+        try await open(model)
+        model.checked = nil
+        let before = model.looking
+        let going = Task { await model.go() }
+        while model.looking == before { await Task.yield() }
+        // The first look ends with nothing to say, long before the last of these.
+        for _ in 0..<300 {
+            model.lookAtRoute()
+            await Task.yield()
+        }
+        await going.value
+        #expect(!model.driving && model.problem == L("forbidden_first"))
+    }
+
+    @Test func aClosedStreetIsFoundOnceItsFileCanBeHad() async throws {
+        let offline = OSAllocatedUnfairLock(initialState: true)
+        let settings = corner.settings
+        settings.lookups = true
+        let model = try corner.model(
+            settings, service: Streets(middle: Streets.fine).service,
+            roads: { url in
+                guard url.path().contains("/closed/") else { return Data() }
+                if offline.withLock(\.self) { throw URLError(.notConnectedToInternet) }
+                return Data(Self.closedOnSundays.utf8)
+            })
+        model.clock = { Self.sunday }
+        model.minute = .milliseconds(5)
+        try await open(model)
+        #expect(model.problems.isEmpty)
+        offline.withLock { $0 = false }
+        while model.problems.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(model.problems.map(\.kind) == [.closedNow])
+        model.closeRoute()
     }
 
     @Test func theSameFileAgainOpensWithItsWayAround() async throws {

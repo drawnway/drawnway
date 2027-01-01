@@ -19,6 +19,13 @@ extension DriveModel {
 
     @discardableResult
     private func routes(of plan: Plan, bestOrder: Bool = false) async -> Outcome {
+        let outcome = await calculate(plan, bestOrder: bestOrder)
+        // The route on the screen goes through what the driver asked to avoid since it was calculated.
+        if outcome == .failed, unmet, route?.calculated == true { closeRoute() }
+        return outcome
+    }
+
+    private func calculate(_ plan: Plan, bestOrder: Bool) async -> Outcome {
         guard !driving, !loading else { return .left }
         let mine = leaveRequest()
         let allowed = await mayLocate()
@@ -38,8 +45,6 @@ extension DriveModel {
         wanted = nil
         guard trouble == nil, let way = planner.way else {
             problem = trouble ?? L("error_no_road")
-            // The route on the screen goes through what the driver asked to avoid since it was calculated.
-            if unmet, route?.calculated == true { closeRoute() }
             return .failed
         }
         unmet = false

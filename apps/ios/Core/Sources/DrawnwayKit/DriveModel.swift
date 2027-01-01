@@ -413,7 +413,7 @@ public final class DriveModel {
         // A trip that goes on was let go when it began.
         if !takingUp {
             lookAtRoute()
-            await looking?.value
+            await seen()
             guard !driving, !busy, route?.info.load == asked else { return }
         }
         guard takingUp || mayStart else {

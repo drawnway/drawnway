@@ -101,7 +101,7 @@ final class VoicePacks {
     @ObservationIgnored private let folder: URL
     /// One thing at a time: reading the list throws away what is half written. The files also keep the
     /// thread waiting, which the threads of the tasks must not.
-    @ObservationIgnored private let files = DispatchQueue(label: "app.drawnway.voices", qos: .userInitiated)
+    @ObservationIgnored let files = DispatchQueue(label: "app.drawnway.voices", qos: .userInitiated)
 
     /// The largest archive that is read. The core refuses it too, but only once it is in memory.
     nonisolated private static let mostBytes = 30 * 1024 * 1024

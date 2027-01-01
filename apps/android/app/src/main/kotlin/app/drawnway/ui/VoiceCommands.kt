@@ -72,7 +72,6 @@ internal fun CommandMic(
             .toLanguageTag()
     val reach = CommandReach(panel, onOpenMenu, LocalRefused.current)
     val talk = remember { CommandTalk() }
-    LaunchedEffect(state.phase) { talk.tripChanged() }
     val hear = { text: String -> talk.heard(text, language, state, reach) }
     val voice = rememberVoiceInput(hear)
     val choice = LocalPhoneVoice.current
@@ -106,11 +105,6 @@ private class CommandTalk {
         // The question stays up while its answer is listened for.
         if (answer !is CommandAnswer.Ask) answer = null
         shown = true
-    }
-
-    /** A trip ended or began, here or on the car's screen: a yes would not be about the one asked of. */
-    fun tripChanged() {
-        if (answer is CommandAnswer.Ask) dismiss()
     }
 
     fun dismiss() {

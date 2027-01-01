@@ -300,6 +300,29 @@ class ElectricDriveTest {
         }
 
     @Test
+    fun hillsCountedWhileTheMeterIsMadeAreToldToItToo() =
+        runTest {
+            val later = Held()
+            val trip = Trip(demo = false, this, compute = later)
+            trip.electric.follow()
+            testScheduler.runCurrent()
+            trip.drive.value = after(0.0)
+            testScheduler.runCurrent()
+
+            trip.charge.heights.ask(
+                trip.state.value.route!!
+                    .line,
+            )
+            testScheduler.runCurrent()
+            repeat(3) {
+                later.run()
+                testScheduler.runCurrent()
+            }
+
+            assertEquals(listOf("ground"), trip.asked)
+        }
+
+    @Test
     fun aTripTakenUpHalfwayIsToldFromThere() =
         runTest {
             val trip = Trip(demo = false, this)

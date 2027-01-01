@@ -284,7 +284,9 @@ final class ElectricDrive {
             if made == nil { Self.log.error("The charge of the trip cannot be told") }
             meter = made
             // Where the driver is, before anything is told: a charger already passed is not ahead.
-            if let made, let now = self.model?.drive, now.confident, let live = Self.moved(made, now, on: route) {
+            if let made, let now = self.model?.drive, now.confident,
+                self.model?.route?.info.load == route.load, let live = Self.moved(made, now, on: route)
+            {
                 publish(live)
             }
             leaveOutGivenUp()

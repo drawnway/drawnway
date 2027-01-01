@@ -99,6 +99,9 @@ final class VoicePacks {
     /// How often a voice came or went.
     @ObservationIgnored private var changes = 0
     @ObservationIgnored private let folder: URL
+    /// One thing at a time: reading the list throws away what is half written. The files also keep the
+    /// thread waiting, which the threads of the tasks must not.
+    @ObservationIgnored private let files = DispatchQueue(label: "app.drawnway.voices", qos: .userInitiated)
 
     /// The largest archive that is read. The core refuses it too, but only once it is in memory.
     nonisolated private static let mostBytes = 30 * 1024 * 1024
@@ -116,7 +119,7 @@ final class VoicePacks {
         // Read again when a voice came or went meanwhile: the list read would not know of it.
         repeat {
             before = changes
-            all = await Task.detached { store.list() }.value
+            all = await onFiles { store.list() }
         } while before != changes
     }
 
@@ -150,15 +153,21 @@ final class VoicePacks {
         all.removeAll { $0.id == id }
     }
 
+    private func onFiles<Found: Sendable>(_ task: @escaping @Sendable () -> Found) async -> Found {
+        await withCheckedContinuation { done in
+            files.async { done.resume(returning: task()) }
+        }
+    }
+
     private func work(
         _ task: @escaping @Sendable (PackStore) throws -> RecordedVoice
     ) async throws(PackProblem) -> RecordedVoice {
         running += 1
         defer { running -= 1 }
         let store = PackStore(folder: folder)
-        let result = await Task.detached { () -> Result<RecordedVoice, PackProblem> in
+        let result = await onFiles { () -> Result<RecordedVoice, PackProblem> in
             do { return .success(try task(store)) } catch { return .failure(PackProblem(error)) }
-        }.value
+        }
         let voice = try result.get()
         changes += 1
         all = (all.filter { $0.id != voice.id } + [voice]).sorted(by: PackStore.before)

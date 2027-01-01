@@ -377,11 +377,12 @@ public final class OfflineMaps {
     func handOver(from gone: Set<UUID>, to id: UUID) async {
         if let route, gone.contains(route) { await cancel() }
         await load()
-        for var one in kept {
-            guard let of = one.part.along?.route, gone.contains(of) else { continue }
-            one.part.along?.route = id
+        for one in kept {
+            guard let along = one.part.along, gone.contains(along.route) else { continue }
+            var part = one.part
+            part.along = .init(route: id, whole: along.whole)
             // One that cannot be written stays in the list of maps, where it can be deleted.
-            guard let note = try? JSONEncoder().encode(one.part) else { continue }
+            guard let note = try? JSONEncoder().encode(part) else { continue }
             try? await store.write(note, on: one.id)
         }
         await load()

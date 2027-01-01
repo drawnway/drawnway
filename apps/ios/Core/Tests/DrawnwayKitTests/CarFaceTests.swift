@@ -60,7 +60,7 @@ struct CarFaceTests {
         #expect(moving.step.text != L("waiting_for_gps") && moving.step.away != nil)
         #expect(try #require(moving.left).amount < 400)
 
-        model.carStop()
+        await model.carStop()
         #expect(!model.driving)
         await model.carClose()
         #expect(model.carFace == .home)
@@ -78,7 +78,7 @@ struct CarFaceTests {
         }
         #expect(model.drive?.offRoute == true)
         #expect(trip.step.text == L("off_route"))
-        model.carStop()
+        await model.carStop()
     }
 
     @Test func theWayTheCarShowsIsTheOneDriven() async throws {
@@ -130,7 +130,7 @@ struct CarFaceTests {
         await model.carStart(offer.chosen, of: offer)
         await opening.value
         #expect(model.driving)
-        model.carStop()
+        await model.carStop()
     }
 
     @Test func aRouteTurnedAroundOnThePhoneIsNotStartedFromTheCar() async throws {
@@ -184,7 +184,7 @@ struct CarFaceTests {
         await model.carWayBack()
         #expect(model.carProblem() == L("way_back_none"))
         #expect(model.carProblem() == nil)
-        model.carStop()
+        await model.carStop()
     }
 
     @Test func aProblemIsToldOnce() async throws {

@@ -86,6 +86,8 @@ final class CarScreen: NSObject {
         case .offer:
             if !face.isOffer {
                 map.hideTripPreviews()
+                // A drive that is not of this offer has another name.
+                if !face.isDriving { trip = nil }
                 offered = nil
                 picked = nil
             }
@@ -108,7 +110,7 @@ final class CarScreen: NSObject {
             if before?.isDriving != true, list != nil { closeList() }
             bar(
                 "driving \(now.muted) \(now.offersWayBack)",
-                [button(CarWords.stop) { [weak self] in self?.model.carStop() }],
+                [button(CarWords.stop) { [weak self] in self?.tellAfter { await $0.carStop() } }],
                 [
                     voiceButton(muted: now.muted),
                     now.offersWayBack ? button(CarWords.wayBack) { [weak self] in self?.askWayBack() } : nil,
@@ -347,7 +349,7 @@ extension CarScreen: CPMapTemplateDelegate {
     }
 
     /// The car's own guidance began: two voices at once help nobody.
-    func mapTemplateDidCancelNavigation(_ map: CPMapTemplate) { model.carStop() }
+    func mapTemplateDidCancelNavigation(_ map: CPMapTemplate) { tellAfter { await $0.carStop() } }
 }
 
 extension CarFace {

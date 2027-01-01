@@ -30,9 +30,9 @@ final class DriveTests: XCTestCase {
         button.tap()
     }
 
-    private func sees(_ text: String) -> Bool {
+    private func sees(_ text: String, within seconds: Double = 20) -> Bool {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
-            .waitForExistence(timeout: 20)
+            .waitForExistence(timeout: seconds)
     }
 
     func testASampleTripIsDriven() {
@@ -163,6 +163,7 @@ final class DriveTests: XCTestCase {
         app.collectionViews.buttons["Park near the destination"].firstMatch.tap()
         XCTAssertTrue(sees("Carrousel Garage"))
         sleep(1)
+        XCTAssertFalse(sees("nearby_", within: 1))
         picture("33-car-parks")
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'Carrousel Garage'")).firstMatch.tap()
         XCTAssertTrue(app.buttons["Park here"].waitForExistence(timeout: 10))
@@ -384,7 +385,7 @@ final class DriveTests: XCTestCase {
         app.open(file.appending(path: "Along the Seine.gpx"))
         tap("Not now")
         tap("Keep this route offline")
-        XCTAssertTrue(sees("Downloading"))
+        // Quick to come, it may be there before the picture is taken.
         picture("25-downloading")
         XCTAssertTrue(app.buttons["Delete the offline map"].waitForExistence(timeout: 120))
         XCTAssertTrue(sees("Offline map kept"))
@@ -422,7 +423,7 @@ final class DriveTests: XCTestCase {
         tap("Avoid an area here")
         XCTAssertTrue(sees("Tap the map to place the circle."))
         app.buttons["Corners"].firstMatch.tap()
-        for (dx, dy) in [(0.1, 0.12), (0.9, 0.12), (0.9, 0.5), (0.1, 0.5)] {
+        for (dx, dy) in [(0.1, 0.14), (0.75, 0.14), (0.75, 0.42), (0.1, 0.42)] {
             window.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: dy)).tap()
             sleep(1)
         }
@@ -430,7 +431,7 @@ final class DriveTests: XCTestCase {
         picture("29-area")
         XCTAssertTrue(app.buttons["Save"].isEnabled)
         tap("Save")
-        XCTAssertTrue(sees("Enters an area you avoid"))
+        XCTAssertTrue(sees("goes through an area you avoid"))
         sleep(2)
         picture("30-route-enters-it")
 

@@ -94,27 +94,23 @@ struct MarkingPanel: View {
     }
 
     private var buttons: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) { actions }
-            VStack(spacing: 10) { actions }
+        VStack(spacing: 10) {
+            Button(L("refused_list_add_middle")) { model.touchMiddle() }
+                .buttonStyle(SideButton())
+                .disabled(marker.marking.full)
+            if marker.trouble == .unreachable {
+                Button(L("refused_list_try_again")) { marker.look() }.buttonStyle(SideButton())
+            }
+            HStack(spacing: 10) {
+                if marker.marking.kind == .corners {
+                    Button(L("draw_undo")) { marker.change { $0.undo() } }
+                        .buttonStyle(SideButton())
+                        .disabled(marker.marking.points.isEmpty)
+                }
+                Button(L("save")) { Task { await model.keepMarked() } }
+                    .buttonStyle(MainButton())
+                    .disabled(marker.marked == nil || model.busy)
+            }
         }
-        .controlSize(.large)
-    }
-
-    @ViewBuilder private var actions: some View {
-        Button(L("refused_list_add_middle")) { model.touchMiddle() }
-            .buttonStyle(.bordered)
-            .disabled(marker.marking.full)
-        if marker.marking.kind == .corners {
-            Button(L("draw_undo")) { marker.change { $0.undo() } }
-                .buttonStyle(.bordered)
-                .disabled(marker.marking.points.isEmpty)
-        }
-        if marker.trouble == .unreachable {
-            Button(L("refused_list_try_again")) { marker.look() }.buttonStyle(.bordered)
-        }
-        Button(L("save")) { Task { await model.keepMarked() } }
-            .buttonStyle(.borderedProminent)
-            .disabled(marker.marked == nil || model.busy)
     }
 }

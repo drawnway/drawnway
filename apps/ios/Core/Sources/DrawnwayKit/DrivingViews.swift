@@ -22,13 +22,29 @@ struct TurnCard: View {
             .background(off ? Palette.amber : Palette.navy, in: .rect(cornerRadius: 22))
             .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
             .contentShape(.rect)
-            .onTapGesture(perform: sayAgain)
-            .onLongPressGesture(perform: sayWhatFollows)
             .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityHint(L("repeat_instruction"))
-            .accessibilityAction(.default, sayAgain)
-            .accessibilityAction(named: L("what_follows"), sayWhatFollows)
+            .modifier(Said(on: !freely.on, again: sayAgain, whatFollows: sayWhatFollows))
+    }
+
+    /// The card says its instruction again. With no route there is none.
+    private struct Said: ViewModifier {
+        let on: Bool
+        let again: () -> Void
+        let whatFollows: () -> Void
+
+        func body(content: Content) -> some View {
+            if on {
+                content
+                    .onTapGesture(perform: again)
+                    .onLongPressGesture(perform: whatFollows)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint(L("repeat_instruction"))
+                    .accessibilityAction(.default, again)
+                    .accessibilityAction(named: L("what_follows"), whatFollows)
+            } else {
+                content
+            }
+        }
     }
 
     @ViewBuilder private var content: some View {

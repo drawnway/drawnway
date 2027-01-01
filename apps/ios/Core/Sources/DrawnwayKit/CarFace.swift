@@ -136,7 +136,11 @@ extension DriveModel {
     /// A trip the system ended, to go on with.
     public var carUnfinished: Bool { unfinished != nil }
     public func carGoOn() async { await goOn() }
-    public func carStop() { stop() }
+    /// What a recorded drive came to is told in the car too.
+    public func carStop() async {
+        stop()
+        await recorded()
+    }
     public func carClose() async {
         if arrived != nil { return closeArrival() }
         // A way still being read would open the offer again.

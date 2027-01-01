@@ -10,11 +10,14 @@ struct Draft: Codable, Sendable {
     let waiting: Set<Int>
     /// The kept route it was made from.
     let from: UUID?
+    /// The way of a drive with stretches that no GPS saw. Nothing in a draft of before this was told.
+    let incomplete: Bool?
 
-    init(_ drawing: Drawing, name: String, from: UUID?) async throws {
+    init(_ drawing: Drawing, name: String, from: UUID?, incomplete: Bool) async throws {
         file = try await Task.detached { try plannedRouteFile(plan: drawing.plan(named: name), before: nil) }.value
         let legs = drawing.trace.legs
         (self.name, waiting, self.from) = (name, Set(legs.indices.filter { legs[$0].isWaiting }), from)
+        self.incomplete = incomplete
     }
 }
 
@@ -114,7 +117,7 @@ final class Drawer: Identifiable {
         drafting = Task {
             do { try await Task.sleep(for: draftAfter) } catch { return }
             do {
-                let draft = try await Draft(drawing, name: name, from: source?.id)
+                let draft = try await Draft(drawing, name: name, from: source?.id, incomplete: incomplete)
                 if !Task.isCancelled { await keep(draft) }
             } catch {
                 Self.log.error("The drawing could not be written as a draft")
@@ -233,6 +236,13 @@ extension DriveModel {
 
     /// Shows again what was being drawn when the app was closed under it. During a trip it waits for its turn.
     func restoreDrawing() async {
+        // A recorded drive that just ended may be on its way there.
+        if !driving { await recorded() }
+        await showDraft()
+    }
+
+    /// Shows the draft that waits, unless something else is on the screen.
+    func showDraft() async {
         guard draftWaits else { return }
         guard let draft = await shelf.draft(), let plan = readPlannedRoute(bytes: draft.file) else {
             draftWaits = false
@@ -242,7 +252,9 @@ extension DriveModel {
         if let kept = routes.first(where: { $0.id == draft.from }) { source = await reopened(kept)?.1 }
         guard draftWaits, drawer == nil, !driving else { return }
         draftWaits = false
-        drawer = makeDrawer(Drawing(plan, waiting: draft.waiting), source: source, name: draft.name, restored: true)
+        drawer = makeDrawer(
+            Drawing(plan, waiting: draft.waiting), source: source, name: draft.name, restored: true,
+            incomplete: draft.incomplete == true)
     }
 
     func closeDrawing() async {

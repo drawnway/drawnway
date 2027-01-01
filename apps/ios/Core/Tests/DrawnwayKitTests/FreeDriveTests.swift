@@ -5,6 +5,7 @@ import Testing
 @testable import DrawnwayKit
 
 @MainActor
+@Suite(.timeLimit(.minutes(1)))
 struct FreeDriveTests {
     private let corner = Corner()
     private let positions = NoPositions()
@@ -88,9 +89,63 @@ struct FreeDriveTests {
         await model.open(file: other)
         await model.recorded()
         #expect(model.route?.name == "drive" && model.drawer == nil)
+        #expect(model.routes.count == 2 && model.notice == L("driven_kept"))
+    }
+
+    @Test func aDriveToBeCompletedComesUpWhenTheScreenIsFree() async throws {
+        let model = try corner.model(positions: positions)
+        let other = try corner.file()
+        await model.driveFreely(recording: true)
+        drive(0...60)
+        for _ in 0..<60 { _ = corner.clock.step() }
+        drive(200...260)
+        model.stop()
+        await model.open(file: other)
+        await model.recorded()
+        #expect(model.route?.name == "drive" && model.drawer == nil)
         model.closeRoute()
+        while model.drawer == nil { try await Task.sleep(for: .milliseconds(2)) }
+        #expect(model.drawer?.incomplete == true && (model.drawer?.lengthM ?? 0) > 1000)
+    }
+
+    /// The core gives up a way in very many pieces. What it still has of it is shown.
+    @Test func aDriveInVeryManyPiecesIsNotThrownAway() async throws {
+        let model = try corner.model(positions: positions)
+        await model.driveFreely(recording: true)
+        for piece in 0..<45 {
+            drive((piece * 60)...(piece * 60 + 20))
+            for _ in 0..<60 { _ = corner.clock.step() }
+        }
+        model.stop()
+        await model.recorded()
+        #expect(model.problem == nil && model.drawer?.incomplete == true)
+    }
+
+    /// A drawing begun the moment the drive ends does not take the place of the one on its way.
+    @Test func aDrawingBegunAtOnceIsTheRecordedOne() async throws {
+        let model = try corner.model(positions: positions)
+        await model.driveFreely(recording: true)
+        drive(0...60)
+        for _ in 0..<60 { _ = corner.clock.step() }
+        drive(200...260)
+        model.stop()
         await model.startDrawing()
-        #expect(model.drawer?.restored == true)
+        #expect(model.drawer?.incomplete == true)
+    }
+
+    @Test func aWayThatCannotBeKeptIsStillOffered() async throws {
+        let model = try corner.model(positions: positions)
+        await model.driveFreely()
+        drive(0...60)
+        model.stop()
+        // A file where the folder of the routes should be.
+        try FileManager.default.removeItem(at: corner.folder)
+        try Data().write(to: corner.folder)
+        await model.keepDrivenWay()
+        #expect(model.drivenWay != nil && model.problem != nil)
+        try FileManager.default.removeItem(at: corner.folder)
+        await model.keepDrivenWay()
+        #expect(model.drivenWay == nil && model.route?.kept != nil)
     }
 
     @Test func aTripLeftUnfinishedStaysOffered() async throws {

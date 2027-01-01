@@ -115,6 +115,8 @@ public final class DriveModel {
     /// The way of a drive with no route that just ended, until the driver keeps it or not.
     var drivenWay: Data?
     @ObservationIgnored var recorder: Task<Void, Never>?
+    /// A recorded drive has to be completed, and something else was on the screen at its end.
+    @ObservationIgnored var recordedWaits = false
     @ObservationIgnored let surroundings: Surroundings
     /// Where the trip under way goes.
     @ObservationIgnored private var goal: Point?
@@ -412,6 +414,7 @@ public final class DriveModel {
         arrived = nil
         checking?.cancel()
         stopAsking()
+        if recordedWaits { Task { await showRecorded() } }
         minutes?.cancel()
         closings = nil
         checked = nil
@@ -454,7 +457,7 @@ public final class DriveModel {
         return try await Task.detached { try routeAsGpx(bytes: bytes) }.value
     }
 
-    private func refresh() async {
+    func refresh() async {
         do {
             routes = try await shelf.routes()
         } catch {

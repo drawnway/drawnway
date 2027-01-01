@@ -26,7 +26,7 @@ enum Freely: Equatable {
 @MainActor
 final class Surroundings {
     /// A square that could not be had is not asked for again this soon.
-    private static let againAfterMs: UInt64 = 60_000
+    private static let againAfterMs: UInt64 = 600_000
     private static let log = Logger(subsystem: "app.drawnway", category: "around")
 
     private let core: Core
@@ -34,7 +34,8 @@ final class Surroundings {
     private let closed: Roadside
     private let now: () -> UInt64
     private var reading: Task<Void, Never>?
-    private var notBefore: UInt64 = 0
+    /// The squares that could not be had, and when.
+    private var missed: [RoadTile: UInt64] = [:]
 
     init(core: Core, marks: Roadside, closed: Roadside, now: @escaping () -> UInt64) {
         (self.core, self.marks, self.closed, self.now) = (core, marks, closed, now)
@@ -42,41 +43,49 @@ final class Surroundings {
 
     /// Called at each position, one reading at a time.
     func look(options: RouteOptions, show: @escaping (RoadMarks) -> Void) {
-        guard reading == nil, now() >= notBefore else { return }
-        let (points, roads) = (core.aroundDue(), core.closedDue())
+        guard reading == nil else { return }
+        let (points, roads) = (worthAsking(core.aroundDue()), worthAsking(core.closedDue()))
         guard points != nil || roads != nil else { return }
         reading = Task {
-            var missed = false
             if let points {
                 let (files, complete) = await marks.files(points.tiles)
-                missed = !complete
+                if !complete { miss(points.tiles) }
                 if !files.isEmpty, !Task.isCancelled {
                     do { show(try await marked(files, at: points.at)) } catch {
                         await unreadable(marks, points.tiles)
-                        missed = true
+                        miss(points.tiles)
                     }
                 }
             }
             if let roads, !Task.isCancelled {
                 let (files, complete) = await closed.files(roads.tiles)
-                missed = missed || !complete
+                if !complete { miss(roads.tiles) }
                 if !files.isEmpty, !Task.isCancelled {
                     do { try await close(files, at: roads.at, options) } catch {
                         await unreadable(closed, roads.tiles)
-                        missed = true
+                        miss(roads.tiles)
                     }
                 }
             }
-            guard !Task.isCancelled else { return }
-            if missed { notBefore = now() + Self.againAfterMs }
-            reading = nil
+            if !Task.isCancelled { reading = nil }
         }
+    }
+
+    /// What is due, unless all of it was missed a moment ago.
+    private func worthAsking(_ due: AroundDue?) -> AroundDue? {
+        guard let due else { return nil }
+        let recent = due.tiles.allSatisfy { tile in missed[tile].map { now() < $0 + Self.againAfterMs } ?? false }
+        return recent ? nil : due
+    }
+
+    private func miss(_ tiles: [RoadTile]) {
+        for tile in tiles { missed[tile] = now() }
     }
 
     func end() {
         reading?.cancel()
         reading = nil
-        notBefore = 0
+        missed = [:]
     }
 
     /// Ends when what was asked for is read.
@@ -115,6 +124,8 @@ extension Drawing {
 extension DriveModel {
     /// How often a drive being recorded is written, in case the system closes the app before its end.
     private static let keptEveryS = 60
+    /// Less than this is no way to drive again. The core says the same of a whole one.
+    private static let shortestM = 100.0
 
     /// Drives with no route: the cameras ahead are told and the speed is shown. Recorded, its way becomes a route.
     func driveFreely(recording: Bool = false) async {
@@ -153,10 +164,10 @@ extension DriveModel {
 
     /// Writes what was driven as a drawing under way, which is shown again should the app be closed.
     private func keepDriven(_ parts: [[Point]], as name: String) async {
-        let drawing = Drawing(driven: parts)
-        guard drawing.trace.spots.count > 1 else { return }
+        guard Self.tellsEnough(parts) else { return }
         do {
-            try await shelf.keepDraft(Draft(drawing, name: name, from: nil))
+            let draft = try await Draft(Drawing(driven: parts), name: name, from: nil, incomplete: parts.count > 1)
+            try await shelf.keepDraft(draft)
         } catch {
             Self.freeLog.error("The drive being recorded was not written")
         }
@@ -164,7 +175,7 @@ extension DriveModel {
 
     /// What the core has of a free drive, read before anything else is asked of it.
     func endFreely(_ drive: Freely, seen: [[Point]]) {
-        let (way, parts) = (core.drivenRouteGpx(), core.drivenParts())
+        let way = core.drivenRouteGpx()
         guard case .recording(let name) = drive else {
             drivenWay = way
             return
@@ -173,28 +184,50 @@ extension DriveModel {
         writing?.cancel()
         recorder = Task { [weak self] in
             await writing?.value
-            await self?.keepRecorded(name, way: way, parts: parts, seen: seen)
+            await self?.keepRecorded(name, way: way, seen: seen)
         }
     }
 
-    private func keepRecorded(_ name: String, way: Data?, parts: [[Point]], seen: [[Point]]) async {
-        guard way != nil || !parts.isEmpty else {
-            await shelf.forgetDraft()
-            problem = L("record_nothing")
-            return
-        }
+    private static func tellsEnough(_ parts: [[Point]]) -> Bool {
+        parts.reduce(0) { sum, part in sum + zip(part, part.dropFirst()).reduce(0) { $0 + $1.0.meters(to: $1.1) } }
+            >= shortestM
+    }
+
+    private func keepRecorded(_ name: String, way: Data?, seen: [[Point]]) async {
         // First of all where nothing that happens next can lose it.
         await keepDriven(seen, as: name)
         draftWaits = true
-        // What the driver went on to meanwhile comes first.
-        guard !driving, !busy, drawer == nil, route == nil else { return }
         if let way {
-            guard await openDrawn(way, name: name) else { return }
+            guard let kept = await keepWay(way, name: name) else { return }
             draftWaits = false
             await shelf.forgetDraft()
-        } else {
+            // What the driver went on to meanwhile comes first. The route is in the list.
+            if !driving, !busy, drawer == nil, route == nil { await open(kept) } else { notice = L("driven_kept") }
+        } else if await shelf.draft() == nil {
             draftWaits = false
-            drawer = makeDrawer(Drawing(driven: parts), name: name, restored: true, incomplete: true)
+            problem = L("record_nothing")
+        } else {
+            await showRecorded()
+        }
+    }
+
+    /// Shows the recorded drive that has to be completed, or leaves it for when the screen is free.
+    func showRecorded() async {
+        recordedWaits = driving || busy || drawer != nil || route != nil
+        if !recordedWaits { await showDraft() }
+    }
+
+    /// Puts a way driven in the list of routes. Nothing, and the driver is told, when it cannot be.
+    private func keepWay(_ way: Data, name: String) async -> KeptRoute? {
+        do {
+            let info = try await Task.detached { try routeInfo(bytes: way) }.value
+            let kept = try await shelf.keep(way, name: name, info: info)
+            await refresh()
+            return kept
+        } catch {
+            Self.freeLog.error("The way driven was not kept")
+            problem = L("error_route_not_kept")
+            return nil
         }
     }
 
@@ -206,7 +239,12 @@ extension DriveModel {
         guard !driving, !busy, let way = drivenWay else { return }
         drivenWay = nil
         let moment = Date().formatted(date: .abbreviated, time: .shortened)
-        if await !openDrawn(way, name: L("record_name", moment)), route == nil, !driving { drivenWay = way }
+        guard let kept = await keepWay(way, name: L("record_name", moment)) else {
+            // It can be tried again, unless another drive began.
+            if !driving, drivenWay == nil { drivenWay = way }
+            return
+        }
+        if !driving, !busy, drawer == nil { await open(kept) }
     }
 
     private static let freeLog = Logger(subsystem: "app.drawnway", category: "free")

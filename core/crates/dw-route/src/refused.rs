@@ -290,7 +290,8 @@ impl Refused {
             Some(KEPT_FORM_HOURS) => true,
             _ => return Err(RefusedError::Damaged),
         };
-        let most = MAX_REFUSED_SPOTS + MAX_AVOIDED_STREETS + MAX_REFUSED_AREAS;
+        let most =
+            MAX_REFUSED_SPOTS + MAX_CLOSED as usize + MAX_AVOIDED_STREETS + MAX_REFUSED_AREAS;
         let entries: Vec<RefusedEntry> = rows
             .take(most + 1)
             .map(|row| kept_entry(row, timed).ok_or(RefusedError::Damaged))
@@ -834,9 +835,22 @@ mod tests {
                     ..entry
                 })
                 .chain((0..closures).map(closed))
-                .collect()
+                .collect::<Vec<_>>()
         };
         assert!(Refused::new(with(MAX_CLOSED)).is_ok());
+        // With everything full the list is still read back as it was kept.
+        let number = |at: usize| u32::try_from(at).unwrap() + 1;
+        let rest = (0..MAX_AVOIDED_STREETS)
+            .map(|at| street(&format!("Street {at}"), None, false))
+            .chain((0..MAX_REFUSED_AREAS).map(|_| entry("Area", RefusedPlace::Area(square(0.0)))))
+            .enumerate()
+            .map(|(at, one)| RefusedEntry {
+                id: number(MAX_REFUSED_SPOTS + at),
+                ..one
+            });
+        let all: Vec<RefusedEntry> = with(MAX_CLOSED).into_iter().chain(rest).collect();
+        let kept = Refused::new(all).unwrap();
+        assert_eq!(Refused::from_bytes(&kept.to_bytes()).unwrap(), kept);
         assert!(Refused::new(with(MAX_CLOSED + 1)).is_err());
     }
 

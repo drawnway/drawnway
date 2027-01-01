@@ -67,6 +67,8 @@ struct MoreWays: Sendable {
     let streets: [AvoidedStreet]
     let entries: [RefusedEntry]
     let options: RouteOptions
+    /// What the driver allows at this moment: a yes taken back counts for the next question already.
+    var now: @Sendable () async -> Apart? = { nil }
 
     /// The routes with their counts, in the same order. Those that cannot be counted come back as they are.
     func count(_ routes: [Counted]) async throws -> [Counted] {

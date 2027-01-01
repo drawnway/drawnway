@@ -219,6 +219,7 @@ public struct RootView<Map: View>: View {
         guard waiting != nil || model.due != nil else { return }
         guard model.settings.hasAgreed, model.settings.toured, model.drawer == nil, !model.driving else { return }
         // Opened under another screen it would not be seen. This is called again when that one is gone.
+        guard model.tracks == nil else { return }
         guard !covered else {
             (looking, showsPlaces, showsRoutes, showsSettings, showsNearby) = (nil, false, false, false, false)
             (showsAvoided, avoiding) = (false, nil)
@@ -241,6 +242,8 @@ public struct RootView<Map: View>: View {
                 } else {
                     await model.open(file: waiting)
                 }
+                // A drive can have become due beside it.
+                openWaiting()
             }
         } else if let due = model.due {
             model.dueID = nil
@@ -290,6 +293,7 @@ public struct RootView<Map: View>: View {
             tall = $0
         }
         .modifier(DrawQuestions(model: model))
+        .onChange(of: model.tracks == nil) { openWaiting() }
         .sheet(isPresented: $showsRoutes, onDismiss: openWaiting) { RoutesSheet(model: model) }
         .sheet(item: $looking, onDismiss: searched) {
             PlacesSheet(model: model, planner: model.planner, purpose: $0)

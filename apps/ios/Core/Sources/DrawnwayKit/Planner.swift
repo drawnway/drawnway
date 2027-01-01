@@ -179,7 +179,8 @@ final class Planner {
     private func outOf(
         _ routes: [Counted], _ more: MoreWays?, _ plan: Plan, from here: Point, asking: Bool
     ) async throws -> (routes: [Counted], trouble: ZoneTrouble?, met: Met) {
-        guard let more, let finder, let apart = apart() else { return (routes, nil, Met()) }
+        guard var more, let finder, let apart = apart() else { return (routes, nil, Met()) }
+        more.now = { @MainActor [weak self] in self?.apart() }
         return try await more.apart(
             routes, apart, by: finder, among: [here] + plan.stops.map(\.point) + [plan.destination.point],
             asking: asking)

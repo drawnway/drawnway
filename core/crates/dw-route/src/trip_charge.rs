@@ -154,6 +154,12 @@ impl TripCharge {
         self.look()
     }
 
+    /// The climbs and the speeds of the line, known only on the way. What was used until now stays.
+    pub fn set_ground(&mut self, ground: &Ground<'_>) -> LiveCharge {
+        self.profile = self.battery.profile(&self.line, ground);
+        self.look()
+    }
+
     /// The charger at `at` is taken or broken: it is not offered again on this trip.
     pub fn give_up(&mut self, at: LatLng) -> LiveCharge {
         self.given_up.push(at);
@@ -368,6 +374,29 @@ mod tests {
         // This one is empty before the top.
         assert_eq!(live(28.0).arrive_percent, None);
         assert!(!live(60.0).short);
+    }
+
+    #[test]
+    fn climbs_known_on_the_way_change_what_is_ahead_and_not_what_was_used() {
+        let mut trip = trip(80.0, Vec::new());
+        trip.moved(at(0.0), 0.0, false);
+        let flat = trip.moved(at(1.5), 1_500.0, false);
+        let learned = trip.ratio(40.0);
+        let top = HeightAt {
+            at: trip.line.length(),
+            height: Meters::new(600.0),
+        };
+        let low = HeightAt {
+            at: Meters::ZERO,
+            height: Meters::ZERO,
+        };
+        let steep = trip.set_ground(&Ground {
+            heights: &[low, top],
+            limits: &[],
+        });
+        assert!((steep.now_percent - flat.now_percent).abs() < f64::EPSILON);
+        assert!(steep.arrive_percent.unwrap() < flat.arrive_percent.unwrap());
+        assert_eq!(trip.ratio(40.0), learned);
     }
 
     #[test]

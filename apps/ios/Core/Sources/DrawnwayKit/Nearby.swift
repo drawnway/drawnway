@@ -90,6 +90,8 @@ final class Nearby {
         let end: Point?
         /// What its answer is kept under. Nothing for a line that is not in the library.
         let key: String?
+        /// What a charger must offer. Nothing with no electric car.
+        var needs: ChargerNeeds?
     }
 
     /// The route all of this is about.
@@ -198,7 +200,10 @@ final class Nearby {
             if ask.target == .destination {
                 places = ask.end.flatMap { try? parkingPlaces(answer: answer, destination: $0) }
             } else if let kind = ask.target.kind {
-                places = try? core.nearbyPlaces(answer: answer, kind: kind, fromM: ask.fromM)
+                places = (try? core.nearbyPlaces(answer: answer, kind: kind, fromM: ask.fromM)).map { all in
+                    guard let needs = ask.needs else { return all }
+                    return all.filter { $0.charger.map { chargerFits(charger: $0, needs: needs) } ?? true }
+                }
             } else {
                 return (try? core.restStops(answer: answer, fromM: ask.fromM, weekday: day, minute: minute))
                     .map(Found.init(rest:))
@@ -289,7 +294,8 @@ extension DriveModel {
             }
         nearby.look(
             for: Nearby.Ask(
-                target: target, load: route.info.load, lengthM: route.info.lengthM, fromM: along, end: end, key: key),
+                target: target, load: route.info.load, lengthM: route.info.lengthM, fromM: along, end: end, key: key,
+                needs: target == .charging && settings.electricCar.on ? settings.electricCar.needs : nil),
             at: clock())
     }
 

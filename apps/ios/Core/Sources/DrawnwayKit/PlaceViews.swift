@@ -119,8 +119,13 @@ struct WayPicker: View {
         }
         ScrollView(.horizontal) {
             HStack(spacing: 10) {
-                ForEach(model.planner.ways) { way in
-                    WayCard(way: way, chosen: way.id == model.planner.chosen, units: model.settings.units) {
+                let costs = model.wayCosts
+                let cheapest = WayCost.cheapest(costs)
+                ForEach(Array(model.planner.ways.enumerated()), id: \.element.id) { at, way in
+                    WayCard(
+                        way: way, cost: costs.indices.contains(at) ? costs[at] : nil, cheapest: at == cheapest,
+                        chosen: way.id == model.planner.chosen, units: model.settings.units
+                    ) {
                         Task { await model.choose(way) }
                     }
                 }
@@ -132,6 +137,8 @@ struct WayPicker: View {
 
 private struct WayCard: View {
     let way: Way
+    let cost: WayCost?
+    let cheapest: Bool
     let chosen: Bool
     let units: Units
     let choose: () -> Void
@@ -139,7 +146,8 @@ private struct WayCard: View {
     var body: some View {
         Button(action: choose) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(way.why).font(.subheadline.weight(.semibold))
+                Text([way.why, cheapest ? L("reason_cheapest") : nil].compactMap(\.self).joined(separator: " · "))
+                    .font(.subheadline.weight(.semibold))
                 Text(Shown.duration(way.choice.timeS)).font(.title3.bold()).monospacedDigit()
                 Text(facts).font(.footnote).foregroundStyle(.secondary)
                 if let unlit = way.unlit {
@@ -166,7 +174,7 @@ private struct WayCard: View {
 
     private var facts: String {
         var facts = [Shown.distance(way.choice.lengthM, units)]
-        if way.choice.hasToll { facts.append(L("toll_ahead")) }
+        if let cost { facts.append(cost.text) } else if way.choice.hasToll { facts.append(L("toll_ahead")) }
         if let via = way.choice.via { facts.append(via) }
         return facts.joined(separator: " · ")
     }

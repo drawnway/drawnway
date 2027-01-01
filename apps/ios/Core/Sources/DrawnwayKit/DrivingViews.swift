@@ -128,7 +128,7 @@ struct WarningPill: View {
         case .camera: camera
         case .hazard: hazard
         case .own: own
-        case nil: zone ?? school ?? emission
+        case nil: toll ?? zone ?? school ?? emission
         }
     }
 
@@ -165,6 +165,17 @@ struct WarningPill: View {
                 L("zone_average", "\(Shown.speed($0, units)) \(Shown.speedUnit(units))")
             }
             return ("gauge.with.needle", average ?? L("zone_title"))
+        }
+    }
+
+    private var toll: (String, String)? {
+        drive.toll.map { toll in
+            let words = TollWords(price: toll.price, asOf: toll.asOf, own: toll.own)
+            let parts = [L("toll_ahead"), toll.price.map(Costs.written), Shown.distance(toll.distanceM, units)]
+            return (
+                "road.lanes",
+                parts.compactMap(\.self).joined(separator: " · ") + "\n" + words.source
+            )
         }
     }
 
@@ -205,6 +216,8 @@ struct DrivePanel: View {
             if let floods = model.weatherWatch.shown, floods.around {
                 FloodRow(shown: floods).frame(maxWidth: .infinity, alignment: .leading)
             }
+            ChargeDriving(
+                electric: model.electric, offRoute: model.drive?.offRoute == true, units: model.settings.units)
             HStack(spacing: 16) {
                 if model.settings.speedometer { SpeedCircle(drive: model.drive, units: model.settings.units) }
                 if let limit = model.drive?.roadLimit {
@@ -271,6 +284,7 @@ private struct SpeedCircle: View {
 }
 
 struct ArrivalPanel: View {
+    let electric: ElectricDrive
     let totals: TripTotals
     let units: Units
     /// The next stage of the journey, where there is one.
@@ -286,6 +300,7 @@ struct ArrivalPanel: View {
                 Text(L("trip_speeds", speed(totals.averageKph), speed(totals.topKph)))
             }
             .foregroundStyle(.secondary)
+            if let left = electric.arrivedPercent { ChargeArrived(electric: electric, estimate: left) }
             if let next {
                 Button(L("stage_next", next.name)) { open(next) }.buttonStyle(MainButton())
                 Button(L("close"), action: close).buttonStyle(SideButton())

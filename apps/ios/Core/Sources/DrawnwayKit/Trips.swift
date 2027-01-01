@@ -10,6 +10,10 @@ struct TripEntry: Codable, Identifiable, Equatable, Sendable {
     let arrived: Bool
     /// The name of the route driven, if there was one.
     let name: String?
+    /// How long they drove over the speed they are warned above.
+    var overLimitS: Double?
+    /// What a kilometer cost on the day of the trip, in millionths.
+    var costPerKmMicros: Int64?
 }
 
 /// What was driven in a stretch of time.
@@ -68,14 +72,16 @@ final class TripLog {
 
     /// A trip ended, on its way to a place, with the car last seen at another.
     func ended(
-        _ totals: TripTotals, on name: String?, to goal: Point?, lastSeen: Point?, at date: Date = Date()
+        _ totals: TripTotals, on name: String?, to goal: Point?, lastSeen: Point?, costPerKm: Int64? = nil,
+        at date: Date = Date()
     ) throws {
         // Neither the trip nor where the car is waits for the other to be written.
         let written = Result {
             guard totals.distanceM >= Self.shortestM else { return }
             let entry = TripEntry(
                 id: UUID(), endedAt: date, distanceM: totals.distanceM, durationS: totals.durationS,
-                arrived: totals.arrived, name: name)
+                arrived: totals.arrived, name: name,
+                overLimitS: totals.overLimitS, costPerKmMicros: costPerKm)
             try write(Array(([entry] + trips).prefix(Self.most)))
         }
         parkHere = nil
@@ -147,9 +153,10 @@ final class TripLog {
                 String(format: "%.1f", locale: plain, trip.durationS / 60),
                 trip.arrived ? "yes" : "no",
                 field(trip.name ?? ""),
+                trip.cost.map(Costs.plain) ?? "",
             ].joined(separator: ",") + "\n"
         }
-        return "ended,distance_km,duration_min,arrived,route\n" + rows.joined()
+        return "ended,distance_km,duration_min,arrived,route,cost\n" + rows.joined()
     }
 
     /// A text as one field: quoted, and never read as a formula by a spreadsheet.

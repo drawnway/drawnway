@@ -48,6 +48,10 @@ final class WayBack {
     @ObservationIgnored private let avoided: () -> [RefusedEntry]
     /// The roads seen closed, which no way back goes through.
     @ObservationIgnored private let closed: () -> [Point]
+    /// What is asked instead of the way back to the line: the way to a charger, or nothing.
+    @ObservationIgnored var instead: (String) -> String? = { $0 }
+    /// The driver is headed somewhere else than the line.
+    @ObservationIgnored var detours: () -> Bool = { false }
     /// Keeps a request off the areas and parts of streets as well.
     @ObservationIgnored private let keepOff: (String) -> String
     /// What was told of already on this way back.
@@ -128,7 +132,10 @@ final class WayBack {
     }
 
     private func pathBack() async -> Result<[Point], Nothing> {
-        guard let body = request(past: nil) else { return .failure(Nothing(problem: .noWay)) }
+        guard let body = request(past: nil) else {
+            // On the line there is nothing to lead back from: that is no trouble.
+            return .failure(Nothing(problem: isAway ? .noWay : nil))
+        }
         do {
             let first = try await firstAnswer(body)
             let on = await places(on: first)
@@ -198,6 +205,11 @@ final class WayBack {
         return names
     }
 
+    private var isAway: Bool {
+        (try? core.wayBackRequest(options: options(), off: KeptOff(points: [], streets: []), pastM: nil))
+            .flatMap { $0 } != nil
+    }
+
     /// What to ask with. Nothing when the driver is not off a route.
     private func request(past: Double?, through: Bool = false) -> String? {
         // A street with no point keeps nothing off. It asks for the names of the roads, by which it is told.
@@ -205,13 +217,16 @@ final class WayBack {
         var off = off()
         if through { off = KeptOff(points: closed(), streets: off.streets.map { named($0.name) }) }
         off.streets += avoided().partsOfStreets.compactMap(\.name).map(named)
-        let request = try? core.wayBackRequest(options: options(), off: off, pastM: past)
+        let request = (try? core.wayBackRequest(options: options(), off: off, pastM: past)).flatMap { $0 }.flatMap(
+            instead)
         return through ? request : request.map(keepOff)
     }
 
     /// A way that goes round the block to come to the line from behind is asked for once more, to
     /// join it where it met it. Nothing when that is no better, or comes too late.
     private func withNoLoop(_ first: Data) async -> Data? {
+        // A way to somewhere else does not join the line.
+        guard !detours() else { return nil }
         guard let past = try? core.wayBackLoops(answer: first), let body = request(past: past) else { return nil }
         let service = service
         let second = await withTaskGroup(of: Data?.self) { group in

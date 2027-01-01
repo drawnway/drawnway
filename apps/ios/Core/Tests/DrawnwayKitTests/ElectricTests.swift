@@ -1,0 +1,153 @@
+import DrawnwayCore
+import Foundation
+import Testing
+import os
+
+@testable import DrawnwayKit
+
+/// The battery of an electric car on a route of 2 km straight north, with a charger 1 km along it.
+@MainActor
+@Suite(.timeLimit(.minutes(1)))
+struct ElectricTests {
+    private let corner = Corner()
+    private let positions = NoPositions()
+    private let asked = OSAllocatedUnfairLock(initialState: [String]())
+
+    private nonisolated static let charger = """
+        {"elements":[{"type":"node","id":1,"lat":48.859,"lon":2.3503,"tags":{"amenity":"charging_station",
+        "name":"Blue Plug","socket:type2_combo":"2","socket:type2_combo:output":"50 kW"}}]}
+        """
+    private nonisolated static let way = """
+        {"trip":{"legs":[{"shape":"\(Services.shape([(48.8518, 2.348), (48.859, 2.3503)]))",
+        "summary":{"time":60,"length":0.8}}],"summary":{"time":60,"length":0.8}}}
+        """
+
+    /// A battery so small that it gets to the charger and not to the end. The use is the most that can be typed.
+    private func settings(kwh: Double = 2, percent: Int = 80) -> Settings {
+        let settings = corner.settings
+        settings.electricCar.on = true
+        settings.electricCar.measures = [.capacity: kwh, .consumption: 100, .power: 50]
+        settings.chargePercent = percent
+        return settings
+    }
+
+    private func model(_ settings: Settings) throws -> DriveModel {
+        try corner.model(
+            settings, positions: positions,
+            service: RoadService(between: 0) { [asked] request in
+                let question = request.url?.lastPathComponent ?? ""
+                let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+                asked.withLock { $0.append("\(question) \(body)") }
+                switch question {
+                case "interpreter": return (Data(Self.charger.utf8), 200)
+                case "route": return (Data(Self.way.utf8), 200)
+                default: return (Data(), 500)
+                }
+            })
+    }
+
+    private func drive(_ model: DriveModel, to meters: Double = 200) async throws {
+        await model.open(file: try corner.file(meters: 2000))
+        await model.go()
+        for at in stride(from: 0, through: meters, by: 10) {
+            positions.give(Point(lat: 48.85 + at / 111_195, lng: 2.35), at: corner.clock.step())
+            try await Task.sleep(for: .milliseconds(1))
+            await model.electric.ended()
+        }
+    }
+
+    @Test func aCarWithANumberMissingHasNoBattery() {
+        var car = ElectricCar()
+        car.on = true
+        car.measures = [.capacity: 60, .consumption: 15]
+        #expect(car.battery(80) == nil && car.missing == [.power])
+        car.measures[.power] = 100
+        #expect(car.battery(80)?.nowPercent == 80)
+        car.on = false
+        #expect(car.battery(80) == nil)
+    }
+
+    @Test func onlyTheLastTripsAreLearnedFrom() {
+        var car = ElectricCar()
+        for trip in 0..<15 { car.learn(Double(trip)) }
+        #expect(car.learned == (5..<15).map(Double.init))
+        #expect(car.isSameCar(as: ElectricCar()))
+    }
+
+    @Test func theCarIsKept() {
+        let kept = settings()
+        kept.electricCar.plugs = [.ccs2, .nacs]
+        kept.electricCar.leastKw = 22
+        let store = UserDefaults(suiteName: corner.folder.lastPathComponent) ?? .standard
+        #expect(Settings(store: store).electricCar == kept.electricCar)
+        #expect(Settings(store: store).electricCar.needs.plugs == [.ccs2, .nacs])
+    }
+
+    @Test func beforeLeavingTheDriverSeesWhetherTheBatteryLastsAndWhereToCharge() async throws {
+        let model = try model(settings())
+        await model.open(file: try corner.file(meters: 2000))
+        await model.electric.ended()
+        let plan = try #require(model.electric.plan)
+        #expect(plan.arrivePercent == nil && plan.reachM > 0 && plan.reachM < 2000)
+        #expect(!model.electric.knowsChargers)
+        model.electric.findChargers()
+        await model.electric.ended()
+        await model.electric.ended()
+        #expect(model.electric.knowsChargers && model.electric.plan?.stops.first?.place.name == "Blue Plug")
+        // Without the stop it would not arrive, so the stop is told of first.
+        #expect(model.electric.lines(.metric).first == L("electric_note_text", "Blue Plug"))
+        // With more in it, it lasts.
+        model.settings.electricCar.measures[.capacity] = 60
+        await model.electric.ended()
+        #expect((model.electric.plan?.arrivePercent ?? 0) > 40)
+    }
+
+    @Test func onTheWayTheDriverIsLedToAChargerAndTheLineStays() async throws {
+        let model = try model(settings())
+        try await drive(model)
+        let line = model.route?.info.geometry
+        #expect((model.electric.live?.nowPercent ?? 100) < 80)
+        #expect(model.electric.live?.arrivePercent == nil || model.electric.live?.short == true)
+        model.electric.go()
+        await model.electric.ended()
+        #expect(model.electric.target?.name == "Blue Plug" && model.electric.heading != .line)
+        await model.wayBack.ended()
+        // Still on the line: it goes by the charger, and nothing went wrong.
+        #expect(model.wayBack.path.isEmpty && model.wayBack.problem == nil)
+        for away in stride(from: 0, through: 150, by: 10) {
+            positions.give(Point(lat: 48.8518, lng: 2.35 - Double(away) / 73_000), at: corner.clock.step())
+            try await Task.sleep(for: .milliseconds(1))
+            await model.wayBack.ended()
+        }
+        #expect(model.wayBack.path.last?.lng == 2.3503)
+        #expect(model.route?.info.geometry == line)
+
+        model.electric.set(80)
+        #expect(model.electric.live?.nowPercent == 80 && model.electric.percent == 80)
+        // It is broken, and there is no other.
+        model.electric.taken()
+        #expect(model.electric.none && model.electric.heading == .nowhere)
+        model.electric.back()
+        #expect(model.electric.heading == .line)
+        model.stop()
+        #expect(model.electric.live == nil && model.electric.target == nil)
+    }
+
+    @Test func atTheEndTheUseOfTheCarIsLearned() async throws {
+        let model = try model(settings(kwh: 20, percent: 80))
+        try await drive(model, to: 2100)
+        #expect(!model.driving)
+        let estimate = try #require(model.electric.arrivedPercent)
+        model.electric.learnt(estimate - 5)
+        #expect(model.electric.percent == estimate - 5 && model.electric.arrivedPercent == nil)
+        #expect(model.settings.electricCar.learned.count == 1 && (model.settings.electricCar.learned.first ?? 0) > 1)
+    }
+
+    @Test func aSimulationDrivesNoBatteryDown() async throws {
+        let model = try model(settings())
+        await model.open(file: try corner.file(meters: 2000))
+        model.simulate()
+        model.stop()
+        #expect(model.electric.percent == 80)
+    }
+}

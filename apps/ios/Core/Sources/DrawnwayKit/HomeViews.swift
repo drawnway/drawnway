@@ -82,6 +82,7 @@ struct RoutePanel: View {
     let addStop: () -> Void
     let showNearby: (NearbyTarget?) -> Void
     @State private var joining: DriveModel.Joining?
+    @State private var showsDetails = false
     /// A route calculated between the same two ends, to compare this one with.
     @State private var twin: KeptRoute?
 
@@ -103,6 +104,7 @@ struct RoutePanel: View {
             guard let kept = route.kept, kept.searched == nil else { return }
             twin = await model.calculatedTwin(of: kept)
         }
+        .sheet(isPresented: $showsDetails) { RouteDetails(model: model) }
         .sheet(item: $joining) { one in
             JoinSheet(joining: one, units: model.settings.units) { near in Task { await model.join(one, near: near) } }
         }
@@ -123,6 +125,7 @@ struct RoutePanel: View {
                 Label(trouble.text, systemImage: "leaf.fill").font(.subheadline)
             }
             if let floods = model.weatherWatch.shown { FloodRow(shown: floods) }
+            RouteSums(model: model)
             AvoidedHere(model: model)
             StopList(model: model, add: addStop)
             CheckCard(model: model)
@@ -154,6 +157,7 @@ struct RoutePanel: View {
             if model.startsAway {
                 more(L("join_route"), "arrow.triangle.merge") { Task { joining = await model.joining() } }
             }
+            more(L("route_details"), "list.bullet.rectangle") { showsDetails = true }
             WeatherRows(model: model, route: route.info)
             RouteMapRow(model: model, route: route)
         }

@@ -36,6 +36,7 @@ struct SettingsSheet: View {
                             }
                         )
                     }
+                    if settings.isOn(.tolls) { Toggle(L("toll_price_said"), isOn: $settings.tollPricesSaid) }
                     Toggle(L("weather_tell"), isOn: $settings.weatherAhead)
                     Text(L("weather_tell_note")).font(.footnote).foregroundStyle(.secondary)
                     if settings.isOn(.floods) {
@@ -92,6 +93,10 @@ struct SettingsSheet: View {
                     Text(L("route_style"))
                 } footer: {
                     Text(settings.fastest ? L("route_fastest_about") : L("route_comfortable_about"))
+                }
+                Section {
+                    NavigationLink(L("electric_title")) { ElectricCarPage(settings: settings) }
+                    KilometerCost(settings: settings)
                 }
                 Section {
                     Toggle(L("own_alerts_switch"), isOn: $settings.ownAlerts)
@@ -255,7 +260,9 @@ enum LegalText {
                 "privacy_row_route", "privacy_row_drawing", "privacy_row_way_back", "privacy_row_line",
                 "privacy_row_unlit",
                 "privacy_row_squares", "privacy_row_around",
-                "privacy_row_overpass", "privacy_row_lists", "privacy_row_rest", "privacy_row_weather",
+                "privacy_row_overpass", "privacy_row_lists", "privacy_row_tolls", "privacy_row_heights",
+                "privacy_row_chargers",
+                "privacy_row_rest", "privacy_row_weather",
                 "privacy_row_planned",
                 "privacy_row_share", "privacy_row_recorded", "privacy_cameras_alone", "privacy_stays", "privacy_speech",
                 "privacy_basis",

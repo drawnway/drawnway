@@ -5,28 +5,62 @@ import Foundation
 struct Comparison: Equatable {
     struct Side: Equatable {
         let kept: KeptRoute
+        let file: Data
         var info: RouteInfo
+        var looked = Looked()
     }
 
-    let first: Side
-    let second: Side
+    /// What the services told of a route. Nothing where they did not, which is not zero.
+    struct Looked: Equatable {
+        var crossings: Int?
+        var tolls: Tolls?
+        var climbM: Double?
+
+        func isMissing(crossings counted: Bool) -> Bool {
+            tolls == nil || climbM == nil || (counted && crossings == nil)
+        }
+
+        /// What an earlier try told stays where this one had no answer.
+        fileprivate func or(_ before: Looked) -> Looked {
+            Looked(
+                crossings: crossings ?? before.crossings, tolls: tolls ?? before.tolls, climbM: climbM ?? before.climbM)
+        }
+    }
+
+    enum Asked: Equatable {
+        case no, asking, failed
+    }
+
+    var first: Side
+    var second: Side
+    var asked = Asked.no
+
+    func isMissing(crossings counted: Bool) -> Bool {
+        first.looked.isMissing(crossings: counted) || second.looked.isMissing(crossings: counted)
+    }
 
     var rows: [CompareRow] {
         [
             CompareRow(.time, first.info.timeS, second.info.timeS),
             CompareRow(.length, first.info.lengthM, second.info.lengthM),
+            CompareRow(.crossings, first.looked.crossings.map(Double.init), second.looked.crossings.map(Double.init)),
+            CompareRow(
+                .tolls, (first.looked.tolls?.points).map(Double.init), (second.looked.tolls?.points).map(Double.init)),
+            CompareRow(.climb, first.looked.climbM, second.looked.climbM),
         ].filter { $0.first != nil || $0.second != nil }
     }
 }
 
 enum Measure: Hashable {
-    case time, length
+    case time, length, crossings, tolls, climb
 
     /// A difference no larger than this is none worth telling.
     fileprivate var tie: Double {
         switch self {
         case .time: 60
         case .length: 100
+        case .crossings, .tolls: 0
+        case .climb: 10
         }
     }
 
@@ -34,6 +68,9 @@ enum Measure: Hashable {
         switch self {
         case .time: L("compare_time")
         case .length: L("compare_length")
+        case .crossings: L("compare_crossings")
+        case .tolls: L("compare_tolls")
+        case .climb: L("compare_climb")
         }
     }
 }
@@ -78,7 +115,29 @@ extension DriveModel {
 
     private func side(_ kept: KeptRoute) async throws -> Comparison.Side {
         let bytes = try await inUse(kept)
-        return Comparison.Side(kept: kept, info: try await Task.detached { try routeInfo(bytes: bytes) }.value)
+        return Comparison.Side(
+            kept: kept, file: bytes, info: try await Task.detached { try routeInfo(bytes: bytes) }.value)
+    }
+
+    /// What only the services know of the two is asked for at a tap, for it sends the lines out.
+    func lookUpCompared() async {
+        guard let two = comparing, two.asked != .asking, settings.lookups == true else { return }
+        comparing?.asked = .asking
+        // One at a time: the services are asked for little at once.
+        let first = await looked(up: two.first)
+        let second = await looked(up: two.second)
+        guard var now = comparing, now.first.kept.id == two.first.kept.id, now.second.kept.id == two.second.kept.id
+        else { return }
+        (now.first.looked, now.second.looked) = (first.or(now.first.looked), second.or(now.second.looked))
+        now.asked = now.isMissing(crossings: settings.unlitCounts) ? .failed : .no
+        comparing = now
+    }
+
+    private func looked(up side: Comparison.Side) async -> Comparison.Looked {
+        Comparison.Looked(
+            crossings: settings.unlitCounts ? await service.unlitCrossings(of: side.file) : nil,
+            tolls: await service.tolls(along: side.info.geometry, own: settings.paidTolls.all)?.tolls,
+            climbM: await service.heights(along: side.info.geometry)?.upM)
     }
 
     /// Opens one of the two, or neither.

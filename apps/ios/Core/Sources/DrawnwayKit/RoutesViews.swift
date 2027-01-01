@@ -177,7 +177,7 @@ struct RoutesSheet: View {
     private func rename(_ one: Renaming, to name: String) {
         Task {
             switch one {
-            case .route(let kept): await model.rename(kept, to: name)
+            case .route(let kept): _ = await model.rename(kept, to: name)
             case .folder(let folder):
                 await model.arrange { $0.renamed(folder, to: name) }
                 // It stays as open as it was.
@@ -393,10 +393,26 @@ struct ComparePanel: View {
                 }
                 .accessibilityElement(children: .combine)
             }
+            lookUp
             ForEach([two.first.kept, two.second.kept]) { kept in
                 Button(L("compare_open", kept.name)) { Task { await model.endComparing(opening: kept) } }
                     .buttonStyle(SideButton())
             }
+        }
+    }
+
+    @ViewBuilder private var lookUp: some View {
+        if model.settings.lookups != true {
+            Text(L("compare_offline")).font(.subheadline).foregroundStyle(.secondary)
+        } else if two.isMissing(crossings: model.settings.unlitCounts) {
+            if two.asked == .failed {
+                Text(L("error_road_service")).font(.subheadline).foregroundStyle(.wrong)
+            }
+            Button(two.asked == .asking ? L("compare_looking") : L("compare_look_up")) {
+                Task { await model.lookUpCompared() }
+            }
+            .buttonStyle(SideButton())
+            .disabled(two.asked == .asking)
         }
     }
 
@@ -412,7 +428,7 @@ struct ComparePanel: View {
     private func value(
         _ measure: Measure, _ value: Double?, of side: Comparison.Side, isBetter: Bool
     ) -> some View {
-        let text = value.map { shown(measure, $0) } ?? L("compare_unknown")
+        let text = value.map { shown(measure, $0, of: side) } ?? L("compare_unknown")
         return VStack(alignment: .leading, spacing: 0) {
             // The place on the screen says whose it is only to those who see it.
             Text(text).fontWeight(isBetter ? .bold : nil).accessibilityLabel("\(side.kept.name): \(text)")
@@ -422,12 +438,21 @@ struct ComparePanel: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func shown(_ measure: Measure, _ value: Double) -> String {
+    private func shown(_ measure: Measure, _ value: Double, of side: Comparison.Side) -> String {
         switch measure {
         case .time: Shown.duration(value)
         case .length: Shown.distance(value, model.settings.units)
+        case .crossings: Int(value).formatted()
+        case .tolls: tolls(Int(value), side.looked.tolls)
+        case .climb: Shown.height(value, model.settings.units)
         }
     }
+}
+
+/// A sum of only some of the toll points would read as the whole price.
+private func tolls(_ points: Int, _ tolls: Tolls?) -> String {
+    let whole = tolls.flatMap { $0.priced == $0.points ? $0.sums : nil } ?? []
+    return ([points.formatted()] + whole.map(Costs.written)).joined(separator: " · ")
 }
 
 private struct LegendLine: View {

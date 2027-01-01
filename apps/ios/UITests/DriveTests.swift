@@ -689,6 +689,70 @@ final class DriveTests: XCTestCase {
         picture("60-road-closed")
     }
 
+    /// What a trip costs, the tolls on it and where an electric car has to charge.
+    func testTheCostAndTheChargeOfARouteAreShown() throws {
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 48.8590, longitude: 2.2934))
+        let folder = try answers(["route": "route", "places": "places"])
+        try Data(
+            (#"{"elements":[{"type":"node","id":1,"lat":48.86262,"lon":2.31867,"tags":{"barrier":"toll_booth","#
+                + #""charge":"4.50 EUR"}},{"type":"node","id":2,"lat":48.8627,"lon":2.3185,"tags":{"#
+                + #""amenity":"charging_station","name":"Blue Plug","socket:type2_combo":"2","#
+                + #""socket:type2_combo:output":"50 kW"}}]}"#).utf8
+        ).write(to: URL(filePath: folder).appending(path: "interpreter.json"))
+        app.launchEnvironment["DW_ANSWERS"] = folder
+        launch("en-US", ["-agreed", "4", "-lookups", "ask"])
+        tap("More options")
+        scrollTo(app.buttons["Electric vehicle"].firstMatch)
+        tap("Electric vehicle")
+        flip("My vehicle is electric")
+        // Enough for a part of the way only.
+        for (name, number) in [("Battery", "4"), ("Consumption", "100"), ("Fastest charging", "50")] {
+            let field = app.textFields.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 10), "No field: \(name)")
+            field.tap()
+            field.typeText(number)
+        }
+        sleep(1)
+        picture("61-electric-car")
+        XCTAssertFalse(sees("Without them the battery", within: 1), "What was typed was not taken")
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("Close")
+        tap("Where to?")
+        find("Musée du Louvre", "Louvre")
+        allowLocation()
+        tap("Allow")
+        XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 30))
+        XCTAssertTrue(sees("attery"), "Nothing is said of the battery")
+        sleep(3)
+        picture("62-costs-on-the-route")
+        scrollTo(app.buttons["Details"].firstMatch)
+        tap("Details")
+        let cost = row("Cost per mile")
+        XCTAssertTrue(cost.waitForExistence(timeout: 10))
+        cost.tap()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("0.25")
+        picture("63-cost-per-mile")
+        tap("Save")
+        XCTAssertTrue(sees("Fuel or energy"), "The cost of the trip is not told")
+        XCTAssertTrue(sees("4.50"), "The toll is not told")
+        sleep(1)
+        picture("64-details")
+        let chargers = app.buttons["Find chargers on the way"].firstMatch
+        scrollTo(chargers)
+        chargers.tap()
+        XCTAssertTrue(sees("Blue Plug"), "The charger on the way is not told")
+        sleep(1)
+        picture("65-charging-stops")
+    }
+
+    private func scrollTo(_ element: XCUIElement) {
+        for _ in 0..<12 where !(element.exists && element.isHittable) { app.swipeUp() }
+        XCTAssertTrue(element.exists, "Not found by scrolling")
+    }
+
     func testTheScreensInPortugueseAtNightWithLargeLetters() {
         launch(
             "pt-BR",

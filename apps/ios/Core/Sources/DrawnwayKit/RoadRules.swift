@@ -1,29 +1,43 @@
 import DrawnwayCore
 import Foundation
+import Observation
 import os
 
 /// The limits of some hours, the low emission zones, the schools and the tolls along the open route. A map
 /// service is asked once for a route, and its answer is kept with it.
-@MainActor
+@MainActor @Observable
 final class RoadRules {
+    /// What the driver did about the tolls of the open route.
+    enum Asked: Equatable {
+        case no, asking, failed
+    }
     /// Hours and zones change seldom.
     private nonisolated static let freshFor: TimeInterval = 30 * 24 * 60 * 60
     private nonisolated static let log = Logger(subsystem: "app.drawnway", category: "rules")
 
-    private let core: Core
-    private let service: RoadService
-    private let folder: URL
-    private let now: () -> UInt64
+    @ObservationIgnored private let core: Core
+    @ObservationIgnored private let service: RoadService
+    @ObservationIgnored private let folder: URL
+    @ObservationIgnored private let now: () -> UInt64
+    /// What the driver paid at tolls: it goes before the prices of the map.
+    @ObservationIgnored private let paid: () -> [OwnToll]
+    /// The tolls of a route, by what is read of every route or asked for at a tap, and the answer they are of.
+    private var found: (load: UInt64, answer: Data, tolls: Tolls)?
+    private var passes: (load: UInt64, line: [Point], answer: Data, tolls: Tolls)?
+    private(set) var asked = Asked.no
+    @ObservationIgnored private var tap: Task<Void, Never>?
     /// The route whose rules the core holds, and the one they are being looked for.
-    private var known: UInt64?
+    @ObservationIgnored private var known: UInt64?
     /// The answer about that route while it is not kept: a calculated route is kept only when it is driven.
-    private var unkept: Data?
-    private var key: String?
-    private var looking: UInt64?
-    private var work: Task<Void, Never>?
+    @ObservationIgnored private var unkept: Data?
+    @ObservationIgnored private var key: String?
+    @ObservationIgnored private var looking: UInt64?
+    @ObservationIgnored private var work: Task<Void, Never>?
 
-    init(core: Core, service: RoadService, folder: URL, now: @escaping () -> UInt64) {
-        (self.core, self.service, self.folder, self.now) = (core, service, folder, now)
+    init(
+        core: Core, service: RoadService, folder: URL, paid: @escaping () -> [OwnToll], now: @escaping () -> UInt64
+    ) {
+        (self.core, self.service, self.folder, self.paid, self.now) = (core, service, folder, paid, now)
     }
 
     /// Called again, it asks only where there was no answer yet. What comes `first` has the map service before it.
@@ -54,7 +68,55 @@ final class RoadRules {
     }
 
     /// For the tests.
-    func ended() async { await work?.value }
+    func ended() async {
+        await work?.value
+        await tap?.value
+    }
+
+    // MARK: Tolls
+
+    /// The ones asked for at a tap tell the motorway passes too.
+    func tolls(of load: UInt64) -> Tolls? {
+        passes?.load == load ? passes?.tolls : found?.load == load ? found?.tolls : nil
+    }
+
+    func knowsPasses(of load: UInt64?) -> Bool { load != nil && passes?.load == load }
+
+    /// The driver asks for the tolls of a route.
+    func askTolls(_ route: RouteInfo) {
+        guard asked != .asking else { return }
+        asked = .asking
+        let (line, own, service) = (route.geometry, paid(), service)
+        tap = Task { [weak self] in
+            let answer = await service.tolls(along: line, own: own)
+            guard let self, !Task.isCancelled else { return }
+            asked = answer == nil ? .failed : .no
+            if let (answer, tolls) = answer { passes = (route.load, line, answer, tolls) }
+        }
+    }
+
+    /// Another route is on the screen: nobody waits for the tolls of the one before.
+    func routeChanged() {
+        tap?.cancel()
+        asked = .no
+    }
+
+    /// The prices again, after the driver set one right.
+    func price(_ load: UInt64) {
+        let own = paid()
+        if let found, found.load == load {
+            work = Task { [weak self] in _ = await self?.take(load, found.answer) }
+        }
+        if let passes, passes.load == load {
+            tap = Task { [weak self] in
+                let tolls = await Task.detached {
+                    try? tollsAlong(line: passes.line, answer: passes.answer, own: own)
+                }.value
+                guard let self, !Task.isCancelled, let tolls else { return }
+                self.passes = (load, passes.line, passes.answer, tolls)
+            }
+        }
+    }
 
     func forget(_ id: UUID) {
         for key in [Self.key(id, reversed: false), Self.key(id, reversed: true)] {
@@ -70,13 +132,14 @@ final class RoadRules {
         if let old, old.fresh, await take(load, old.answer) { return true }
         await first()
         guard !Task.isCancelled, let query = core.roadRulesQuery(load: load) else { return false }
-        let (core, now) = (core, now())
-        let fresh = try? await service.roads(query) { answer in
+        let (core, own, now) = (core, paid(), now())
+        let read = try? await service.roads(query) { answer in
             await Task.detached {
-                (try? core.setRoadRules(load: load, answer: answer, own: [], nowMs: now)).map { _ in answer }
+                (try? core.setRoadRules(load: load, answer: answer, own: own, nowMs: now)).map { (answer, $0.tolls) }
             }.value
         }
-        if let fresh {
+        if let (fresh, tolls) = read {
+            if !Task.isCancelled { found = (load, fresh, tolls) }
             if !Task.isCancelled { if let file { keep(fresh, in: file) } else { unkept = fresh } }
             return true
         }
@@ -86,10 +149,13 @@ final class RoadRules {
     }
 
     private func take(_ load: UInt64, _ answer: Data) async -> Bool {
-        let (core, now) = (core, now())
-        return await Task.detached {
-            (try? core.setRoadRules(load: load, answer: answer, own: [], nowMs: now)) != nil
+        let (core, own, now) = (core, paid(), now())
+        let read = await Task.detached {
+            try? core.setRoadRules(load: load, answer: answer, own: own, nowMs: now)
         }.value
+        guard let read else { return false }
+        if !Task.isCancelled { found = (load, answer, read.tolls) }
+        return true
     }
 
     private static func kept(_ file: URL) -> (answer: Data, fresh: Bool)? {
@@ -112,7 +178,7 @@ extension DriveModel {
     /// Asks for the rules of the open route, when the driver lets the app look things up and wants to hear of them.
     func findRules() {
         guard let route, settings.lookups == true,
-            settings.roadLimits || settings.isOn(.schools) || settings.isOn(.lowEmission)
+            settings.roadLimits || settings.isOn(.schools) || settings.isOn(.lowEmission) || settings.isOn(.tolls)
         else { return rules.stop() }
         let key = route.corrected ? nil : route.sameKept.map { RoadRules.key($0.id, reversed: route.reversed) }
         // Whether the line may be driven at all comes first.

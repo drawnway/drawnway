@@ -168,25 +168,9 @@ extension ParkingKind {
 
 extension Charger {
     /// Its power, its plugs and who runs it, where the map has them.
-    fileprivate var texts: [String] {
+    var texts: [String] {
         let power = kw.map { L("electric_kw", Int($0.rounded())) } ?? L("electric_kw_unknown")
         let named = mapped ? plugs.map(\.plug.text) : [L("ev_plug_unknown")]
         return [power] + named + [`operator`].compactMap(\.self)
-    }
-}
-
-extension Plug {
-    /// The name a plug goes by everywhere.
-    fileprivate var text: String {
-        switch self {
-        case .type1: "Type 1"
-        case .type2: "Type 2"
-        case .ccs1: "CCS 1"
-        case .ccs2: "CCS 2"
-        case .chademo: "CHAdeMO"
-        case .nacs: "NACS (Tesla)"
-        case .gbAc: "GB/T AC"
-        case .gbDc: "GB/T DC"
-        }
     }
 }

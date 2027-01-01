@@ -36,7 +36,7 @@ public enum Spoken: String, CaseIterable, Sendable {
 
 /// What the driver is warned of. Each has its own switch and starts on.
 public enum Warning: String, CaseIterable, Sendable {
-    case cameras, redLights, zones, bumps, crossings, rough, closed, floods, schools, lowEmission
+    case cameras, redLights, zones, bumps, crossings, rough, closed, floods, schools, lowEmission, tolls
 
     var text: String {
         switch self {
@@ -50,6 +50,7 @@ public enum Warning: String, CaseIterable, Sendable {
         case .floods: L("flood_alerts")
         case .schools: L("school_alerts")
         case .lowEmission: L("low_emission_alerts")
+        case .tolls: L("toll_alerts")
         }
     }
 }
@@ -149,6 +150,20 @@ public final class Settings {
     var weatherAhead: Bool { didSet { keep(weatherAhead, "weatherAhead") } }
     /// Whether the driver marks places and is told of them.
     var ownAlerts: Bool { didSet { keep(ownAlerts, "ownAlerts") } }
+    /// Whether the voice says the price of a toll too.
+    var tollPricesSaid: Bool { didSet { keep(tollPricesSaid, "tollPricesSaid") } }
+    /// What the driver paid at tolls.
+    var paidTolls: PaidTolls { didSet { store.set(try? JSONEncoder().encode(paidTolls), forKey: "paidTolls") } }
+    /// What a kilometer costs the driver, in millionths of their money.
+    var costPerKmMicros: Int64? { didSet { store.set(costPerKmMicros, forKey: "costPerKmMicros") } }
+    var electricCar: ElectricCar {
+        didSet {
+            store.set(try? JSONEncoder().encode(electricCar), forKey: "electricCar")
+            changed()
+        }
+    }
+    /// The charge the car has. On a trip it changes all the time, and nothing else hangs on it.
+    var chargePercent: Int { didSet { store.set(chargePercent, forKey: "chargePercent") } }
     /// Whether the crossings without a light on the routes offered are counted, and more ways looked for.
     var unlitCounts: Bool { didSet { keep(unlitCounts, "unlitCounts") } }
     var lightCrossings: Bool { didSet { keep(lightCrossings, "lightCrossings") } }
@@ -195,6 +210,17 @@ public final class Settings {
         avoidLowEmission = store.bool(forKey: "avoidLowEmission")
         weatherAhead = store.bool(forKey: "weatherAhead")
         ownAlerts = store.object(forKey: "ownAlerts") as? Bool ?? true
+        tollPricesSaid = store.bool(forKey: "tollPricesSaid")
+        func read<Kept: Decodable>(_ name: String) -> Kept? {
+            store.data(forKey: name).flatMap { try? JSONDecoder().decode(Kept.self, from: $0) }
+        }
+        paidTolls = read("paidTolls") ?? PaidTolls()
+        costPerKmMicros = (store.object(forKey: "costPerKmMicros") as? Int64).flatMap {
+            Costs.perKmMicros.contains($0) ? $0 : nil
+        }
+        electricCar = read("electricCar") ?? ElectricCar()
+        chargePercent =
+            (store.object(forKey: "chargePercent") as? Int).flatMap { (0...100).contains($0) ? $0 : nil } ?? 80
         unlitCounts = store.object(forKey: "unlitCounts") as? Bool ?? true
         lightCrossings = store.object(forKey: "lightCrossings") as? Bool ?? true
         lightDetour = store.string(forKey: "lightDetour").flatMap(LightDetour.init) ?? .medium
@@ -277,6 +303,8 @@ public final class Settings {
             core.setFloodAlerts(on: isOn(.floods), nowMs: nowMs),
             core.setSchoolAlerts(on: isOn(.schools), nowMs: nowMs),
             core.setLowEmissionAlerts(on: isOn(.lowEmission), nowMs: nowMs),
+            core.setTollAlerts(on: isOn(.tolls), nowMs: nowMs),
+            core.setTollPricesSaid(on: tollPricesSaid, nowMs: nowMs),
         ]
     }
 }

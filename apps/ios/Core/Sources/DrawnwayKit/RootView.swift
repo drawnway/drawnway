@@ -455,7 +455,9 @@ public struct RootView<Map: View>: View {
         } else if let two = model.comparing {
             ComparePanel(model: model, two: two)
         } else if let totals = model.arrived {
-            ArrivalPanel(totals: totals, units: model.settings.units, next: model.nextStage) { next in
+            ArrivalPanel(
+                electric: model.electric, totals: totals, units: model.settings.units, next: model.nextStage
+            ) { next in
                 Task { await model.open(next) }
             } close: {
                 model.closeArrival()

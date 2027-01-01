@@ -37,6 +37,8 @@ public final class DriveModel {
             guard route?.info.load != oldValue?.info.load else { return }
             nearby.close()
             weatherWatch.look()
+            rules.routeChanged()
+            electric.routeChanged()
         }
     }
     public private(set) var drive: DriveState?
@@ -135,6 +137,8 @@ public final class DriveModel {
     @ObservationIgnored private let finder: FloodFinder
     /// What the weather does to the way on the screen.
     @ObservationIgnored private(set) lazy var weatherWatch = WeatherWatch(model: self, finder: finder)
+    /// The battery of an electric car.
+    @ObservationIgnored private(set) lazy var electric = ElectricDrive(model: self)
 
     @ObservationIgnored let core: Core
     @ObservationIgnored let shelf: RouteShelf
@@ -248,14 +252,21 @@ public final class DriveModel {
             avoided.inForce(lifting: planner.plan?.lifted ?? []).off($0)
         }
         nearby = Nearby(core: core, service: service, folder: lists)
-        rules = RoadRules(core: core, service: service, folder: lists.appending(path: "rules"), now: now)
+        rules = RoadRules(
+            core: core, service: service, folder: lists.appending(path: "rules"), paid: { settings.paidTolls.all },
+            now: now)
         limits = RoadLimits(core: core, service: service, shelf: shelf, now: now)
         avoided.clock = { [weak self] in self?.clock() ?? Date() }
         wayBack.handOn = { [weak self] in self?.take($0) }
         wayBack.enters = { [weak self] places in
             self?.notice = places.map { L("route_still_enters", $0) }.joined(separator: "\n")
         }
-        wayBack.reroutes = { [weak self] in self?.drive?.reroutes == true }
+        wayBack.reroutes = { [weak self] in
+            guard let self else { return false }
+            return drive?.reroutes == true && !electric.detouring
+        }
+        wayBack.detours = { [weak self] in self?.electric.detouring == true }
+        wayBack.instead = { [weak self] in self?.towardCharger(insteadOf: $0) }
         wayBack.calculateAgain = { [weak self] in await self?.calculateAgain() }
         voice.finished = { [weak self] id, said in
             guard let self else { return }
@@ -863,7 +874,7 @@ public final class DriveModel {
         guard !simulated, let totals else { return }
         let name: String? = if case .recording(let name) = freely { name } else { route?.name }
         do {
-            try trips.ended(totals, on: name, to: goal, lastSeen: lastSeen)
+            try trips.ended(totals, on: name, to: goal, lastSeen: lastSeen, costPerKm: settings.costPerKmMicros)
         } catch {
             // The trip itself is not affected: only its line in the history is missing.
             Self.log.error("A trip was not written in the history")
@@ -923,11 +934,13 @@ public final class DriveModel {
         avoided.setClosed([])
         ownAlerts.end()
         weatherWatch.look()
+        electric.end(arrived: arrived != nil)
     }
 
     private func took(_ fix: LocationFix) {
         guard driving else { return }
         take(core.location(fix: fix, nowMs: now()))
+        if let drive { electric.step(drive) }
         lookAround()
     }
 
@@ -937,6 +950,7 @@ public final class DriveModel {
         for update in settings.apply(to: core, nowMs: now()) { take(update) }
         tellOwnAlerts()
         weatherWatch.look()
+        electric.carChanged()
         findLimits()
         findRules()
         lookAtRoute()
@@ -953,6 +967,11 @@ public final class DriveModel {
 
     /// What of the route under way floods.
     func tell(of floods: [FloodStretch]) { take(core.setFloodsAhead(ahead: floods, nowMs: now())) }
+
+    /// Whether the driver heads for a charger: leaving the line is not told then.
+    func setChargerStop(_ on: Bool) { take(core.setChargerStop(on: on, nowMs: now())) }
+
+    func sayChargeShort() { take(core.sayChargeShort(nowMs: now())) }
 
     func tell(of weather: [WeatherAhead]) { take(core.setWeatherAhead(ahead: weather, nowMs: now())) }
 
@@ -1031,6 +1050,8 @@ public final class DriveModel {
             limiting = nil
             guard let found else { return }
             known = (load, found)
+            // Slow roads take less of a battery.
+            electric.replan()
             await keepLimits()
             lookAtRoute()
         }

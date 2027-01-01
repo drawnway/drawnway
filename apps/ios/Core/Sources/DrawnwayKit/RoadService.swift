@@ -158,6 +158,31 @@ actor RoadService {
     /// The roads under a line, with what is known of them.
     func match(_ body: String) async throws -> Data { try await router("trace_attributes", body) }
 
+    /// The tolls along a line, with what the driver paid before, and the answer they are from.
+    nonisolated func tolls(along line: [Point], own: [OwnToll]) async -> (answer: Data, tolls: Tolls)? {
+        guard let query = await Task.detached(operation: { try? tollsQuery(line: line) }).value else { return nil }
+        return try? await roads(query) { answer in
+            await Task.detached { (try? tollsAlong(line: line, answer: answer, own: own)).map { (answer, $0) } }.value
+        }
+    }
+
+    /// The crossings and turns without a light along a route.
+    nonisolated func unlitCrossings(of file: Data) async -> Int? {
+        guard let request = await Task.detached(operation: { roadCrossingsRequest(gpx: [file]) }).value,
+            let answer = try? await match(request)
+        else { return nil }
+        return await Task.detached { roadUnlitCrossings(answer: answer, gpx: [file]).first.flatMap { $0 }?.spots.count }
+            .value
+    }
+
+    /// How high the ground is along a line. Nothing when the service does not tell.
+    nonisolated func heights(along line: [Point]) async -> RouteHeights? {
+        guard let request = await Task.detached(operation: { try? heightsRequest(line: line) }).value,
+            let answer = try? await router("height", request)
+        else { return nil }
+        return await Task.detached { try? routeHeights(answer: answer) }.value
+    }
+
     /// Asks a map service what is on the roads of a route: one question for the whole of it. One that fails,
     /// or whose answer `reading` makes nothing of, is rested, longer each time, and the next one is asked.
     func roads<Found: Sendable>(

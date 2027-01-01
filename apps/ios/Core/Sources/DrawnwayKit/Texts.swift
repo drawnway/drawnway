@@ -55,6 +55,12 @@ enum Shown {
         return "\(number)\u{a0}\(unit)"
     }
 
+    /// How much a road climbs. It is small beside a distance, and stays in the small unit.
+    static func height(_ meters: Double, _ units: Units, locale: Locale = .current) -> String {
+        let amount = units == .metric ? meters : meters * 3.28084
+        return "\(Int(amount.rounded()).formatted(.number.locale(locale)))\u{a0}\(units == .metric ? "m" : "ft")"
+    }
+
     static func speed(_ kph: Double, _ units: Units) -> Int {
         Int((units == .metric ? kph : kph / kilometersInMile).rounded())
     }

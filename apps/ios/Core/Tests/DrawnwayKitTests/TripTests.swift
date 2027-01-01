@@ -162,12 +162,12 @@ struct TripTests {
     @Test func theTableCannotCarryAFormula() throws {
         let trip = TripEntry(
             id: UUID(), endedAt: Date(timeIntervalSince1970: 0), distanceM: 1234, durationS: 90, arrived: true,
-            name: "=\u{301}SUM(\"A1\")")
+            name: "=\u{301}SUM(\"A1\")", costPerKmMicros: 500_000)
         let zone = try #require(TimeZone(identifier: "UTC"))
         #expect(
             TripLog.table([trip], in: zone) == """
-                ended,distance_km,duration_min,arrived,route
-                1970-01-01T00:00:00Z,1.23,1.5,yes,"'=\u{301}SUM(""A1"")"
+                ended,distance_km,duration_min,arrived,route,cost
+                1970-01-01T00:00:00Z,1.23,1.5,yes,"'=\u{301}SUM(""A1"")",0.62
 
                 """)
     }

@@ -100,6 +100,21 @@ struct NearbyTests {
         #expect(again.nearby.stage == .failed)
     }
 
+    @Test func onlyChargersTheCarCanUseAreListed() async throws {
+        listed.state.withLock { $0.places = #"{"amenity":"charging_station","socket:chademo":"1"}"# }
+        let model = try model()
+        await model.open(file: try corner.file())
+        #expect(await look(model, for: .charging)?.count == 2)
+        model.settings.electricCar.on = true
+        model.settings.electricCar.plugs = [.ccs2]
+        model.nearby.close()
+        #expect(await look(model, for: .charging) == [])
+        // A car whose plugs were not said can use any.
+        model.settings.electricCar.plugs = []
+        model.nearby.close()
+        #expect(await look(model, for: .charging)?.count == 2)
+    }
+
     @Test func aListIsNeverOfAnotherRoute() async throws {
         let model = try model()
         await model.open(file: try corner.file())

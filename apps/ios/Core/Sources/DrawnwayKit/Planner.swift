@@ -247,7 +247,7 @@ final class Planner {
     }
 
     /// The plain way, whatever the driver likes: it is a line on the map, not a trip.
-    private static let plain = RouteOptions(
+    nonisolated static let plain = RouteOptions(
         style: .shortest, avoidHighways: false, avoidTolls: false, vehicleKind: .car)
 
     /// The road between two places marked on the map, asked for in both directions: against a street of one

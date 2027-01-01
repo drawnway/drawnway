@@ -174,9 +174,18 @@ final class WayBack {
     private func places(on answer: Data) async -> [String] {
         let entries = avoided()
         guard !entries.isEmpty else { return [] }
-        let path = try? await Task.detached { try roadLeg(answer: answer) }.value
-        guard let path else { return [] }
-        return await Avoided.entered(by: path, of: entries)
+        let streets = off().streets
+        let read = try? await Task.detached {
+            let choices = try? roadChoices(
+                answer: answer, name: "", stops: [], streets: streets, options: Planner.plain)
+            return (try roadLeg(answer: answer), choices?.first?.stillAlong.map(\.street) ?? [])
+        }.value
+        guard let (path, along) = read else { return [] }
+        var names: [String] = []
+        for name in along + (await Avoided.entered(by: path, of: entries)) where !names.contains(name) {
+            names.append(name)
+        }
+        return names
     }
 
     /// What to ask with. Nothing when the driver is not off a route.

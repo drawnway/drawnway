@@ -22,6 +22,8 @@ private final class Sky: Sendable {
     let state = OSAllocatedUnfairLock(initialState: State())
     /// Holds the answers about ways and the weather.
     let held = Gate()
+    /// Holds the answers about the roads.
+    let map = Gate()
 
     func count(_ part: String) -> Int {
         state.withLock { $0.asked.count { $0.absoluteString.contains(part) } }
@@ -35,6 +37,7 @@ private final class Sky: Sendable {
             }
             let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
             if ["route", "forecast"].contains(request.url?.lastPathComponent) { await held.pass() }
+            if request.url?.lastPathComponent == "interpreter" { await map.pass() }
             if request.url?.lastPathComponent == "route" { state.withLock { $0.bodies.append(body) } }
             switch request.url?.lastPathComponent {
             case "forecast": return (now.forecast ?? Self.forecast(now.code, for: body), 200)
@@ -388,6 +391,22 @@ struct AheadTests {
         let model = try model(settings)
         try await toTheMuseum(model)
         #expect(model.planner.zoneTrouble == .unknown && sky.count("interpreter") == 0)
+    }
+
+    /// The zone is still looked up when the lookups are turned off: nothing more is told of the route.
+    @Test func whoTurnsTheLookupsOffWhileARouteIsPlannedTellsNoMore() async throws {
+        sky.state.withLock { ($0.map, $0.code) = (Self.zone, 65) }
+        let settings = settings()
+        settings.avoidLowEmission = true
+        let model = try model(settings)
+        await sky.map.close()
+        let planning = Task { try await toTheMuseum(model) }
+        try await sky.map.waited(1)
+        let asked = sky.count("forecast")
+        settings.lookups = false
+        await sky.map.open()
+        _ = try? await planning.value
+        #expect(sky.count("forecast") == asked && sky.count("interpreter") == 1)
     }
 
     /// Straight up the street, and no other way.

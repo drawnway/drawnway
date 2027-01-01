@@ -88,6 +88,7 @@ struct SettingsSheet: View {
                         Text(L("units_imperial")).tag(true)
                     }
                 }
+                Section { NavigationLink(L("trips")) { TripsPage(model: model) } }
                 Section(L("about")) {
                     NavigationLink(L("terms_heading")) { LegalPage(text: .terms) }
                     NavigationLink(L("privacy_heading")) { LegalPage(text: .privacy) }

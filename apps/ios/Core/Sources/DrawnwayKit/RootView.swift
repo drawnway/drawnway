@@ -55,6 +55,8 @@ public struct MapScene: Equatable {
             problems = [marker.part?.line ?? (marker.marking.kind == .corners ? outline : [])]
         }
         pinned = model.pinned
+        // With nothing else on the map, where the car was left.
+        if model.route == nil, model.marker == nil, !model.driving, let parked = model.trips.parked { dots = [parked] }
         if let drawer = model.drawer, !model.driving {
             drawn = DrawnScene(drawer)
             // The open route waits under it.
@@ -231,6 +233,10 @@ public struct RootView<Map: View>: View {
 
     private var besideMap: some View {
         VStack(spacing: 10) {
+            if !model.driving, model.drawer == nil, let place = model.trips.parkHere {
+                ParkHereRow(model: model, place: place)
+                    .padding(8).background(.regularMaterial, in: .rect(cornerRadius: 20))
+            }
             if let notice = model.notice {
                 NoticePill(text: notice, lasts: model.driving ? 12 : 5) { model.notice = nil }
             }

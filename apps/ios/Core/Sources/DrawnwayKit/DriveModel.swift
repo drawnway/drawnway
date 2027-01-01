@@ -107,6 +107,9 @@ public final class DriveModel {
     @ObservationIgnored let service: RoadService
     /// The fuel, chargers, car parks and food beside the route.
     let nearby: Nearby
+    let trips: TripLog
+    /// Where the trip under way goes.
+    @ObservationIgnored private var goal: Point?
     @ObservationIgnored private let roadside: Roadside
     @ObservationIgnored let closedRoads: Roadside
     @ObservationIgnored private let limits: RoadLimits
@@ -170,6 +173,7 @@ public final class DriveModel {
         self.second = second
         self.positions = positions ?? Positions()
         saved = SavedPlaces(folder: shelf.folder)
+        trips = TripLog(folder: shelf.folder)
         let avoided = Avoided(folder: shelf.folder)
         self.avoided = avoided
         self.service = service
@@ -209,6 +213,8 @@ public final class DriveModel {
         locationAllowed = positions.access == .allowed || positions.access == .approximate
         if !saved.load() { tell(L("saved_places_lost")) }
         if !avoided.load() { tell(L("refused_list_lost")) }
+        // A lost history stops nobody from driving.
+        if !trips.load() { Self.log.error("The trip history could not be read") }
         await refresh()
         await maps?.load()
         if let trip = settings.underway { unfinished = routes.first { $0.id == trip.route } }
@@ -653,7 +659,9 @@ public final class DriveModel {
 
     func stop() {
         guard driving else { return }
+        let lastSeen = drive?.position
         take(core.stopTrip(nowMs: now()))
+        record(core.tripTotals(), lastSeen: lastSeen)
         end()
     }
 
@@ -663,7 +671,20 @@ public final class DriveModel {
     func sayWhatFollows() { take(core.sayWhatFollows(nowMs: now())) }
     func closeArrival() { arrived = nil }
 
+    /// A simulation drives nobody, and leaves no car.
+    private func record(_ totals: TripTotals?, lastSeen: Point?) {
+        guard !simulated, let totals else { return }
+        do {
+            try trips.ended(totals, on: route?.name ?? L("unnamed_route"), to: goal, lastSeen: lastSeen)
+        } catch {
+            // The trip itself is not affected: only its line in the history is missing.
+            Self.log.error("A trip was not written in the history")
+        }
+    }
+
     private func begin(_ update: Update, simulated: Bool) {
+        trips.leaveOffer()
+        goal = plan?.place.point ?? route?.kept?.parksFor?.point ?? route?.info.geometry.last
         nearby.close()
         arrived = nil
         signalLost = false
@@ -727,6 +748,7 @@ public final class DriveModel {
             case .recovered: Self.log.error("The core failed on an input and started over")
             case .arrived:
                 arrived = core.tripTotals()
+                record(arrived, lastSeen: drive?.position)
                 // There is nothing left to offer a route to.
                 planner.clearWays()
                 // What is left to say is said: the voice does not need the trip.

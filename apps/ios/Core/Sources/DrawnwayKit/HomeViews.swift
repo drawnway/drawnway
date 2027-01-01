@@ -18,6 +18,7 @@ struct HomePanel: View {
             if let kept = model.unfinished { unfinished(kept) }
             Button(action: whereTo) { Label(L("search_where"), systemImage: "magnifyingglass") }
                 .buttonStyle(SideButton())
+            if model.trips.parked != nil { ParkedRow(model: model) }
             QuickPlaces(model: model, set: setPlace, showAll: showPlaces).buttonStyle(.plain)
             Button(action: openFile) { Label(L("open_route"), systemImage: "square.and.arrow.down") }
                 .buttonStyle(MainButton())

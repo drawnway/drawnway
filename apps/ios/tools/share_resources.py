@@ -23,6 +23,7 @@ ASKED_BY_IOS = {"NSLocationWhenInUseUsageDescription": "permission_location_body
 USED = re.compile(r'\b(?:L|counted)\(\s*"([a-z0-9_]+)"')
 LISTED = re.compile(r'"((?:terms|privacy)_[a-z0-9_]+)"')
 PLACE = re.compile(r"%(\d+\$)?(0\d+)?([sd])")
+PLACES = re.compile(r"%(?:\d+\$)?(?:0\d+)?(?:lld|@)")
 
 
 def plain(text: str) -> str:
@@ -54,7 +55,9 @@ def texts(folder: str, only_fixed: bool = False) -> tuple[dict[str, str], dict[s
 
 
 def counted(forms: dict[str, str]) -> dict:
-    """A plural as iOS reads it. Every one the app uses has its count first."""
+    """A plural as iOS reads it. With more than its count in it, it gives the text to put the values into."""
+    if any(len(PLACES.findall(text)) > 1 for text in forms.values()):
+        forms = {quantity: text.replace("%", "%%") for quantity, text in forms.items()}
     return {
         "NSStringLocalizedFormatKey": "%#@count@",
         "count": {"NSStringFormatSpecTypeKey": "NSStringPluralRuleType", "NSStringFormatValueTypeKey": "lld", **forms},

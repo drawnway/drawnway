@@ -148,6 +148,10 @@ final class PrivateFile {
         try bytes.write(to: path, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
+    func delete() throws {
+        do { try FileManager.default.removeItem(at: path) } catch CocoaError.fileNoSuchFile {}
+    }
+
     private func putAside() -> Bool {
         let aside = path.appendingPathExtension("damaged")
         try? FileManager.default.removeItem(at: aside)

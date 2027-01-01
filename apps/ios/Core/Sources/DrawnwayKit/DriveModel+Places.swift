@@ -9,25 +9,164 @@ extension DriveModel {
     func search() async { await planner.search(near: lastPlace) }
 
     /// Offers the routes to a place, and shows the first. Choosing another or none costs nothing.
-    func routes(to place: FoundPlace) async {
-        guard !driving, !loading else { return }
+    func routes(to place: FoundPlace) async { await routes(of: Plan(destination: place)) }
+
+    private enum Outcome {
+        case shown, failed
+        /// The driver went on to something else.
+        case left
+    }
+
+    @discardableResult
+    private func routes(of plan: Plan, bestOrder: Bool = false) async -> Outcome {
+        let outcome = await calculate(plan, bestOrder: bestOrder)
+        // The route on the screen goes through what the driver asked to avoid since it was calculated.
+        if outcome == .failed, unmet, route?.calculated == true { closeRoute() }
+        return outcome
+    }
+
+    private func calculate(_ plan: Plan, bestOrder: Bool) async -> Outcome {
+        guard !driving, !loading else { return .left }
         let mine = leaveRequest()
-        guard await mayLocate(), mine == request else { return }
-        preparing = true
+        let allowed = await mayLocate()
+        guard mine == request, !driving else { return .left }
+        guard allowed else { return .failed }
+        wanted = plan
         let here = await positions.here()
-        guard mine == request, !driving else { return }
-        preparing = false
+        guard mine == request else { return .left }
         guard let here else {
+            wanted = nil
             problem = L("error_no_position")
-            return
+            return .failed
         }
-        await planner.routes(from: here, to: place, options: settings.routeOptions)
-        guard mine == request, !driving else { return }
-        if let trouble = planner.problem {
-            planner.problem = nil
-            problem = trouble
+        let trouble = await planner.routes(
+            of: plan, from: here, options: settings.routeOptions, bestOrder: bestOrder)
+        guard mine == request else { return .left }
+        wanted = nil
+        guard trouble == nil, let way = planner.way else {
+            problem = trouble ?? L("error_no_road")
+            return .failed
         }
-        if let way = planner.way { await show(way) }
+        unmet = false
+        await show(way)
+        return .shown
+    }
+
+    // MARK: Stops
+
+    /// What is asked for and not answered yet, or else what the routes offered are of.
+    var plan: Plan? { wanted ?? planner.plan }
+
+    /// Nothing changes unless there is a route through them all.
+    private func change(bestOrder: Bool = false, _ change: (inout [Stop]) -> Void) async {
+        guard let before = self.plan else { return }
+        var plan = before
+        change(&plan.stops)
+        guard bestOrder || plan != before else { return }
+        await routes(of: plan, bestOrder: bestOrder)
+    }
+
+    func addStop(_ place: FoundPlace) async {
+        guard plan?.takesStops == true else { return }
+        await change { $0.append(Stop(id: UUID(), name: place.name, point: place.point)) }
+    }
+
+    func removeStop(_ id: UUID) async { await change { $0.removeAll { $0.id == id } } }
+
+    func moveStop(_ id: UUID, by places: Int) async {
+        await change { stops in
+            guard let from = stops.firstIndex(where: { $0.id == id }), stops.indices.contains(from + places) else {
+                return
+            }
+            stops.swapAt(from, from + places)
+        }
+    }
+
+    func putStopsInBestOrder() async { await change(bestOrder: true) { _ in } }
+
+    // MARK: Places kept and avoided
+
+    /// A long press on the map. While driving it means nothing: a finger there only looks around.
+    public func press(_ place: Point) { if !driving, !busy { pressed = place } }
+
+    /// Whether it was saved.
+    @discardableResult
+    func save(_ place: FoundPlace, as mark: PlaceMark? = nil) -> Bool {
+        trying { () throws(PlaceTrouble) in try saved.keep(place, as: mark) }
+    }
+
+    func rename(_ place: SavedPlace, to name: String) {
+        trying { () throws(PlaceTrouble) in try saved.rename(place.id, to: name) }
+    }
+
+    func forget(_ place: SavedPlace) { trying { () throws(PlaceTrouble) in try saved.forget(place.id) } }
+
+    @discardableResult
+    private func trying(_ work: () throws(PlaceTrouble) -> Void) -> Bool {
+        do {
+            try work()
+            return true
+        } catch {
+            problem = error.text
+            return false
+        }
+    }
+
+    /// The streets of a name, to pick the one to avoid.
+    func streets(_ name: String) async throws -> [FoundPlace] { try await planner.streets(name, near: lastPlace) }
+
+    /// Puts a street on the list. `offerAgain` is then due. Returns whether it is there: not when it was
+    /// called off meanwhile.
+    func keepOff(street: FoundPlace) async -> Bool {
+        // No trip begins on a route that is about to change.
+        owed = true
+        let whole = await planner.whole(street)
+        let kept =
+            !Task.isCancelled
+            && changing { () throws(AvoidTrouble) in try avoided.add(whole, name: street.name) }
+        owed = kept
+        return kept
+    }
+
+    func avoid(spot: Point) async {
+        guard changing({ () throws(AvoidTrouble) in try avoided.add(.spot(point: spot), name: nil) }) else { return }
+        notice = L("refused_list_saved")
+        await offerAgain(avoidsMore: true)
+    }
+
+    func setAvoided(_ entry: RefusedEntry, on: Bool) async {
+        if changing({ () throws(AvoidTrouble) in try avoided.set(entry.id, on: on) }) {
+            await offerAgain(avoidsMore: on)
+        }
+    }
+
+    func removeAvoided(_ entry: RefusedEntry) async {
+        if changing({ () throws(AvoidTrouble) in try avoided.remove(entry.id) }) {
+            await offerAgain(avoidsMore: false)
+        }
+    }
+
+    private func changing(_ change: () throws(AvoidTrouble) -> Void) -> Bool {
+        do {
+            try change()
+            return true
+        } catch {
+            problem = error.text
+            return false
+        }
+    }
+
+    /// The routes on offer, or on their way, are of the list as it was: they are calculated again. When
+    /// that fails and there is more to avoid, the one of before is not offered any more.
+    func offerAgain(avoidsMore: Bool) async {
+        owed = false
+        edits += 1
+        defer { edits -= 1 }
+        await opened()
+        guard let plan, !driving else { return }
+        // Until a route without it is shown, whatever else is asked for meanwhile.
+        if avoidsMore { unmet = true }
+        await routes(of: plan)
     }
 
     func choose(_ way: Way) async {

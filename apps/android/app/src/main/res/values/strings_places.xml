@@ -12,4 +12,5 @@
     <string name="place_on_map">See on the map</string>
     <string name="place_drive">Go</string>
     <string name="place_drive_to">Go to %1$s</string>
+    <string name="saved_places_lost">Your saved places could not be read. Add them again.</string>
 </resources>

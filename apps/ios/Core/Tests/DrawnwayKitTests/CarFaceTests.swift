@@ -17,8 +17,7 @@ struct CarFaceTests {
     }
 
     private func give(_ place: Point) async throws {
-        positions.give(place)
-        // A second of the trip: two positions of one moment are one.
+        positions.give(place, at: corner.clock.step())
         try await Task.sleep(for: .milliseconds(1))
     }
 

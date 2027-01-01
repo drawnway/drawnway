@@ -1,23 +1,26 @@
 import DrawnwayCore
 import SwiftUI
 
-/// Where to? The places that answer to what is typed.
+/// The places that answer to what is typed: to go to, to stop at or to save.
 struct PlacesSheet: View {
     let model: DriveModel
     @Bindable var planner: Planner
+    var purpose = PlacePurpose.go
     @Environment(\.dismiss) private var dismiss
     @State private var open = true
 
     var body: some View {
         NavigationStack {
             List(Array((planner.found ?? []).enumerated()), id: \.offset) { _, place in
-                Button {
-                    dismiss()
-                    Task { await model.routes(to: place) }
-                } label: {
-                    PlaceLine(place: place, units: model.settings.units)
+                HStack {
+                    Button {
+                        pick(place)
+                    } label: {
+                        PlaceLine(place: place, units: model.settings.units)
+                    }
+                    .buttonStyle(.plain)
+                    if purpose == .go { saving(place) }
                 }
-                .buttonStyle(.plain)
             }
             .overlay {
                 if planner.searching {
@@ -30,7 +33,7 @@ struct PlacesSheet: View {
             // Only when asked to: the service is free and shared, and not for every letter.
             .onSubmit(of: .search) { Task { await model.search() } }
             .autocorrectionDisabled()
-            .navigationTitle(L("search_where"))
+            .navigationTitle(purpose.title)
             .toolbar { Button(L("close")) { dismiss() } }
             .onChange(of: planner.problem) { _, problem in
                 if let problem { AccessibilityNotification.Announcement(problem).post() }
@@ -41,10 +44,42 @@ struct PlacesSheet: View {
                 }
             }
         }
+        .problems(model)
+    }
+
+    private func pick(_ place: FoundPlace) {
+        switch purpose {
+        case .go: Task { await model.routes(to: place) }
+        case .stop: Task { await model.addStop(place) }
+        case .save(let mark): guard model.save(place, as: mark) else { return }
+        }
+        dismiss()
+    }
+
+    /// Saving keeps the search open: the star and the houses tell it was done.
+    private func saving(_ place: FoundPlace) -> some View {
+        Menu {
+            Button(L("save"), systemImage: "star") { model.save(place) }
+            Button(L("place_set_home"), systemImage: "house") { model.save(place, as: .home) }
+            Button(L("place_set_work"), systemImage: "briefcase") { model.save(place, as: .work) }
+            // Also the way there for who cannot press and hold the map.
+            Button(L("refused_list_never_here"), systemImage: "nosign", role: .destructive) {
+                dismiss()
+                Task { await model.avoid(spot: place.point) }
+            }
+        } label: {
+            if let kept = model.saved.all.first(where: { $0.point == place.point }) {
+                Image(systemName: kept.mark?.symbol ?? "star.fill").font(.title3).frame(width: 44, height: 48)
+                    .contentShape(.rect)
+            } else {
+                MoreMark()
+            }
+        }
+        .accessibilityLabel(L("place_more_of", place.name))
     }
 }
 
-private struct PlaceLine: View {
+struct PlaceLine: View {
     let place: FoundPlace
     let units: Units
 
@@ -100,6 +135,10 @@ private struct WayCard: View {
                 Text(way.reason?.text ?? L("reason_other")).font(.subheadline.weight(.semibold))
                 Text(Shown.duration(way.choice.timeS)).font(.title3.bold()).monospacedDigit()
                 Text(facts).font(.footnote).foregroundStyle(.secondary)
+                if let street = way.avoidedStreet {
+                    Label(L("blocked_ways_through", street), systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                }
             }
             .padding(12)
             .frame(minWidth: 130, alignment: .leading)

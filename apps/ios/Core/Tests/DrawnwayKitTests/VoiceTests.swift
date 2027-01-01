@@ -247,6 +247,17 @@ private func tone(_ count: Int, _ level: Int16 = 5_000) -> [Int16] { [Int16](rep
         #expect(!commands.shown && commands.taken() == nil)
     }
 
+    @Test func whatIsSaidInOneTripIsNotDoneToTheNext() async {
+        let (commands, _) = commands([.all("pause")])
+        var trips = [1, 2]
+        commands.setting = {
+            CommandSetting(
+                routes: [], driving: true, hasRoute: true, trip: trips.count > 1 ? trips.removeFirst() : trips[0])
+        }
+        await commands.listen()
+        #expect(!commands.shown && commands.taken() == nil)
+    }
+
     @Test func whatWasAgreedToIsNotDoneToAnotherTrip() async {
         let (commands, _) = commands([.all("pause")])
         var trip = 1

@@ -20,7 +20,21 @@ public enum Palette {
     /// The way back to the route, dashed over white.
     public static let wayBack = Color(rgb: 0xCC79A7)
 
+    /// Water where a road should be.
+    public static let flood = Color(rgb: 0x0277BD)
+
     public static let driven = Color(rgb: 0x8B95A5)
+}
+
+/// Words that say what is wrong, read on white and on black.
+struct Wrong: ShapeStyle {
+    func resolve(in environment: EnvironmentValues) -> Color {
+        environment.colorScheme == .dark ? Color(rgb: 0xFCA5A5) : Palette.red
+    }
+}
+
+extension ShapeStyle where Self == Wrong {
+    static var wrong: Wrong { Wrong() }
 }
 
 extension Color {

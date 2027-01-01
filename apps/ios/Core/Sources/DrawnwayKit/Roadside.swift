@@ -34,6 +34,9 @@ actor Roadside {
         Roadside(folder: folder.appending(path: "closed"), source: .closed, fetch: fetch)
     }
 
+    /// The places that flood, had from the same publisher.
+    nonisolated var floods: FloodFiles { FloodFiles(folder: folder.appending(path: "floods"), fetch: fetch) }
+
     /// The files that could be had, from the phone or from the network, and whether that is all.
     func files(_ tiles: [RoadTile]) async -> (files: [Data], complete: Bool) {
         var files: [Data] = []
@@ -78,6 +81,13 @@ actor Roadside {
 
     /// Empty for a square with nothing in it, which has no file there.
     private static func download(_ url: URL) async throws -> Data? {
+        #if DEBUG
+            // What floods in a screen test, as with the answers of the other services.
+            if let folder = ProcessInfo.processInfo.environment["DW_ANSWERS"], url.path().contains("/flood/") {
+                if url.lastPathComponent == "tiles.txt" { return Data("city/64/44\n".utf8) }
+                return try Data(contentsOf: URL(filePath: folder).appending(path: "flood.json"))
+            }
+        #endif
         let (body, answer) = try await URLSession.shared.data(from: url)
         return switch (answer as? HTTPURLResponse)?.statusCode {
         case 200: body

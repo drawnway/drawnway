@@ -36,6 +36,12 @@ struct SettingsSheet: View {
                             }
                         )
                     }
+                    if settings.isOn(.tolls) { Toggle(L("toll_price_said"), isOn: $settings.tollPricesSaid) }
+                    Toggle(L("weather_tell"), isOn: $settings.weatherAhead)
+                    Text(L("weather_tell_note")).font(.footnote).foregroundStyle(.secondary)
+                    if settings.isOn(.floods) {
+                        Text(L("flood_note")).font(.footnote).foregroundStyle(.secondary)
+                    }
                     Toggle(L("cameras_only_over"), isOn: $settings.camerasOnlyOver)
                     Toggle(
                         L("lookups_switch"),
@@ -72,6 +78,8 @@ struct SettingsSheet: View {
                     Toggle(L("route_avoid_highways"), isOn: $settings.avoidHighways)
                     Toggle(L("route_avoid_ferries"), isOn: $settings.avoidFerries)
                     Toggle(L("route_avoid_unpaved"), isOn: $settings.avoidUnpaved)
+                    Toggle(L("route_avoid_floods"), isOn: $settings.avoidFloods)
+                    Toggle(L("route_avoid_low_emission"), isOn: $settings.avoidLowEmission)
                     NavigationLink(L("refused_list_title")) {
                         AvoidedPage(model: model) {
                             addsStreet = true
@@ -85,6 +93,18 @@ struct SettingsSheet: View {
                     Text(L("route_style"))
                 } footer: {
                     Text(settings.fastest ? L("route_fastest_about") : L("route_comfortable_about"))
+                }
+                Section {
+                    NavigationLink(L("electric_title")) { ElectricCarPage(settings: settings) }
+                    KilometerCost(settings: settings)
+                }
+                Section {
+                    Toggle(L("own_alerts_switch"), isOn: $settings.ownAlerts)
+                    NavigationLink(L("own_alerts_list", model.ownAlerts.all.count)) {
+                        OwnAlertsPage(alerts: model.ownAlerts)
+                    }
+                } footer: {
+                    Text(L("own_alerts_note"))
                 }
                 Section(L("way_back")) {
                     Picker(L("way_back"), selection: $settings.leftRoute) {
@@ -106,7 +126,15 @@ struct SettingsSheet: View {
                         Text(L("units_imperial")).tag(true)
                     }
                 }
-                Section { NavigationLink(L("trips")) { TripsPage(model: model) } }
+                Section {
+                    NavigationLink(L("trips")) { TripsPage(model: model) }
+                    NavigationLink(L("planned_drives")) {
+                        PlannedPage(model: model) { plan in
+                            dismiss()
+                            model.dueID = plan.id
+                        }
+                    }
+                }
                 Section(L("about")) {
                     NavigationLink(L("howto_how")) {
                         HowToPage {
@@ -232,7 +260,10 @@ enum LegalText {
                 "privacy_row_route", "privacy_row_drawing", "privacy_row_way_back", "privacy_row_line",
                 "privacy_row_unlit",
                 "privacy_row_squares", "privacy_row_around",
-                "privacy_row_overpass", "privacy_row_lists",
+                "privacy_row_overpass", "privacy_row_lists", "privacy_row_tolls", "privacy_row_heights",
+                "privacy_row_chargers",
+                "privacy_row_rest", "privacy_row_weather",
+                "privacy_row_planned",
                 "privacy_row_share", "privacy_row_recorded", "privacy_cameras_alone", "privacy_stays", "privacy_speech",
                 "privacy_basis",
                 "privacy_countries", "privacy_retention", "privacy_rights", "privacy_children", "privacy_changes",

@@ -49,7 +49,7 @@ struct NearbySheet: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .found(let found):
             if found.places.isEmpty {
-                Text(L("nearby_none")).foregroundStyle(.secondary)
+                Text(nearby.target == .rest ? L("rest_none") : L("nearby_none")).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 // A place can be there twice, with the same name.
@@ -92,7 +92,7 @@ private struct NearbyText: View {
             if let fee = place.fee { parts.append(L(fee ? "nearby_paid" : "nearby_free")) }
             if let built = place.parking { parts.append(built.text) }
             if let cars = place.capacity { parts.append(counted("nearby_capacity", Int(cars))) }
-        } else {
+        } else if nearby.target != .rest {
             parts.append(L("nearby_off", Shown.distance(place.offM, units)))
         }
         if let charger = place.charger { parts += charger.texts }
@@ -168,25 +168,9 @@ extension ParkingKind {
 
 extension Charger {
     /// Its power, its plugs and who runs it, where the map has them.
-    fileprivate var texts: [String] {
+    var texts: [String] {
         let power = kw.map { L("electric_kw", Int($0.rounded())) } ?? L("electric_kw_unknown")
         let named = mapped ? plugs.map(\.plug.text) : [L("ev_plug_unknown")]
         return [power] + named + [`operator`].compactMap(\.self)
-    }
-}
-
-extension Plug {
-    /// The name a plug goes by everywhere.
-    fileprivate var text: String {
-        switch self {
-        case .type1: "Type 1"
-        case .type2: "Type 2"
-        case .ccs1: "CCS 1"
-        case .ccs2: "CCS 2"
-        case .chademo: "CHAdeMO"
-        case .nacs: "NACS (Tesla)"
-        case .gbAc: "GB/T AC"
-        case .gbDc: "GB/T DC"
-        }
     }
 }

@@ -6,17 +6,21 @@ import os
 /// What a list is of.
 enum NearbyTarget: String, CaseIterable, Identifiable, Sendable {
     case fuel, charging, parking, food
+    /// Rest areas and toilets.
+    case rest
     /// The car parks at the end of the route, not those along it.
     case destination
 
     var id: Self { self }
 
-    var kind: NearbyKind {
+    /// What the core calls it. It asks for rest stops in a way of their own.
+    fileprivate var kind: NearbyKind? {
         switch self {
         case .fuel: .fuel
         case .charging: .charging
         case .parking, .destination: .parking
         case .food: .food
+        case .rest: nil
         }
     }
 
@@ -26,6 +30,7 @@ enum NearbyTarget: String, CaseIterable, Identifiable, Sendable {
         case .charging: L("nearby_charging")
         case .parking: L("nearby_parking")
         case .food: L("nearby_food")
+        case .rest: L("rest_ahead")
         case .destination: L("nearby_destination")
         }
     }
@@ -36,6 +41,7 @@ enum NearbyTarget: String, CaseIterable, Identifiable, Sendable {
         case .charging: "bolt.car.fill"
         case .parking, .destination: "parkingsign"
         case .food: "fork.knife"
+        case .rest: "cup.and.saucer.fill"
         }
     }
 }
@@ -48,6 +54,24 @@ final class Nearby {
         let places: [NearbyPlace]
         /// Whether those whose hours were understood are open. The others have no entry.
         let open: [Point: Bool]
+
+        init(places: [NearbyPlace], open: [Point: Bool]) { (self.places, self.open) = (places, open) }
+
+        init(rest stops: [RestStop]) {
+            places = stops.map { stop in
+                NearbyPlace(
+                    name: stop.name ?? stop.kind.text, kind: .parking, position: stop.position,
+                    distanceM: stop.distanceM, offM: 0, fee: nil, parking: nil, capacity: nil, charger: nil)
+            }
+            let known = stops.compactMap { stop in
+                switch stop.open {
+                case .open: (stop.position, true)
+                case .closed: (stop.position, false)
+                case .unknown: nil
+                }
+            }
+            open = Dictionary(known) { first, _ in first }
+        }
     }
 
     enum Stage: Equatable {
@@ -66,11 +90,15 @@ final class Nearby {
         let end: Point?
         /// What its answer is kept under. Nothing for a line that is not in the library.
         let key: String?
+        /// What a charger must offer. Nothing with no electric car.
+        var needs: ChargerNeeds?
     }
 
     /// The route all of this is about.
     private(set) var load: UInt64?
     private(set) var target: NearbyTarget?
+    /// What a charger was to offer.
+    @ObservationIgnored private(set) var needs: ChargerNeeds?
     private(set) var stage = Stage.choosing
     /// The place picked from the list, shown on the map.
     private(set) var pin: NearbyPlace?
@@ -110,9 +138,9 @@ final class Nearby {
     func unpin() { pin = nil }
 
     func look(for ask: Ask, at now: Date) {
-        if stage == .asking, load == ask.load, target == ask.target { return }
+        if stage == .asking, load == ask.load, target == ask.target, needs == ask.needs { return }
         offer(on: ask.load)
-        target = ask.target
+        (target, needs) = (ask.target, ask.needs)
         stage = .asking
         work = Task { [weak self] in
             let found = await self?.find(ask, now)
@@ -135,9 +163,11 @@ final class Nearby {
         }
         let core = core
         let query = await Task.detached {
-            ask.target == .destination
-                ? ask.end.flatMap { parkingQuery(destination: $0) }
-                : core.nearbyQuery(kind: ask.target.kind, fromM: ask.fromM)
+            switch (ask.target, ask.target.kind) {
+            case (.destination, _): ask.end.flatMap { parkingQuery(destination: $0) }
+            case (_, let kind?): core.nearbyQuery(kind: kind, fromM: ask.fromM)
+            case (_, nil): core.restQuery(fromM: ask.fromM)
+            }
         }.value
         guard let query, !Task.isCancelled else { return nil }
         let told = try? await service.roads(query) { answer in
@@ -164,17 +194,23 @@ final class Nearby {
 
     private nonisolated static func read(_ core: Core, _ answer: Data, _ ask: Ask, _ now: Date) async -> Found? {
         await Task.detached {
-            let places: [NearbyPlace]?
-            if ask.target == .destination {
-                places = ask.end.flatMap { try? parkingPlaces(answer: answer, destination: $0) }
-            } else {
-                places = try? core.nearbyPlaces(answer: answer, kind: ask.target.kind, fromM: ask.fromM)
-            }
-            guard let places else { return nil }
             let here = Calendar(identifier: .gregorian).dateComponents([.weekday, .hour, .minute], from: now)
             // Opening hours count the days from Monday.
             let day = UInt8(((here.weekday ?? 1) + 5) % 7)
             let minute = UInt16((here.hour ?? 0) * 60 + (here.minute ?? 0))
+            let places: [NearbyPlace]?
+            if ask.target == .destination {
+                places = ask.end.flatMap { try? parkingPlaces(answer: answer, destination: $0) }
+            } else if let kind = ask.target.kind {
+                places = (try? core.nearbyPlaces(answer: answer, kind: kind, fromM: ask.fromM)).map { all in
+                    guard let needs = ask.needs else { return all }
+                    return all.filter { $0.charger.map { chargerFits(charger: $0, needs: needs) } ?? true }
+                }
+            } else {
+                return (try? core.restStops(answer: answer, fromM: ask.fromM, weekday: day, minute: minute))
+                    .map(Found.init(rest:))
+            }
+            guard let places else { return nil }
             let hours = (try? placesOpen(answer: answer, weekday: day, minute: minute)) ?? []
             return Found(places: places, open: Dictionary(hours.map { ($0.position, $0.open) }) { first, _ in first })
         }.value
@@ -241,7 +277,7 @@ extension DriveModel {
     }
 
     /// Who looks for parking on the way to a place wants it there.
-    var nearbyTargets: [NearbyTarget] { [.fuel, .charging, end == nil ? .parking : .destination, .food] }
+    var nearbyTargets: [NearbyTarget] { [.fuel, .charging, end == nil ? .parking : .destination, .food, .rest] }
 
     func offerNearby() {
         if let load = route?.info.load { nearby.offer(on: load) }
@@ -253,15 +289,26 @@ extension DriveModel {
         let key: String? =
             if target == .destination {
                 end.map { String(format: "%.5f,%.5f", locale: Locale(identifier: "en_US_POSIX"), $0.lat, $0.lng) }
-            } else if route.corrected {
+            } else if route.corrected || target == .rest {
                 nil
             } else {
                 route.sameKept.map { "\($0.id.uuidString)\(route.reversed ? "-back" : "")" }
             }
         nearby.look(
             for: Nearby.Ask(
-                target: target, load: route.info.load, lengthM: route.info.lengthM, fromM: along, end: end, key: key),
+                target: target, load: route.info.load, lengthM: route.info.lengthM, fromM: along, end: end, key: key,
+                needs: target == .charging ? chargerNeeds : nil),
             at: clock())
+    }
+
+    private var chargerNeeds: ChargerNeeds? { settings.electricCar.on ? settings.electricCar.needs : nil }
+
+    /// A list of chargers is of those the car can use.
+    func chargersWantedChanged() {
+        guard let shownNearby, shownNearby.target == .charging, shownNearby.stage != .choosing,
+            shownNearby.needs != chargerNeeds
+        else { return }
+        lookNearby(for: .charging)
     }
 
     /// The place picked and, for a car park, where the driver walks to.
@@ -272,6 +319,15 @@ extension DriveModel {
 
     /// Whether the end of the trip can be moved. A line that was drawn or brought is never changed.
     var mayPark: Bool { !driving && route?.calculated == true && plan != nil }
+}
+
+extension RestKind {
+    fileprivate var text: String {
+        switch self {
+        case .restArea: L("rest_area")
+        case .toilets: L("rest_toilets")
+        }
+    }
 }
 
 extension NearbyPlace {

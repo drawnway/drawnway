@@ -245,6 +245,14 @@ impl TripCharge {
         Ok(self.state.lock().set_chargers(found).into())
     }
 
+    /// Takes the `heights` and the `roads` of the line, known only on the way.
+    #[must_use]
+    pub fn ground(&self, heights: Option<RouteHeights>, roads: Option<Vec<u8>>) -> LiveCharge {
+        let line = self.state.lock().line().clone();
+        let known = Known::of(&line, heights, roads);
+        self.state.lock().set_ground(&known.ground()).into()
+    }
+
     /// The charger at `at` is taken or broken.
     ///
     /// # Errors

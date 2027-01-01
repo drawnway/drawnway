@@ -36,7 +36,7 @@ public enum Spoken: String, CaseIterable, Sendable {
 
 /// What the driver is warned of. Each has its own switch and starts on.
 public enum Warning: String, CaseIterable, Sendable {
-    case cameras, redLights, zones, bumps, crossings, rough, closed, schools, lowEmission
+    case cameras, redLights, zones, bumps, crossings, rough, closed, floods, schools, lowEmission, tolls
 
     var text: String {
         switch self {
@@ -47,8 +47,10 @@ public enum Warning: String, CaseIterable, Sendable {
         case .crossings: L("crossing_alerts")
         case .rough: L("rough_alerts")
         case .closed: L("closed_alerts")
+        case .floods: L("flood_alerts")
         case .schools: L("school_alerts")
         case .lowEmission: L("low_emission_alerts")
+        case .tolls: L("toll_alerts")
         }
     }
 }
@@ -110,6 +112,8 @@ enum SpeedMargin: Hashable {
 struct Underway: Equatable {
     let route: UUID
     let reversed: Bool
+    /// The roads the driver marked as closed on it.
+    var closed: [Point] = []
 }
 
 /// What the driver chose, kept on the phone. `changed` is called after each change, for the core to
@@ -138,6 +142,28 @@ public final class Settings {
     var avoidHighways: Bool { didSet { keep(avoidHighways, "avoidHighways") } }
     var avoidFerries: Bool { didSet { keep(avoidFerries, "avoidFerries") } }
     var avoidUnpaved: Bool { didSet { keep(avoidUnpaved, "avoidUnpaved") } }
+    /// Places that flood, in heavy rain.
+    var avoidFloods: Bool { didSet { keep(avoidFloods, "avoidFloods") } }
+    var avoidLowEmission: Bool { didSet { keep(avoidLowEmission, "avoidLowEmission") } }
+    /// Whether the driver is told of heavy rain ahead. Rough places of the route are sent for it, so it is
+    /// off until they turn it on.
+    var weatherAhead: Bool { didSet { keep(weatherAhead, "weatherAhead") } }
+    /// Whether the driver marks places and is told of them.
+    var ownAlerts: Bool { didSet { keep(ownAlerts, "ownAlerts") } }
+    /// Whether the voice says the price of a toll too.
+    var tollPricesSaid: Bool { didSet { keep(tollPricesSaid, "tollPricesSaid") } }
+    /// What the driver paid at tolls.
+    var paidTolls: PaidTolls { didSet { store.set(try? JSONEncoder().encode(paidTolls), forKey: "paidTolls") } }
+    /// What a kilometer costs the driver, in millionths of their money.
+    var costPerKmMicros: Int64? { didSet { store.set(costPerKmMicros, forKey: "costPerKmMicros") } }
+    var electricCar: ElectricCar {
+        didSet {
+            store.set(try? JSONEncoder().encode(electricCar), forKey: "electricCar")
+            changed()
+        }
+    }
+    /// The charge the car has. On a trip it changes all the time, and nothing else hangs on it.
+    var chargePercent: Int { didSet { store.set(chargePercent, forKey: "chargePercent") } }
     /// Whether the crossings without a light on the routes offered are counted, and more ways looked for.
     var unlitCounts: Bool { didSet { keep(unlitCounts, "unlitCounts") } }
     var lightCrossings: Bool { didSet { keep(lightCrossings, "lightCrossings") } }
@@ -161,6 +187,7 @@ public final class Settings {
         didSet {
             store.set(underway?.route.uuidString, forKey: "underway")
             store.set(underway?.reversed, forKey: "underwayReversed")
+            store.set(underway?.closed.flatMap { [$0.lat, $0.lng] }, forKey: "underwayClosed")
         }
     }
 
@@ -179,6 +206,21 @@ public final class Settings {
         avoidHighways = store.bool(forKey: "avoidHighways")
         avoidFerries = store.bool(forKey: "avoidFerries")
         avoidUnpaved = store.bool(forKey: "avoidUnpaved")
+        avoidFloods = store.object(forKey: "avoidFloods") as? Bool ?? true
+        avoidLowEmission = store.bool(forKey: "avoidLowEmission")
+        weatherAhead = store.bool(forKey: "weatherAhead")
+        ownAlerts = store.object(forKey: "ownAlerts") as? Bool ?? true
+        tollPricesSaid = store.bool(forKey: "tollPricesSaid")
+        func read<Kept: Decodable>(_ name: String) -> Kept? {
+            store.data(forKey: name).flatMap { try? JSONDecoder().decode(Kept.self, from: $0) }
+        }
+        paidTolls = read("paidTolls") ?? PaidTolls()
+        costPerKmMicros = (store.object(forKey: "costPerKmMicros") as? Int64).flatMap {
+            Costs.perKmMicros.contains($0) ? $0 : nil
+        }
+        electricCar = read("electricCar") ?? ElectricCar()
+        chargePercent =
+            (store.object(forKey: "chargePercent") as? Int).flatMap { (0...100).contains($0) ? $0 : nil } ?? 80
         unlitCounts = store.object(forKey: "unlitCounts") as? Bool ?? true
         lightCrossings = store.object(forKey: "lightCrossings") as? Bool ?? true
         lightDetour = store.string(forKey: "lightDetour").flatMap(LightDetour.init) ?? .medium
@@ -193,7 +235,10 @@ public final class Settings {
         toured = store.bool(forKey: "toured")
         agreed = store.integer(forKey: "agreed")
         underway = store.string(forKey: "underway").flatMap(UUID.init).map {
-            Underway(route: $0, reversed: store.bool(forKey: "underwayReversed"))
+            let degrees = store.array(forKey: "underwayClosed") as? [Double] ?? []
+            let closed = stride(from: 0, to: degrees.count - degrees.count % 2, by: 2)
+                .map { Point(lat: degrees[$0], lng: degrees[$0 + 1]) }
+            return Underway(route: $0, reversed: store.bool(forKey: "underwayReversed"), closed: closed)
         }
     }
 
@@ -255,8 +300,11 @@ public final class Settings {
             core.setCrossingAlerts(on: isOn(.crossings), nowMs: nowMs),
             core.setRoughAlerts(on: isOn(.rough), nowMs: nowMs),
             core.setClosedAlerts(on: isOn(.closed), nowMs: nowMs),
+            core.setFloodAlerts(on: isOn(.floods), nowMs: nowMs),
             core.setSchoolAlerts(on: isOn(.schools), nowMs: nowMs),
             core.setLowEmissionAlerts(on: isOn(.lowEmission), nowMs: nowMs),
+            core.setTollAlerts(on: isOn(.tolls), nowMs: nowMs),
+            core.setTollPricesSaid(on: tollPricesSaid, nowMs: nowMs),
         ]
     }
 }

@@ -21,6 +21,12 @@ struct TripsPage: View {
                 // A trip leaves the week it is summed in as the minutes pass.
                 TimelineView(.everyMinute) { time in sums(time.date) }
                 Section {
+                    ForEach(TripMonth.of(trips), id: \.month) { month in
+                        LabeledContent(month.month.formatted(.dateTime.year().month(.wide))) { Text(summed(month)) }
+                    }
+                    KilometerCost(settings: model.settings)
+                }
+                Section {
                     ForEach(trips) { trip in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(trip.name ?? day(trip)).lineLimit(2)
@@ -70,12 +76,23 @@ struct TripsPage: View {
             ForEach(model.trips.sums(now: now), id: \.days) { sum in
                 Text(summed(sum)).foregroundStyle(.secondary)
             }
+            let over = trips.reduce(0) { $0 + ($1.overLimitS ?? 0) }
+            if over >= 1 { Text(L("trip_over_speed", Shown.duration(over))) }
+            if let cost = Spent.written(TripEntry.costs(of: trips)) { Text(L("trip_cost_total", cost)) }
         }
     }
 
     private var all: String {
         let driven = Shown.distance(trips.reduce(0) { $0 + $1.distanceM }, units)
         return counted("trips_total", trips.count, with: trips.count, driven)
+    }
+
+    private func summed(_ month: TripMonth) -> String {
+        [
+            counted("trips_total", month.trips, with: month.trips, Shown.distance(month.meters, units)),
+            Shown.duration(month.seconds), Spent.written(month.costs).map { L("trip_cost_total", $0) },
+        ]
+        .compactMap(\.self).joined(separator: " · ")
     }
 
     private func summed(_ sum: TripSum) -> String {
@@ -87,7 +104,8 @@ struct TripsPage: View {
 
     private func detail(_ trip: TripEntry) -> String {
         let day = trip.name == nil ? "" : "\(day(trip)) · "
-        return "\(day)\(Shown.distance(trip.distanceM, units)) · \(Shown.duration(trip.durationS))"
+        let cost = trip.spent.map { " · \(Costs.shown($0.amount, in: $0.currency))" } ?? ""
+        return "\(day)\(Shown.distance(trip.distanceM, units)) · \(Shown.duration(trip.durationS))\(cost)"
     }
 }
 

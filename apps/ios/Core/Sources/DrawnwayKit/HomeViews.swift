@@ -1,6 +1,5 @@
 import DrawnwayCore
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// The ways to start: a file, or a route already here.
 struct HomePanel: View {
@@ -76,13 +75,34 @@ struct RouteLine: View {
     }
 }
 
+/// What the panel of the open route opens. It is told when one of them is gone.
+struct RouteSheets: ViewModifier {
+    let model: DriveModel
+    @Binding var showsDetails: Bool
+    @Binding var joining: DriveModel.Joining?
+    let closed: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: $showsDetails, onDismiss: closed) { RouteDetails(model: model) }
+            .sheet(item: $joining, onDismiss: closed) { one in
+                JoinSheet(joining: one, units: model.settings.units) { near in
+                    Task { await model.join(one, near: near) }
+                }
+            }
+    }
+}
+
 /// The open route, before it is driven.
 struct RoutePanel: View {
     let model: DriveModel
     let route: OpenRoute
     let addStop: () -> Void
     let showNearby: (NearbyTarget?) -> Void
-    @State private var joining: DriveModel.Joining?
+    let showDetails: () -> Void
+    @Binding var joining: DriveModel.Joining?
+    /// A route calculated between the same two ends, to compare this one with.
+    @State private var twin: KeptRoute?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -97,8 +117,10 @@ struct RoutePanel: View {
             // Closing stays possible while something is calculated. A start would leave it out.
             choices.disabled(model.busy)
         }
-        .sheet(item: $joining) { one in
-            JoinSheet(joining: one, units: model.settings.units) { near in Task { await model.join(one, near: near) } }
+        .task(id: route.kept?.id) {
+            twin = nil
+            guard let kept = route.kept, kept.searched == nil else { return }
+            twin = await model.calculatedTwin(of: kept)
         }
     }
 
@@ -113,6 +135,11 @@ struct RoutePanel: View {
                 }
                 .accessibilityElement(children: .combine)
             }
+            if let trouble = model.planner.zoneTrouble {
+                Label(trouble.text, systemImage: "leaf.fill").font(.subheadline)
+            }
+            if let floods = model.weatherWatch.shown { FloodRow(shown: floods) }
+            RouteSums(model: model)
             AvoidedHere(model: model)
             StopList(model: model, add: addStop)
             CheckCard(model: model)
@@ -136,9 +163,16 @@ struct RoutePanel: View {
             if let kept = route.kept, !route.reversed {
                 more(L("plan_change"), "scribble") { Task { await model.change(kept) } }
             }
+            if let twin, let kept = route.kept {
+                more(L("compare_with_calculated"), "arrow.triangle.branch") {
+                    Task { await model.compare(kept, with: twin) }
+                }
+            }
             if model.startsAway {
                 more(L("join_route"), "arrow.triangle.merge") { Task { joining = await model.joining() } }
             }
+            more(L("route_details"), "list.bullet.rectangle", showDetails)
+            WeatherRows(model: model, route: route.info)
             RouteMapRow(model: model, route: route)
         }
     }
@@ -209,83 +243,6 @@ private struct JoinSheet: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(near == isNear ? .isSelected : [])
-    }
-}
-
-/// Every route kept here, to open, name, share and delete.
-struct RoutesSheet: View {
-    let model: DriveModel
-    @Environment(\.dismiss) private var dismiss
-    @State private var search = ""
-    @State private var renaming: KeptRoute?
-    @State private var name = ""
-    @State private var deleting: KeptRoute?
-
-    private var found: [KeptRoute] {
-        search.isEmpty ? model.routes : model.routes.filter { $0.name.localizedStandardContains(search) }
-    }
-
-    var body: some View {
-        NavigationStack {
-            List(found) { kept in
-                Button {
-                    dismiss()
-                    Task { await model.open(kept) }
-                } label: {
-                    RouteLine(kept: kept, units: model.settings.units)
-                }
-                .buttonStyle(.plain)
-                .swipeActions {
-                    Button(L("delete"), role: .destructive) { deleting = kept }
-                    Button(L("rename")) { rename(kept) }
-                }
-                .contextMenu {
-                    Button(L("rename"), systemImage: "pencil") { rename(kept) }
-                    Button(L("plan_change"), systemImage: "scribble") {
-                        dismiss()
-                        Task { await model.change(kept) }
-                    }
-                    ShareLink(item: SharedRoute(model: model, kept: kept), preview: SharePreview(kept.name)) {
-                        Label(L("share_gpx"), systemImage: "square.and.arrow.up")
-                    }
-                    Button(L("delete"), systemImage: "trash", role: .destructive) { deleting = kept }
-                }
-            }
-            .overlay { if found.isEmpty, !search.isEmpty { Text(L("search_none")).foregroundStyle(.secondary) } }
-            .searchable(text: $search, prompt: L("search_routes"))
-            .navigationTitle(L("your_routes"))
-            .toolbar { Button(L("close")) { dismiss() } }
-        }
-        .alert(L("rename_route"), isPresented: .present($renaming), presenting: renaming) { kept in
-            TextField(L("rename_route"), text: $name)
-            Button(L("save")) { Task { await model.rename(kept, to: name) } }
-            Button(L("cancel"), role: .cancel) {}
-        }
-        .alert(L("delete_route"), isPresented: .present($deleting), presenting: deleting) { kept in
-            Button(L("delete"), role: .destructive) { Task { await model.delete(kept) } }
-            Button(L("cancel"), role: .cancel) {}
-        } message: {
-            Text(L("delete_route_body", $0.name))
-        }
-        .problems(model)
-    }
-
-    private func rename(_ kept: KeptRoute) {
-        name = kept.name
-        renaming = kept
-    }
-}
-
-/// A route handed to another app, as the GPX every navigation app reads.
-private struct SharedRoute: Transferable {
-    let model: DriveModel
-    let kept: KeptRoute
-
-    static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(exportedContentType: UTType(filenameExtension: "gpx") ?? .xml) {
-            try await $0.model.gpx(of: $0.kept)
-        }
-        .suggestedFileName { "\($0.kept.name).gpx" }
     }
 }
 

@@ -54,7 +54,7 @@ actor RoadService {
     }
 
     private enum Service: Hashable {
-        case search, route
+        case search, route, forecast, warnings
         /// One of the map services that tell what is on and beside the roads.
         case roads(Int)
     }
@@ -158,6 +158,31 @@ actor RoadService {
     /// The roads under a line, with what is known of them.
     func match(_ body: String) async throws -> Data { try await router("trace_attributes", body) }
 
+    /// The tolls along a line, with what the driver paid before, and the answer they are from.
+    nonisolated func tolls(along line: [Point], own: [OwnToll]) async -> (answer: Data, tolls: Tolls)? {
+        guard let query = await Task.detached(operation: { try? tollsQuery(line: line) }).value else { return nil }
+        return try? await roads(query) { answer in
+            await Task.detached { (try? tollsAlong(line: line, answer: answer, own: own)).map { (answer, $0) } }.value
+        }
+    }
+
+    /// The crossings and turns without a light along a route.
+    nonisolated func unlitCrossings(of file: Data) async -> Int? {
+        guard let request = await Task.detached(operation: { roadCrossingsRequest(gpx: [file]) }).value,
+            let answer = try? await match(request)
+        else { return nil }
+        return await Task.detached { roadUnlitCrossings(answer: answer, gpx: [file]).first.flatMap { $0 }?.spots.count }
+            .value
+    }
+
+    /// How high the ground is along a line. Nothing when the service does not tell.
+    nonisolated func heights(along line: [Point]) async -> RouteHeights? {
+        guard let request = await Task.detached(operation: { try? heightsRequest(line: line) }).value,
+            let answer = try? await router("height", request)
+        else { return nil }
+        return await Task.detached { try? routeHeights(answer: answer) }.value
+    }
+
     /// Asks a map service what is on the roads of a route: one question for the whole of it. One that fails,
     /// or whose answer `reading` makes nothing of, is rested, longer each time, and the next one is asked.
     func roads<Found: Sendable>(
@@ -194,6 +219,22 @@ actor RoadService {
             lanes[lane, default: Lane()].failures = failures + 1
         }
         throw RoadProblem.unreachable
+    }
+
+    /// The weather at the rough places of a form the core wrote.
+    func forecast(_ form: String) async throws -> Data {
+        guard let url = URL(string: "https://api.open-meteo.com/v1/forecast") else { throw RoadProblem.nothing }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.httpBody = Data(form.utf8)
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        return try await answer(.forecast, request)
+    }
+
+    /// The official warnings of the weather at an address of `WarningQuestion`.
+    func warnings(_ address: String) async throws -> Data {
+        guard let url = URL(string: address) else { throw RoadProblem.nothing }
+        return try await answer(.warnings, URLRequest(url: url))
     }
 
     private static let offline: Set<URLError.Code> = [
@@ -291,7 +332,12 @@ extension RoadService {
                 let name =
                     request.httpMethod == "POST"
                     ? "\(request.url?.lastPathComponent ?? "").json" : asksStreets ? "streets.json" : "places.json"
-                return (try Data(contentsOf: URL(filePath: folder).appending(path: name)), 200)
+                let answer = try Data(contentsOf: URL(filePath: folder).appending(path: name))
+                guard name == "forecast.json" else { return (answer, 200) }
+                // The hours of a forecast are told from now on.
+                let hour = Int(Date().timeIntervalSince1970) / 3600 * 3600
+                let hours = (0..<4).map { "\(hour + $0 * 3600)" }.joined(separator: ",")
+                return (Data(String(decoding: answer, as: UTF8.self).replacing("HOURS", with: hours).utf8), 200)
             }
         #else
             return nil

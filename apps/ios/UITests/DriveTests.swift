@@ -44,6 +44,12 @@ final class DriveTests: XCTestCase {
     private func tap(_ name: String) {
         let button = app.buttons[name].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 20), "No button: \(name)")
+        if button.isHittable { return button.tap() }
+        // One of the same name can lie under the sheet that is open.
+        let seen = app.buttons.matching(identifier: name).allElementsBoundByIndex.last { $0.isHittable }
+        if let seen { return seen.tap() }
+        // Or further down in a panel that scrolls.
+        for _ in 0..<4 where !button.isHittable { app.swipeUp(velocity: .slow) }
         button.tap()
     }
 
@@ -474,7 +480,8 @@ final class DriveTests: XCTestCase {
         sleep(2)
         picture("30-route-enters-it")
 
-        middle.press(forDuration: 1.2)
+        // The panel has grown, and covers what was the middle of the map.
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).press(forDuration: 1.2)
         tap("Avoid a stretch from here")
         XCTAssertTrue(sees("Tap where the part ends."))
         XCTAssertFalse(app.buttons["Save"].isEnabled)
@@ -482,6 +489,79 @@ final class DriveTests: XCTestCase {
         picture("31-stretch")
         tap("Close")
         XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 10))
+    }
+
+    /// Two lines of one file become two routes, which go in a folder, are compared, shared and planned.
+    func testRoutesAreKeptInAFolderComparedSharedAndPlanned() throws {
+        launch("en-US", ["-agreed", "4", "-lookups", "ask"])
+        XCTAssertTrue(app.buttons["Where to?"].waitForExistence(timeout: 20))
+        let file = FileManager.default.temporaryDirectory.appending(path: "Two walks.gpx")
+        let lines = [("Along the river", 2.3200), ("By the gardens", 2.3250)].map { name, east in
+            let points = (0..<20).map { at in
+                "<trkpt lat=\"\(48.8610 - Double(at) * 0.0004)\" lon=\"\(east + Double(at) * 0.0011)\"/>"
+            }
+            return "<trk><name>\(name)</name><trkseg>\(points.joined())</trkseg></trk>"
+        }
+        try Data("<gpx version=\"1.1\">\(lines.joined())</gpx>".utf8).write(to: file)
+        app.open(file)
+        XCTAssertTrue(sees("This file has more than one line"))
+        picture("48-which-line")
+        tap("Each one as its own route")
+        XCTAssertTrue(sees("2 routes added to your list"))
+        app.alerts.buttons["Close"].tap()
+
+        tap("Your routes")
+        choose("Put in a folder", of: "Along the river")
+        let folder = app.textFields["New folder"]
+        XCTAssertTrue(folder.waitForExistence(timeout: 20))
+        folder.tap()
+        folder.typeText("Paris")
+        picture("49-new-folder")
+        tap("Save")
+        XCTAssertTrue(row("Paris").waitForExistence(timeout: 20))
+        XCTAssertTrue(row("Along the river").waitForExistence(timeout: 20))
+        picture("50-folders")
+
+        choose("Show as a QR code", of: "By the gardens")
+        XCTAssertTrue(sees("Read it with the camera"))
+        picture("51-qr-code")
+        tap("Close")
+
+        choose("Compare with another", of: "By the gardens")
+        XCTAssertTrue(sees("Which other route?"))
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Along the river'"))
+            .allElementsBoundByIndex.last { $0.isHittable }?.tap()
+        XCTAssertTrue(app.buttons["Open Along the river"].waitForExistence(timeout: 20))
+        sleep(4)
+        picture("52-compared")
+        tap("Close")
+
+        tap("More options")
+        let plans = app.buttons["Planned drives"].firstMatch
+        for _ in 0..<6 where !(plans.exists && plans.isHittable) { app.swipeUp() }
+        tap("Planned drives")
+        tap("Plan a drive")
+        tap("By the gardens")
+        XCTAssertTrue(app.buttons["Save"].waitForExistence(timeout: 20))
+        picture("53-plan-a-drive")
+        tap("Save")
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+        if allow.waitForExistence(timeout: 20) { allow.tap() }
+        XCTAssertTrue(sees("Leave: "))
+        picture("54-planned-drives")
+    }
+
+    /// A row of a list. The first screen, under it, can have a button of the same name.
+    private func row(_ name: String) -> XCUIElement {
+        app.collectionViews.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+    }
+
+    /// Something of the menu a route of the list has under a long press.
+    private func choose(_ action: String, of route: String) {
+        let row = row(route)
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "No route: \(route)")
+        row.press(forDuration: 1.2)
+        tap(action)
     }
 
     /// Makes a street of a recorded answer one way, against the line.
@@ -515,7 +595,7 @@ final class DriveTests: XCTestCase {
 
     private static let metersPerSecond = 30.0
 
-    private func place(_ here: CLLocation, toward next: CLLocation) {
+    private func place(_ here: CLLocation, toward next: CLLocation, speed: Double = metersPerSecond) {
         let north = next.coordinate.latitude - here.coordinate.latitude
         let squeeze = cos(here.coordinate.latitude * .pi / 180)
         let east = (next.coordinate.longitude - here.coordinate.longitude) * squeeze
@@ -523,7 +603,7 @@ final class DriveTests: XCTestCase {
         XCUIDevice.shared.location = XCUILocation(
             location: CLLocation(
                 coordinate: here.coordinate, altitude: 35, horizontalAccuracy: 5, verticalAccuracy: 5, course: course,
-                speed: Self.metersPerSecond, timestamp: Date()))
+                speed: speed, timestamp: Date()))
     }
 
     /// The sample trip, one place for each second of it.
@@ -544,10 +624,10 @@ final class DriveTests: XCTestCase {
     }
 
     /// From a place towards another, one place for each second. The last is less than a second away from it.
-    private func between(_ from: CLLocation, _ to: CLLocation) -> [CLLocation] {
+    private func between(_ from: CLLocation, _ to: CLLocation, every meters: Double = metersPerSecond) -> [CLLocation] {
         var line = [from]
-        while let last = line.last, last.distance(from: to) > Self.metersPerSecond {
-            let share = Self.metersPerSecond / last.distance(from: to)
+        while let last = line.last, last.distance(from: to) > meters {
+            let share = meters / last.distance(from: to)
             let (a, b) = (last.coordinate, to.coordinate)
             line.append(
                 CLLocation(
@@ -560,6 +640,132 @@ final class DriveTests: XCTestCase {
     private func zip2(_ a: Double?, _ b: Double?) -> (Double, Double)? {
         guard let a, let b else { return nil }
         return (a, b)
+    }
+
+    /// Heavy rain on a way that floods, rest stops, a place marked while driving and a road seen closed.
+    func testWhatIsAheadIsShownAndMarked() throws {
+        let here = CLLocation(latitude: 48.8590, longitude: 2.2934)
+        XCUIDevice.shared.location = XCUILocation(location: here)
+        let folder = try answers(["route": "route", "places": "places", "flood": "flood"])
+        func write(_ text: String, _ name: String) throws {
+            try Data(text.utf8).write(to: URL(filePath: folder).appending(path: "\(name).json"))
+        }
+        let hourly =
+            #"{"hourly":{"time":[HOURS],"weather_code":[65,65,65,65],"wind_gusts_10m":[10,10,10,10],"#
+            + #""visibility":[24000,24000,24000,24000]}}"#
+        try write("[\(hourly),\(hourly)]", "forecast")
+        try write(
+            #"{"elements":[{"type":"node","id":1,"lat":48.86262,"lon":2.31867,"tags":{"highway":"rest_area"}},"#
+                + #"{"type":"node","id":2,"lat":48.8609,"lon":2.3300,"tags":{"amenity":"toilets","opening_hours":"24/7"}}]}"#,
+            "interpreter")
+        app.launchEnvironment["DW_ANSWERS"] = folder
+        launch("en-US", ["-agreed", "4", "-lookups", "ask", "-weatherAhead", "YES"])
+        tap("Where to?")
+        find("Musée du Louvre", "Louvre")
+        allowLocation()
+        tap("Allow")
+        XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 30))
+        XCTAssertTrue(sees("Heavy rain, a storm"), "What floods on the route is not told")
+        sleep(4)
+        picture("55-rain-and-floods")
+        tap("Weather on the way")
+        XCTAssertTrue(sees("Weather data by"), "The weather of the route is not told")
+        sleep(1)
+        picture("55b-weather")
+        tap("Search the route")
+        XCTAssertTrue(app.buttons["Food"].waitForExistence(timeout: 10))
+        app.collectionViews.buttons["Rest stops"].firstMatch.tap()
+        XCTAssertTrue(sees("Rest area"))
+        sleep(1)
+        picture("56-rest-stops")
+        tap("Close")
+        tap("Start")
+        XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 20))
+        // Along the street: beside it the app is not sure of the place, and marks nothing.
+        let road = between(here, CLLocation(latitude: 48.860123, longitude: 2.295024))
+        drive(Array(road.prefix(8)))
+        picture("57-driving-into-the-rain")
+        // A moving car that goes silent is guessed forward after two seconds, and no guess is marked: it stands.
+        let end = road[road.count - 2]
+        let corner = CLLocation(latitude: 48.860123, longitude: 2.295024)
+        let standing = between(end, corner, every: 1)
+        place(standing[1], toward: corner, speed: 0)
+        tap("Mark an alert here")
+        XCTAssertTrue(app.buttons["Hole"].waitForExistence(timeout: 5))
+        picture("58-what-to-mark")
+        tap("Hole")
+        XCTAssertTrue(sees("Hole marked. Undo"), "The mark cannot be taken back")
+        picture("59-marked")
+        place(standing[2], toward: corner, speed: 0)
+        tap("Road closed ahead")
+        tap("Yes, closed")
+        // Every recorded way goes through it: the driver is told so, and the route stays.
+        XCTAssertTrue(sees("the closure"), "Nothing is said of the closed road")
+        picture("60-road-closed")
+    }
+
+    /// What a trip costs, the tolls on it and where an electric car has to charge.
+    func testTheCostAndTheChargeOfARouteAreShown() throws {
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 48.8590, longitude: 2.2934))
+        let folder = try answers(["route": "route", "places": "places"])
+        try Data(
+            (#"{"elements":[{"type":"node","id":1,"lat":48.86262,"lon":2.31867,"tags":{"barrier":"toll_booth","#
+                + #""charge":"4.50 EUR"}},{"type":"node","id":2,"lat":48.8627,"lon":2.3185,"tags":{"#
+                + #""amenity":"charging_station","name":"Blue Plug","socket:type2_combo":"2","#
+                + #""socket:type2_combo:output":"50 kW"}}]}"#).utf8
+        ).write(to: URL(filePath: folder).appending(path: "interpreter.json"))
+        app.launchEnvironment["DW_ANSWERS"] = folder
+        launch("en-US", ["-agreed", "4", "-lookups", "ask"])
+        tap("More options")
+        scrollTo(app.buttons["Electric vehicle"].firstMatch)
+        tap("Electric vehicle")
+        flip("My vehicle is electric")
+        // Enough for a part of the way only.
+        for (name, number) in [("Battery", "4"), ("Consumption", "100"), ("Fastest charging", "50")] {
+            let field = app.textFields.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 10), "No field: \(name)")
+            field.tap()
+            field.typeText(number)
+        }
+        sleep(1)
+        picture("61-electric-car")
+        XCTAssertFalse(sees("Without them the battery", within: 1), "What was typed was not taken")
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("Close")
+        tap("Where to?")
+        find("Musée du Louvre", "Louvre")
+        allowLocation()
+        tap("Allow")
+        XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 30))
+        XCTAssertTrue(sees("attery"), "Nothing is said of the battery")
+        sleep(3)
+        picture("62-costs-on-the-route")
+        scrollTo(app.buttons["Details"].firstMatch)
+        tap("Details")
+        let cost = row("Cost per mile")
+        XCTAssertTrue(cost.waitForExistence(timeout: 10))
+        cost.tap()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("0.25")
+        picture("63-cost-per-mile")
+        tap("Save")
+        XCTAssertTrue(sees("Fuel or energy"), "The cost of the trip is not told")
+        XCTAssertTrue(sees("4.50"), "The toll is not told")
+        sleep(1)
+        picture("64-details")
+        let chargers = app.buttons["Find chargers on the way"].firstMatch
+        scrollTo(chargers)
+        chargers.tap()
+        XCTAssertTrue(sees("Blue Plug"), "The charger on the way is not told")
+        sleep(1)
+        picture("65-charging-stops")
+    }
+
+    private func scrollTo(_ element: XCUIElement) {
+        for _ in 0..<12 where !(element.exists && element.isHittable) { app.swipeUp() }
+        XCTAssertTrue(element.exists, "Not found by scrolling")
     }
 
     func testTheScreensInPortugueseAtNightWithLargeLetters() {

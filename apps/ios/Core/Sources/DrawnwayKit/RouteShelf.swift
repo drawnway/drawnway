@@ -12,6 +12,7 @@ public struct KeptRoute: Codable, Identifiable, Hashable, Sendable {
     var searched: Searched?
     /// The place the driver walks to, when that is a car park near it.
     var parksFor: Searched?
+    var folder: InFolder?
 }
 
 /// A place searched for: its name as it was found, and where it is.
@@ -64,6 +65,20 @@ actor RouteShelf {
         try keep(bytes, name: name, info: info, searched: nil, sparing: nil)
     }
 
+    /// The same, and whether it is new here.
+    func bring(_ bytes: Data, name: String, info: RouteInfo) throws -> (KeptRoute, isNew: Bool) {
+        let before = try routes().count
+        let kept = try keep(bytes, name: name, info: info)
+        return (kept, try routes().count > before)
+    }
+
+    /// Changes the folders of the routes, in the list as it is by then.
+    func arrange(_ change: @Sendable ([KeptRoute]) -> [KeptRoute]) throws {
+        let before = try routes()
+        let after = change(before)
+        if after != before { try write(after) }
+    }
+
     /// Keeps a route calculated to a place, instead of the one before to the same place.
     /// `place` is the one it was searched for, when the route takes over from a kept one.
     /// `sparing` is never let go: a trip may still have to go on with it.
@@ -81,7 +96,7 @@ actor RouteShelf {
         var routes = try routes()
         // Two places can share a car park, and the way to it is then the same.
         let same = routes.first { one in
-            (searched == nil || one.parksFor == parksFor) && (try? Data(contentsOf: path(one.id))) == bytes
+            (searched == nil || one.parksFor == parksFor) && holds(one.id, bytes)
         }
         if let same { return same }
         let older = routes.filter { one in
@@ -96,7 +111,8 @@ actor RouteShelf {
             lengthM: info.lengthM,
             turns: Int(info.turns),
             searched: searched,
-            parksFor: parksFor
+            parksFor: parksFor,
+            folder: older.first?.folder
         )
         try Self.make(folder)
         try bytes.write(to: path(route.id), options: .atomic)
@@ -107,6 +123,12 @@ actor RouteShelf {
             forgetBeside(of: one.id)
         }
         return route
+    }
+
+    /// The size tells most files apart, and reading every one for each that comes in would take long.
+    private func holds(_ id: UUID, _ bytes: Data) -> Bool {
+        let size = try? path(id).resourceValues(forKeys: [.fileSizeKey]).fileSize
+        return size == bytes.count && (try? Data(contentsOf: path(id))) == bytes
     }
 
     /// Puts a changed file in the place of a kept one. What was found along the line of before goes.
@@ -120,7 +142,7 @@ actor RouteShelf {
         let before = routes
         routes[at] = KeptRoute(
             id: id, name: Self.free(name, among: routes.filter { $0.id != id }.map(\.name)), keptAt: routes[at].keptAt,
-            lengthM: info.lengthM, turns: Int(info.turns))
+            lengthM: info.lengthM, turns: Int(info.turns), folder: routes[at].folder)
         try write(routes)
         do {
             _ = try FileManager.default.replaceItemAt(path(id), withItemAt: fresh)

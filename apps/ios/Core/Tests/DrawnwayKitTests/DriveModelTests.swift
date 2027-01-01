@@ -66,7 +66,7 @@ struct Corner {
         _ settings: Settings? = nil, positions: (any PositionSource)? = nil,
         service: RoadService = RoadService { _ in throw URLError(.notConnectedToInternet) },
         roads: @escaping @Sendable (URL) async throws -> Data? = { _ in Data() },
-        maps: OfflineMaps? = nil
+        maps: OfflineMaps? = nil, reminders: any Reminding = NoReminders()
     ) throws -> DriveModel {
         try DriveModel(
             settings: settings ?? self.settings,
@@ -78,9 +78,23 @@ struct Corner {
             positions: positions ?? NoPositions(),
             service: service,
             maps: maps,
+            reminders: reminders,
             lists: folder.appending(path: "lists")
         )
     }
+}
+
+/// The notices asked for, which no phone shows.
+@MainActor
+final class NoReminders: Reminding {
+    var opened: (UUID) -> Void = { _ in }
+    private(set) var pending: [UUID: TimeInterval] = [:]
+    var allowed = true
+
+    func ask() async -> Bool { allowed }
+    func isAllowed() async -> Bool { allowed }
+    func set(_ plan: PlannedDrive, now: Date) { pending[plan.id] = plan.noticeIn(from: now) }
+    func cancel(_ id: UUID) { pending[id] = nil }
 }
 
 /// Positions that come only when a test gives one.

@@ -4,6 +4,7 @@
 #   SIMULATOR: its id. iOS 26.4 and 26.5 close the car's screen by a fault of their own.
 #   APP: Drawnway.app built for the simulator. FOLDER: where the pictures go.
 # Xcode 27 has no car's screen. The Mac must let osascript control other apps.
+# Ends with 75 when the simulator itself stood still, which says nothing about the app.
 set -euo pipefail
 
 if [[ $# -ne 3 ]]; then
@@ -13,11 +14,29 @@ fi
 phone=$1 app=$2 pictures=$3
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
 mkdir -p "$pictures"
 xcrun swiftc -O "$here/car_look.swift" -o "$work/look"
 
 picture() { xcrun simctl io "$phone" screenshot --display=external "$pictures/$1.png" 2>/dev/null; }
+
+# The car's own clock is on every picture, so after more than a minute two of them are never the same.
+stood_still() {
+  picture still-1 || return 1
+  sleep 65
+  picture still-2 || return 1
+  cmp -s "$pictures/still-1.png" "$pictures/still-2.png"
+}
+
+finish() {
+  local status=$?
+  if [[ $status -ne 0 ]] && stood_still; then
+    echo "The simulator stood still" >&2
+    status=75
+  fi
+  rm -rf "${work:?}"
+  exit "$status"
+}
+trap finish EXIT
 
 # The window that shows the car, then everything in it: "x y width height" a line.
 read_window() {

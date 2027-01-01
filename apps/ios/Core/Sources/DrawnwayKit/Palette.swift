@@ -10,7 +10,7 @@ public enum Palette {
     static func tint(_ scheme: ColorScheme) -> Color { scheme == .dark ? green : deepGreen }
     static let quiet = Color(rgb: 0xA3B4C6)
     static let amber = Color(rgb: 0xFBBF24)
-    static let red = Color(rgb: 0xB91C1C)
+    public static let red = Color(rgb: 0xB91C1C)
 
     /// The line of the route and what it lies in. Nothing on the map is violet, so it never blends.
     public static func route(night: Bool) -> (line: Color, casing: Color) {

@@ -345,7 +345,7 @@ fn candidate(feature: &Value, wanted: &Wanted, around: Option<LatLng>) -> Option
         of("osm_key").unwrap_or_default(),
         of("osm_value").unwrap_or_default(),
     );
-    let is_stop = matches!(value, "bus_stop" | "platform" | "taxi");
+    let is_stop = matches!(value, "bus_stop" | "platform" | "shelter" | "taxi");
     let name = name_words(&place.name);
     let detail = words(&place.detail);
     let has = |all: &[String], word: &str| all.iter().any(|it| says(it, word));
@@ -784,7 +784,12 @@ mod tests {
                 (-23.5625, -46.6570),
             ),
             feature("Museum Square", "A", stop, (-23.5630, -46.6560)),
-            feature("Museum Square", "A", stop, (-23.5645, -46.6560)),
+            feature(
+                "Museum Square",
+                "A",
+                ("amenity", "shelter"),
+                (-23.5645, -46.6560),
+            ),
             feature("Museum Square", "A", stop, (-23.5745, -46.6560)),
         ];
         assert_eq!(

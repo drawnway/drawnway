@@ -326,7 +326,8 @@ public struct RootView<Map: View>: View {
                 }
             } else if !model.driving {
                 VStack(spacing: 10) {
-                    floating(L("settings_more"), "gearshape.fill") { showsSettings = true }
+                    // A drawing needs the room, and its panel all that is done to it.
+                    if model.drawer == nil { floating(L("settings_more"), "gearshape.fill") { showsSettings = true } }
                     floating(L("where_am_i"), "location.fill") { Task { await model.findMe() } }
                 }
             }

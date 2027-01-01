@@ -835,9 +835,9 @@ public final class DriveModel {
             case .arrived:
                 arrived = core.tripTotals()
                 record(arrived, lastSeen: drive?.position)
-                // There is nothing left to offer a route to. One that goes through what was let through for this
-                // trip is calculated anew if it is driven again, and for that its plan is needed.
-                if planner.plan?.lifted.isEmpty == false { planner.dropWays() } else { planner.clearWays() }
+                // There is nothing left to offer a route to. The plan stays: driven again, the route may have to be
+                // calculated anew, for what was let through or for the hours of what is avoided.
+                planner.dropWays()
                 // What is left to say is said: the voice does not need the trip.
                 end()
                 return

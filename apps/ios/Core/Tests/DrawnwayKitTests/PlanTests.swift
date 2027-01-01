@@ -223,6 +223,28 @@ struct PlanTests {
         model.stop()
     }
 
+    /// The route stays open after the arrival, and can be driven again.
+    @Test func aStreetWhoseHoursBeganDuringTheTripIsGoneAroundOnTheNext() async throws {
+        let positions = NoPositions()
+        positions.place = Point(lat: 48.85, lng: 2.35)
+        let model = try corner.model(positions: positions, service: Town().service)
+        try await avoidHighStreet(model)
+        await model.setAvoided(model.avoided.entries[0], hours: RefusedHours(days: 1 << 4, from: 1320, until: 300))
+        let (noon, night) = (friday(12), friday(23))
+        model.clock = { noon }
+        await model.routes(to: museum)
+        await model.go()
+        for step in 0...225 where model.driving {
+            let at = Point(lat: min(48.85 + Double(step) * 0.00009, 48.87), lng: 2.35)
+            positions.give(at, speedMps: 10, bearingDeg: 0, at: corner.clock.step())
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        #expect(model.arrived != nil && model.planner.ways.isEmpty)
+        model.clock = { night }
+        await model.go()
+        #expect(!model.driving && model.route?.info.geometry.count == 4)
+    }
+
     /// The core gives the number of a street taken off the list to the next one.
     @Test func whatIsAddedAfterALiftedStreetWasDeletedIsAvoided() async throws {
         let model = try model(Town().service)

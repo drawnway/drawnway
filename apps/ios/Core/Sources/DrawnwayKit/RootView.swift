@@ -576,12 +576,20 @@ private struct CommandSheets: ViewModifier {
     let over: () -> Void
     let carryOut: (VoiceCommand) -> Void
     @State private var addsStreet = false
+    /// The screen that listens has come up, and tells when it is gone.
+    @State private var listens = false
 
     func body(content: Content) -> some View {
         @Bindable var commands = model.commands
         content
             // Only when it is gone: a screen does not open over one that closes.
-            .sheet(isPresented: $commands.shown, onDismiss: done) { CommandSheet(commands: commands) }
+            .sheet(isPresented: $commands.shown, onDismiss: done) {
+                CommandSheet(commands: commands).onAppear { listens = true }
+            }
+            // Understood before the screen came up: nothing closes then, and nobody would carry it out.
+            .onChange(of: commands.due) { _, due in
+                if due != nil, !listens { done() }
+            }
             .sheet(item: $street, onDismiss: over) { StreetSheet(model: model, named: $0.name) }
             .sheet(isPresented: $avoided, onDismiss: over) {
                 NavigationStack {
@@ -599,6 +607,7 @@ private struct CommandSheets: ViewModifier {
     }
 
     private func done() {
+        listens = false
         // Also when it was swiped away.
         model.commands.close()
         if let command = model.commands.taken() { carryOut(command) } else { over() }

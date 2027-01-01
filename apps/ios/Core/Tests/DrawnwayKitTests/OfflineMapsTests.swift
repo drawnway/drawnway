@@ -14,6 +14,7 @@ final class FakeStore: MapStore {
 
     var source = "day"
     var answers: [Answer] = []
+    var unreadable = false
     private(set) var asked: [MapArea] = []
     private(set) var notes: [Int: Data] = [:]
     private var next = 1
@@ -22,7 +23,10 @@ final class FakeStore: MapStore {
         notes[next] = note
         next += 1
     }
-    func parts() async throws -> [(id: Int, note: Data)] { notes.sorted { $0.key < $1.key }.map { ($0.key, $0.value) } }
+    func parts() async throws -> [(id: Int, note: Data)] {
+        if unreadable { throw URLError(.cannotOpenFile) }
+        return notes.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
+    }
 
     func make(_ area: MapArea, note: Data, progress: @escaping @MainActor (Int, MapProgress) -> Void) async throws {
         let id = next
@@ -211,5 +215,70 @@ struct OfflineMapsTests {
         try await maps.keepVisible(name: "Paris")
         await maps.forget(route)
         #expect(maps.kept.map(\.part.name) == ["Paris"])
+    }
+
+    /// Some 800 km of it is more tiles than one tap may ask for, however light they are.
+    @Test func theTilesOfOneTapAreCountedOverAllItsParts() async throws {
+        let maps = maps()
+        store.answers = Array(repeating: .whole(bytes: 1), count: 500)
+        let far = (0...900).map { Point(lat: 45 + Double($0) * 0.01, lng: 2.35 + Double($0) * 0.01) }
+        #expect(try await !maps.keep(far, name: "Far", of: route))
+        let asked = store.asked.reduce(0) { $0 + areaTiles(area: $1, minZoom: 0, maxZoom: 14) }
+        #expect(asked > OfflineMaps.mostTiles / 2 && asked <= OfflineMaps.mostTiles)
+    }
+
+    @Test func cancelWorksWhileTheRouteIsStillBeingCut() async throws {
+        let maps = maps()
+        let keeping = Task { try await maps.keep(line, name: "North", of: route) }
+        while maps.share == nil { await Task.yield() }
+        await maps.cancel()
+        #expect(try await !keeping.value)
+        #expect(store.asked.isEmpty && maps.share == nil)
+        // Nothing was asked for, so there is nothing to wait for.
+        #expect(try await maps.keep(line, name: "North", of: route))
+    }
+
+    @Test func aRouteDeletedWhileItIsCutLeavesNoMap() async throws {
+        let maps = maps()
+        let keeping = Task { try await maps.keep(line, name: "North", of: route) }
+        while maps.share == nil { await Task.yield() }
+        await maps.forget(route)
+        _ = try await keeping.value
+        #expect(store.notes.isEmpty && maps.kept.isEmpty)
+    }
+
+    @Test func anOlderMapTooBigForOneTapIsRenewedOverMoreOfThem() async throws {
+        let maps = maps()
+        _ = try await maps.keep(line, name: "North", of: route)
+        let old = maps.kept
+        store.source = "another server"
+        clock.now += 60
+        store.answers = [.whole(bytes: 30 << 20), .whole(bytes: 30 << 20)]
+        try await maps.again(old)
+        // One area is new, and nothing is there twice.
+        #expect(maps.kept.count == old.count && maps.kept.count(where: maps.isCurrent) == 1)
+        let asked = store.asked.count
+        clock.now += 60
+        try await maps.again(maps.kept)
+        #expect(store.asked.count == asked + old.count - 1)
+        #expect(maps.kept.count == old.count && maps.kept.allSatisfy(maps.isCurrent))
+    }
+
+    @Test func aRouteDeletedBeforeTheListWasReadTakesItsMapAlong() async throws {
+        _ = try await maps().keep(line, name: "North", of: route)
+        let maps = maps()
+        await maps.forget(route)
+        #expect(store.notes.isEmpty)
+    }
+
+    @Test func aListThatCannotBeReadIsNotNoMaps() async throws {
+        let maps = maps()
+        store.unreadable = true
+        await maps.load()
+        #expect(maps.listing == .failed)
+        await #expect(throws: OfflineMaps.Trouble.failed) { try await maps.keep(line, name: "North", of: route) }
+        #expect(store.asked.isEmpty)
+        store.unreadable = false
+        #expect(try await maps.keep(line, name: "North", of: route))
     }
 }

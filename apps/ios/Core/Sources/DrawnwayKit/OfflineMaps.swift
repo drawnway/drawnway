@@ -1,6 +1,7 @@
 import DrawnwayCore
 import Foundation
 import Observation
+import os
 
 /// A part of the map kept on the phone, as it is written beside it in the store of the map library.
 struct MapPart: Codable, Equatable, Sendable {
@@ -89,10 +90,15 @@ public final class OfflineMaps {
     /// A part of a route is far smaller: in a dense city the bytes run out first.
     nonisolated static let partTiles: UInt64 = 100
     static let pause: TimeInterval = 30
+    nonisolated private static let steps = 9
     nonisolated private static let margin = 500.0
     nonisolated private static let zooms: (least: UInt8, most: UInt8) = (0, 14)
 
+    /// What is known of the list of what is here.
+    enum Listing { case unread, read, failed }
+
     private(set) var kept: [Kept] = []
+    private(set) var listing = Listing.unread
     /// From 0 to 1 while there is a download.
     private(set) var share: Double?
     /// The route it is for.
@@ -134,7 +140,12 @@ public final class OfflineMaps {
 
     /// Reads the list again, and removes what a closed app left half made.
     func load() async {
-        guard let found = try? await store.parts() else { return }
+        let found: [(id: Int, note: Data)]
+        do { found = try await store.parts() } catch {
+            Logger(subsystem: "app.drawnway", category: "maps").error("the list of kept maps: \(error)")
+            listing = .failed
+            return
+        }
         var whole: [Kept] = []
         for (id, note) in found {
             guard let part = try? JSONDecoder().decode(MapPart.self, from: note), part.done else {
@@ -144,6 +155,13 @@ public final class OfflineMaps {
             whole.append(Kept(id: id, part: part))
         }
         kept = whole
+        listing = .read
+    }
+
+    /// With no list, what is here would be downloaded again.
+    private func known() async throws(Trouble) {
+        if listing != .read { await load() }
+        guard listing == .read else { throw .failed }
     }
 
     func isCurrent(_ one: Kept) -> Bool { one.part.source == store.source }
@@ -159,51 +177,52 @@ public final class OfflineMaps {
 
     /// The part of the map on the screen.
     func keepVisible(name: String) async throws(Trouble) {
+        try await known()
         guard mayDownload else { throw .wait }
         guard let visible else { throw .failed }
-        _ = try await bring([MapPart(name: name, area: visible, source: store.source)], for: nil)
+        let part = MapPart(name: name, area: visible, source: store.source)
+        _ = try await bring(for: nil) { [self] in try await make([part]) }
     }
 
     /// What is missing of the map along a route. Returns whether all of it is here now.
     func keep(_ line: [Point], name: String, of id: UUID) async throws(Trouble) -> Bool {
+        try await known()
         guard mayDownload else { throw .wait }
-        route = id
-        share = 0
         let source = store.source
         let here = areas(of: id)
         let heavy = heavy
-        // A long route takes a while to cut.
-        let (parts, whole) = await Task.detached {
-            let cut = routeAreas(
-                line: line, marginM: Self.margin, minZoom: Self.zooms.least, maxZoom: Self.zooms.most,
-                maxTiles: Self.partTiles)
-            let missing = cut.areas.filter { !here.contains($0) && !heavy.contains($0) }
-            return (
-                missing.map { area in
-                    MapPart(name: name, area: area, source: source, along: .init(route: id, whole: cut.complete))
-                }, cut.complete && missing.count + here.count(where: cut.areas.contains) == cut.areas.count
-            )
-        }.value
-        guard work == nil, route == id else { throw .wait }
-        guard !parts.isEmpty else {
-            over()
-            if here.isEmpty { throw heavy.isEmpty ? .failed : .tooLarge }
-            return whole
+        return try await bring(for: id) { [self] in
+            // A long route takes a while to cut.
+            let (parts, whole) = await Task.detached {
+                let cut = routeAreas(
+                    line: line, marginM: Self.margin, minZoom: Self.zooms.least, maxZoom: Self.zooms.most,
+                    maxTiles: Self.partTiles)
+                let missing = cut.areas.filter { !here.contains($0) && !heavy.contains($0) }
+                return (
+                    missing.map { area in
+                        MapPart(name: name, area: area, source: source, along: .init(route: id, whole: cut.complete))
+                    }, cut.complete && missing.count + here.count(where: cut.areas.contains) == cut.areas.count
+                )
+            }.value
+            try Task.checkCancellation()
+            guard !parts.isEmpty else {
+                if here.isEmpty { throw heavy.isEmpty ? Trouble.failed : .tooLarge }
+                return whole
+            }
+            return try await make(parts) && whole
         }
-        return try await bring(parts, for: id) && whole
     }
 
-    /// Makes the parts one after the other, under one allowance. Returns whether all were made: those made
-    /// before the allowance ran out stay.
-    private func bring(_ parts: [MapPart], for id: UUID?) async throws(Trouble) -> Bool {
+    /// Carries out the one download there may be. Returns whether all of it was made: the parts made before
+    /// the allowance ran out stay.
+    private func bring(
+        for id: UUID?, _ job: @escaping @MainActor () async throws -> Bool
+    ) async throws(Trouble) -> Bool {
         route = id
         share = 0
-        // At the start too: an app closed under a download has no later moment to note.
-        defaults.set(clock(), forKey: Self.lastKey)
-        let work = Task { try await make(parts) }
+        let work = Task { try await job() }
         self.work = work
         let result = await work.result
-        defaults.set(clock(), forKey: Self.lastKey)
         self.work = nil
         over()
         await load()
@@ -221,14 +240,19 @@ public final class OfflineMaps {
         route = nil
     }
 
+    /// Makes the parts one after the other, under one allowance.
     private func make(_ parts: [MapPart]) async throws -> Bool {
+        // At the start too: an app closed under a download has no later moment to note.
+        defaults.set(clock(), forKey: Self.lastKey)
+        defer { defaults.set(clock(), forKey: Self.lastKey) }
         var spent: UInt64 = 0
+        var tiles: UInt64 = 0
         for (index, part) in parts.enumerated() {
             // The library takes no box across the 180th meridian.
-            guard part.west <= part.east,
-                areaTiles(area: part.area, minZoom: Self.zooms.least, maxZoom: Self.zooms.most) <= Self.mostTiles
-            else { throw Trouble.tooLarge }
-            guard spent < Self.mostBytes - Self.onTheirWay else { return false }
+            let more = areaTiles(area: part.area, minZoom: Self.zooms.least, maxZoom: Self.zooms.most)
+            guard part.west <= part.east, more <= Self.mostTiles else { throw Trouble.tooLarge }
+            tiles += more
+            guard spent < Self.mostBytes - Self.onTheirWay, tiles <= Self.mostTiles else { return false }
             let before = spent
             do {
                 spent += try await make(part, index, of: parts.count, left: Self.mostBytes - Self.onTheirWay - before)
@@ -294,7 +318,10 @@ public final class OfflineMaps {
     private func waitNoLonger() {
         watch?.cancel()
         watch = Task { [weak self, patience] in
-            do { try await Task.sleep(for: patience) } catch { return }
+            // In short steps: the time the app was put to sleep counts for no more than one of them.
+            for _ in 0..<Self.steps {
+                do { try await Task.sleep(for: patience / Self.steps) } catch { return }
+            }
             self?.giveUp()
             self?.stop()
         }
@@ -306,14 +333,32 @@ public final class OfflineMaps {
         _ = await work?.result
     }
 
-    /// Makes parts of an older map anew. The old ones serve until the new ones are here.
+    /// Makes parts of an older map anew. An old one serves until the new one of its area is here, so the
+    /// next tap goes on from where the allowance ran out.
     func again(_ old: [Kept]) async throws(Trouble) {
+        try await known()
         guard mayDownload else { throw .wait }
-        let parts = old.map {
+        let outdated = old.filter { !isCurrent($0) }
+        let waiting = outdated.filter { !isRenewed($0) }
+        let parts = waiting.filter { !heavy.contains($0.part.area) }.map {
             MapPart(name: $0.part.name, area: $0.part.area, source: store.source, along: $0.part.along)
         }
-        guard try await bring(parts, for: old.first?.part.along?.route) else { return }
-        try await remove(old.map(\.id))
+        guard !parts.isEmpty || waiting.isEmpty else { throw .tooLarge }
+        var trouble: Trouble?
+        if !parts.isEmpty {
+            do {
+                _ = try await bring(for: old.first?.part.along?.route) { [self] in try await make(parts) }
+            } catch { trouble = error }
+        }
+        try await remove(outdated.filter(isRenewed).map(\.id))
+        if let trouble { throw trouble }
+    }
+
+    /// Whether the same area is here from the map of today.
+    private func isRenewed(_ old: Kept) -> Bool {
+        kept.contains {
+            isCurrent($0) && $0.part.area == old.part.area && $0.part.along?.route == old.part.along?.route
+        }
     }
 
     // MARK: Letting go
@@ -331,6 +376,8 @@ public final class OfflineMaps {
     /// The route is gone, and so is the map that was for it.
     func forget(_ id: UUID) async {
         if route == id { await cancel() }
+        // The list may not have been read yet, or not since the last part was made.
+        await load()
         try? await remove(kept.filter { $0.part.along?.route == id }.map(\.id))
     }
 }

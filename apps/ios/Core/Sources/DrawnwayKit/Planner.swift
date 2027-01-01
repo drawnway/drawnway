@@ -1,4 +1,3 @@
-import CoreLocation
 import DrawnwayCore
 import Foundation
 import Observation
@@ -144,12 +143,10 @@ final class Planner {
         var asked = ""
         var best: (ways: [Way], stops: [Stop])?
         let entries = avoided.entries
-        func offered(_ choices: [RoadChoice]) async -> [Way] {
-            var ways = Self.ordered(choices)
-            for at in ways.indices {
-                ways[at].enters = await Avoided.entered(by: ways[at].choice.line, of: entries)
-            }
-            return ways
+        func entered(_ choices: [RoadChoice]) async -> [[String]] {
+            var all: [[String]] = []
+            for choice in choices { all.append(await Avoided.entered(by: choice.line, of: entries)) }
+            return all
         }
         func read(_ answer: Data) async throws -> (choices: [RoadChoice], stops: [Stop]) {
             let ordered = bestOrder ? try Self.inBestOrder(stops, answer) : stops
@@ -183,16 +180,19 @@ final class Planner {
                 let through = try await service.route(bare, bestOrder: bestOrder)
                 guard evenThrough else { throw RoadProblem.noWayAround }
                 let found = try await read(through)
-                return Found(ways: await offered(found.choices), stops: found.stops, throughAvoided: true)
+                return Found(
+                    ways: Self.ordered(found.choices, entered: await entered(found.choices)), stops: found.stops,
+                    throughAvoided: true)
             } catch let trouble as RoadProblem {
                 guard best != nil else { throw trouble }
                 try Task.checkCancellation()
                 break
             }
             let (choices, ordered) = try await read(answer)
-            let clear = await offered(choices.filter(\.stillAlong.isEmpty)).filter(\.enters.isEmpty)
-            if !clear.isEmpty { return Found(ways: clear, stops: ordered) }
-            best = (await offered(choices), ordered)
+            let entered = await entered(choices)
+            let clear = zip(choices, entered).filter { $0.stillAlong.isEmpty && $1.isEmpty }.map(\.0)
+            if !clear.isEmpty { return Found(ways: Self.ordered(clear), stops: ordered) }
+            best = (Self.ordered(choices, entered: entered), ordered)
             streets = streets.map { street in
                 var street = street
                 for met in choices.flatMap(\.stillAlong)
@@ -264,8 +264,9 @@ final class Planner {
         }
         let there = await way(from, to)
         let back = oneWay || Task.isCancelled ? nil : await way(to, from)
+        // Of one direction alone a street against the traffic would be another one, round the block.
+        if Self.isSilent(there) || back.map(Self.isSilent) == true { throw .unreachable }
         let answers = [there, back].compactMap { try? $0?.get() }
-        if answers.isEmpty, [there, back].allSatisfy({ $0.map(Self.isSilent) ?? true }) { throw .unreachable }
         guard
             let place = try? roadPart(
                 there: try? there.get(), back: try? back?.get(), from: from, to: to, oneWay: oneWay)
@@ -280,17 +281,32 @@ final class Planner {
 
     /// The name of the one road a line follows, read from the answer it came in.
     private static func road(under line: [Point], in answers: [Data]) -> String? {
-        let places = line.map { CLLocation(latitude: $0.lat, longitude: $0.lng) }
-        let length = zip(places, places.dropFirst()).reduce(0) { $0 + $1.0.distance(from: $1.1) }
+        guard let first = line.first, let last = line.last else { return nil }
+        let marks = [first, line[line.count / 4], line[line.count / 2], line[line.count * 3 / 4], last]
         for answer in answers {
-            let choices = try? roadChoices(
-                answer: answer, name: "", stops: [], streets: [],
-                options: plain)
-            for choice in choices ?? [] where abs(choice.lengthM - length) <= max(length * 0.05, 5) {
+            let choices = try? roadChoices(answer: answer, name: "", stops: [], streets: [], options: plain)
+            // Other ways of the same length may come along.
+            for choice in choices ?? [] where marks.allSatisfy({ isNear($0, choice.line) }) {
                 return choice.mainRoads.count == 1 ? choice.mainRoads.first : nil
             }
         }
         return nil
+    }
+
+    /// Whether a place is on a line, but for what a screen cannot show.
+    private static func isNear(_ place: Point, _ line: [Point]) -> Bool {
+        let metersPerDegree = 111_195.0
+        let east = cos(place.lat * .pi / 180) * metersPerDegree
+        func flat(_ point: Point) -> (x: Double, y: Double) {
+            ((point.lng - place.lng) * east, (point.lat - place.lat) * metersPerDegree)
+        }
+        return zip(line, line.dropFirst()).contains { from, to in
+            let (a, b) = (flat(from), flat(to))
+            let (dx, dy) = (b.x - a.x, b.y - a.y)
+            let square = dx * dx + dy * dy
+            let part = square > 0 ? min(max(-(a.x * dx + a.y * dy) / square, 0), 1) : 0
+            return hypot(a.x + part * dx, a.y + part * dy) <= 15
+        }
     }
 
     func choose(_ way: Way) { chosen = way.id }
@@ -349,7 +365,8 @@ final class Planner {
         }
     }
 
-    static func ordered(_ choices: [RoadChoice]) -> [Way] {
+    /// `entered` is what the driver avoids that each one goes through.
+    static func ordered(_ choices: [RoadChoice], entered: [[String]]? = nil) -> [Way] {
         let facts = choices.map { choice in
             ChoiceFacts(
                 timeS: choice.timeS, lengthM: choice.lengthM, turns: choice.turns, hasHighway: choice.hasHighway,
@@ -359,7 +376,7 @@ final class Planner {
         let order = comfortOrder(choices: facts).map(Int.init).filter(choices.indices.contains)
         let reasons = choiceReasons(choices: order.map { facts[$0] })
         return zip(order, reasons).enumerated().map { place, one in
-            Way(id: place, choice: choices[one.0], reason: one.1)
+            Way(id: place, choice: choices[one.0], reason: one.1, enters: entered?[one.0] ?? [])
         }
     }
 }

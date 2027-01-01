@@ -13,6 +13,8 @@ struct MapView: UIViewRepresentable {
     var touched: @MainActor (DrawnwayCore.Point) -> Void = { _ in }
     /// Told what part of the map is on the screen when it stands still.
     var shown: @MainActor (MapArea) -> Void = { _ in }
+    /// Told the middle of what the cards leave of the map, while something is marked on it.
+    var aimed: @MainActor (DrawnwayCore.Point) -> Void = { _ in }
 
     func makeUIView(context: Context) -> MapBox { MapBox(night: scene.night) }
 
@@ -21,6 +23,7 @@ struct MapView: UIViewRepresentable {
         box.pressed = pressed
         box.touched = touched
         box.shown = shown
+        box.aimed = aimed
         box.show(scene, following: following)
     }
 }
@@ -62,6 +65,7 @@ final class MapBox: UIView {
     var pressed: @MainActor (DrawnwayCore.Point) -> Void = { _ in }
     var touched: @MainActor (DrawnwayCore.Point) -> Void = { _ in }
     var shown: @MainActor (MapArea) -> Void = { _ in }
+    var aimed: @MainActor (DrawnwayCore.Point) -> Void = { _ in }
 
     init(night: Bool) {
         self.night = night
@@ -99,8 +103,18 @@ final class MapBox: UIView {
         if scene.marking, tap.state == .ended { touched(place(under: tap)) }
     }
 
-    private func place(under finger: UIGestureRecognizer) -> DrawnwayCore.Point {
-        let place = map.convert(finger.location(in: map), toCoordinateFrom: map)
+    private func aim() {
+        guard scene.marking, bounds.height > 0 else { return }
+        let free = bounds.inset(
+            by: UIEdgeInsets(
+                top: safeAreaInsets.top, left: leading, bottom: scene.coveredBottom + safeAreaInsets.bottom, right: 0))
+        aimed(place(at: CGPoint(x: free.midX, y: free.midY)))
+    }
+
+    private func place(under finger: UIGestureRecognizer) -> DrawnwayCore.Point { place(at: finger.location(in: map)) }
+
+    private func place(at point: CGPoint) -> DrawnwayCore.Point {
+        let place = map.convert(point, toCoordinateFrom: map)
         return DrawnwayCore.Point(lat: place.latitude, lng: place.longitude)
     }
 
@@ -127,6 +141,7 @@ final class MapBox: UIView {
         }
         if old.others != scene.others { drawOthers() }
         if old.problems != scene.problems { drawProblems() }
+        aim()
         if old.areas != scene.areas || old.dots != scene.dots { drawMarked() }
         if old.wayBack != scene.wayBack { drawWayBack() }
         if old.route != scene.route || old.marks != scene.marks { drawRoute() }
@@ -482,6 +497,7 @@ extension MapBox: @preconcurrency MLNMapViewDelegate {
             MapArea(
                 south: bounds.sw.latitude, west: bounds.sw.longitude, north: bounds.ne.latitude,
                 east: bounds.ne.longitude))
+        aim()
     }
 
     /// The first position found shows where the driver is, unless a route is open.

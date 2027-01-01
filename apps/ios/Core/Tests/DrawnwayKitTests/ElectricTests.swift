@@ -266,6 +266,16 @@ struct ElectricTests {
         model.stop()
     }
 
+    @Test func aTripTakenUpHalfwayIsToldFromThere() async throws {
+        let model = try model(settings())
+        await model.open(file: try corner.file(meters: 2000))
+        await model.go()
+        positions.give(Point(lat: 48.85 + 1_500 / 111_195, lng: 2.35), at: corner.clock.step())
+        await model.electric.ended()
+        #expect((model.electric.live?.alongM ?? 0) > 1_400)
+        model.stop()
+    }
+
     @Test func whatIsAskedOfOneRouteIsNotToldOfTheNext() async throws {
         let held = Gate()
         await held.close()

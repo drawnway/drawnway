@@ -7,6 +7,8 @@ struct CommandSetting {
     let routes: [NamedRoute]
     let driving: Bool
     let hasRoute: Bool
+    /// Another number for each trip begun.
+    var trip = 0
 }
 
 /// What the driver says to the app, and what it answers. The core understands it, and what changes a trip is
@@ -17,6 +19,8 @@ final class Commands {
     private(set) var answer: CommandAnswer?
     /// Understood and agreed to, for when what asked is gone from the screen.
     private(set) var due: VoiceCommand?
+    /// The trip the question, or what was agreed to, is about. The car's screen can begin another meanwhile.
+    @ObservationIgnored private var about = 0
     let listening: Listening
     @ObservationIgnored private let language: Language
     @ObservationIgnored private let second: Duration
@@ -42,6 +46,7 @@ final class Commands {
         shown = true
         guard let text = await listening.listen(), shown else { return }
         let now = setting()
+        guard asked == nil || now.trip == about else { return close() }
         settle(
             heardCommand(
                 text: text, language: language, routes: now.routes, asked: asked, driving: now.driving,
@@ -52,6 +57,7 @@ final class Commands {
         guard let asked else { return }
         listening.cancel()
         let now = setting()
+        guard now.trip == about else { return close() }
         settle(agreedCommand(asked: asked, driving: now.driving, hasRoute: now.hasRoute))
     }
 
@@ -70,12 +76,13 @@ final class Commands {
 
     func taken() -> VoiceCommand? {
         defer { due = nil }
-        return due
+        return setting().trip == about ? due : nil
     }
 
     private var asked: VoiceCommand? { if case .ask(let command) = answer { command } else { nil } }
 
     private func settle(_ next: CommandAnswer) {
+        about = setting().trip
         switch next {
         case .do(let command):
             due = command

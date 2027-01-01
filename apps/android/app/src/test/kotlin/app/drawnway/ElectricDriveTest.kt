@@ -21,7 +21,7 @@ import org.junit.Test
 import kotlin.coroutines.CoroutineContext
 
 class ElectricDriveTest {
-    /** Loses one percent at each position. */
+    /** Loses one percent at each position after the first. */
     private class Meter(
         private var percent: Double,
         private var next: ChargerAhead? = null,
@@ -29,18 +29,21 @@ class ElectricDriveTest {
         private val found: ChargerAhead? = next,
         private val log: MutableList<String> = mutableListOf(),
     ) : TripMeter {
+        private var along: Double? = null
+
         override fun close() {
             log += "close"
         }
 
-        private fun live() = LiveCharge(percent, percent, false, false, 0.0, next)
+        private fun live() = LiveCharge(percent, percent, false, false, along ?: 0.0, next)
 
         override fun moved(
             at: Point,
             alongM: Double,
             offRoute: Boolean,
         ): LiveCharge {
-            percent--
+            if (along != null) percent--
+            along = alongM
             return live()
         }
 
@@ -55,6 +58,14 @@ class ElectricDriveTest {
         ): LiveCharge {
             next = found
             log += "chargers"
+            return live()
+        }
+
+        override fun ground(
+            heights: RouteHeights?,
+            roads: ByteArray?,
+        ): LiveCharge {
+            log += "ground"
             return live()
         }
 
@@ -269,7 +280,42 @@ class ElectricDriveTest {
             assertEquals(listOf("close"), trip.asked)
         }
 
-    /** Hills counted on the way make another meter, which knows nothing of what the driver said. */
+    /** What was used until then is what the car is learned from, and is in this meter only. */
+    @Test
+    fun hillsCountedOnTheWayAreToldToTheSameMeter() =
+        runTest {
+            val trip = Trip(demo = false, this)
+            trip.go(this)
+
+            trip.charge.heights.ask(
+                trip.state.value.route!!
+                    .line,
+            )
+            testScheduler.runCurrent()
+            trip.drive.value = after(500.0)
+            testScheduler.runCurrent()
+
+            assertEquals(listOf("ground"), trip.asked)
+            assertEquals(36, trip.charge.percent.value)
+        }
+
+    @Test
+    fun aTripTakenUpHalfwayIsToldFromThere() =
+        runTest {
+            val trip = Trip(demo = false, this)
+            trip.electric.follow()
+            testScheduler.runCurrent()
+            trip.drive.value = after(600.0)
+            testScheduler.runCurrent()
+
+            assertEquals(
+                600.0,
+                trip.electric.view.value.live
+                    ?.alongM,
+            )
+        }
+
+    /** A car changed on the way needs another meter, which knows nothing of what the driver said. */
     @Test
     fun anotherMeterKeepsTheChargeAndTheChargersGivenUp() =
         runTest {
@@ -280,11 +326,10 @@ class ElectricDriveTest {
             trip.electric.actions.taken()
             trip.asked.clear()
 
-            trip.charge.heights.ask(
-                trip.state.value.route!!
-                    .line,
-            )
-            testScheduler.runCurrent()
+            val now = trip.state.value
+            val car = now.preferences.electricCar
+            val thirstier = car.copy(measures = car.measures + (BatteryMeasure.Consumption to 20.0))
+            trip.state.value = now.copy(preferences = now.preferences.copy(electricCar = thirstier))
             trip.drive.value = after(500.0)
             testScheduler.runCurrent()
 

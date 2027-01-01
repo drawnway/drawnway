@@ -1,6 +1,7 @@
 package app.drawnway
 
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.withContext
@@ -38,7 +39,16 @@ internal class RouteSwap(
     /** Takes a route out of the library. */
     private val drop: (String) -> Unit,
 ) {
+    /**
+     * Ends even when nobody waits for it any more: the core follows the route from when it is read,
+     * and is given the one shown again when that is not the one of the trip.
+     */
     suspend fun take(
+        gpx: ByteArray,
+        rerouted: Boolean,
+    ): Boolean = withContext(NonCancellable) { swap(gpx, rerouted) }
+
+    private suspend fun swap(
         gpx: ByteArray,
         rerouted: Boolean,
     ): Boolean {

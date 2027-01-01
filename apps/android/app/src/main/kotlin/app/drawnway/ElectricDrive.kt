@@ -77,6 +77,11 @@ private data class MeterFor(
     val car: ElectricCar,
 )
 
+private fun TripMeter.moved(
+    route: LoadedRoute,
+    now: DriveState,
+): LiveCharge? = moved(now.position, route.lengthMeters - now.remainingM, now.offRoute)
+
 /**
  * The battery while a route is driven, and the way to a charger. The line of the route is never
  * changed: the way to a charger is a path of its own, and the way back leads to the line again.
@@ -99,6 +104,7 @@ internal class ElectricDrive(
     private var building: Job? = null
     private var asking: Job? = null
     private var telling: Job? = null
+    private var grounding: Job? = null
 
     /** Taken or broken on this trip, for a meter made anew. */
     private val givenUp = mutableListOf<Point>()
@@ -134,11 +140,20 @@ internal class ElectricDrive(
                 telling = scope.launch(dispatchers.main) { tellMeter() }
             }
         }
-        // Hills counted on the way make another meter at the next position.
+        // Hills counted on the way.
         scope.launch(dispatchers.main) {
             charge.heights.last.drop(1).collect { heights ->
                 val line = state.value.route?.line
-                if (line != null && heights?.of(line) != null) built = null
+                if (line != null && heights?.of(line) != null) {
+                    grounding?.cancel()
+                    grounding =
+                        scope.launch(dispatchers.main) {
+                            // One being made may have been begun before the hills were known.
+                            building?.join()
+                            val ground = charge.ground(line)
+                            tell { it.ground(ground.heights, ground.roads) }
+                        }
+                }
             }
         }
         scope.launch(dispatchers.main) { charge.percent.drop(1).collect { outside.keepPercent(it) } }
@@ -158,6 +173,7 @@ internal class ElectricDrive(
         building?.cancel()
         asking?.cancel()
         telling?.cancel()
+        grounding?.cancel()
         meter?.close()
         meter = null
     }
@@ -181,7 +197,7 @@ internal class ElectricDrive(
             build(route, car, wanted)
         } else if (now.confident) {
             val at = shown.value.target?.position
-            meter?.moved(now.position, route.lengthMeters - now.remainingM, now.offRoute)?.let(::publish)
+            meter?.moved(route, now)?.let(::publish)
             shown.update { it.copy(atCharger = at != null && isAtCharger(now.position, at)) }
         }
     }
@@ -211,6 +227,11 @@ internal class ElectricDrive(
                 val from = soFar?.let { battery.copy(nowPercent = it) } ?: battery
                 val ground = charge.ground(route.line)
                 meter = withContext(dispatchers.compute) { meterOf(route.line, from, car.needs(), ground) }
+                // Where the driver is, before anything is told: a charger already passed is not ahead.
+                drive.value
+                    ?.takeIf { it.confident }
+                    ?.let { meter?.moved(route, it) }
+                    ?.let(::publish)
                 leaveOutGivenUp()
                 if (ground.answer == null) tellMeter()
                 if (goesOn && shown.value.target == null) go()
@@ -219,23 +240,28 @@ internal class ElectricDrive(
 
     /** The chargers known of the route, for a meter made before they were. */
     private suspend fun tellMeter() {
-        val asked = meter ?: return
         val ui = state.value
         val answer = ui.route?.let { charge.answers.value?.of(it.line) } ?: return
-        val live = live(asked, answer, ui.preferences.electricCar.needs())
+        val needs = ui.preferences.electricCar.needs()
+        tell { it.chargers(answer, needs) }
+    }
+
+    /** Tells the meter of this trip something more, and shows what comes of it. */
+    private suspend fun tell(more: (TripMeter) -> LiveCharge?) {
+        val asked = meter ?: return
+        val live = live(asked, more)
         if (live != null && asked === meter && state.value.phase == Phase.Driving) publish(live)
     }
 
-    /** The charge with these chargers known. Asked again when it was told of meanwhile, as set right by the driver. */
+    /** The charge with something more known. Asked again when it was told of meanwhile, as set right by the driver. */
     private suspend fun live(
         asked: TripMeter,
-        answer: ByteArray,
-        needs: ChargerNeeds,
+        tell: (TripMeter) -> LiveCharge?,
     ): LiveCharge? {
         var warn = false
         while (true) {
             val before = tellings
-            val found = withContext(dispatchers.compute) { asked.chargers(answer, needs) } ?: return null
+            val found = withContext(dispatchers.compute) { tell(asked) } ?: return null
             // The meter warns once.
             warn = warn || found.warn
             if (before == tellings || asked !== meter) return found.copy(warn = warn)
@@ -274,7 +300,7 @@ internal class ElectricDrive(
                         .needs()
                 val answer = charge.answers.value?.of(route.line) ?: charge.chargers(route.line)
                 val asked = meter
-                val live = if (answer == null || asked == null) null else live(asked, answer, needs)
+                val live = if (answer == null || asked == null) null else live(asked) { it.chargers(answer, needs) }
                 shown.update { it.copy(asking = false, failed = live == null) }
                 // The drive ended, or another route came, while the answer was on its way.
                 if (live == null || asked !== meter) return@launch

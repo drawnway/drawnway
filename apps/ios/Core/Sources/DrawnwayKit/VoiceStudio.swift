@@ -102,6 +102,26 @@ final class PhoneRecorder: NSObject, Recording {
 
     static func allowed() async -> Bool { await AVAudioApplication.requestRecordPermission() }
 
+    override init() {
+        super.init()
+        #if os(iOS)
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(interrupted), name: AVAudioSession.interruptionNotification, object: nil)
+        #endif
+    }
+
+    /// A phone call took the microphone. The recorder does not tell of its end then.
+    @objc nonisolated private func interrupted(_ notice: Notification) {
+        #if os(iOS)
+            let kind = notice.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            guard kind == AVAudioSession.InterruptionType.began.rawValue else { return }
+            Task { @MainActor in
+                recorder?.stop()
+                finish(false)
+            }
+        #endif
+    }
+
     func record() async -> [Int16]? {
         guard recorder == nil else { return nil }
         let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).wav")
@@ -162,6 +182,8 @@ final class PhoneRecorder: NSObject, Recording {
 
 extension PhoneRecorder: AVAudioRecorderDelegate {
     nonisolated func audioRecorderDidFinishRecording(_ recorder: AVAudioRecorder, successfully whole: Bool) {
-        Task { @MainActor in finish(whole) }
+        let ending = ObjectIdentifier(recorder)
+        // Told late, it is not the end of the next one.
+        Task { @MainActor in if self.recorder.map(ObjectIdentifier.init) == ending { finish(whole) } }
     }
 }

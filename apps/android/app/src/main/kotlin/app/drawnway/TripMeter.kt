@@ -7,6 +7,7 @@ import app.drawnway.core.ChargerNeeds
 import app.drawnway.core.CoreException
 import app.drawnway.core.LiveCharge
 import app.drawnway.core.Point
+import app.drawnway.core.RouteHeights
 import app.drawnway.core.TripCharge
 import app.drawnway.core.chargerFits
 import app.drawnway.core.roadLegRequest
@@ -27,6 +28,12 @@ interface TripMeter {
     fun chargers(
         answer: ByteArray,
         needs: ChargerNeeds,
+    ): LiveCharge?
+
+    /** Takes the hills and the speeds learned of on the way. What was used until now stays. */
+    fun ground(
+        heights: RouteHeights?,
+        roads: ByteArray?,
     ): LiveCharge?
 
     fun giveUp(at: Point): LiveCharge?
@@ -52,6 +59,11 @@ private class NativeMeter(
         answer: ByteArray,
         needs: ChargerNeeds,
     ): LiveCharge? = orNull { trip.chargers(answer, needs) }
+
+    override fun ground(
+        heights: RouteHeights?,
+        roads: ByteArray?,
+    ): LiveCharge? = orNull { trip.ground(heights, roads) }
 
     override fun giveUp(at: Point): LiveCharge? = orNull { trip.giveUp(at) }
 

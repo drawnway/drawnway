@@ -216,12 +216,43 @@ private func tone(_ count: Int, _ level: Int16 = 5_000) -> [Int16] { [Int16](rep
     }
 
     @Test func oneOfSeveralRoutesIsPickedAndStillAsked() async throws {
-        let (commands, _) = commands([.all("use route Home by")], driving: false)
+        let (commands, _) = commands([.all("use route Hom")], driving: false)
         await commands.listen()
+        guard case .which(let found) = commands.answer else {
+            Issue.record("Nothing to pick from")
+            return
+        }
+        #expect(found.map(\.name).sorted() == ["Home", "Home by the river"])
         commands.pick(NamedRoute(id: "Home", name: "Home"))
         #expect(commands.text == L("command_use", "Home"))
         commands.agree()
         #expect(commands.taken() == .useRoute(route: NamedRoute(id: "Home", name: "Home")))
+    }
+
+    /// The car's screen ends one trip and begins another while the phone asks.
+    @Test func aYesDoesNotEndAnotherTrip() async {
+        let (commands, _) = commands([.all("use route Work")], [.all("use route Work")], [.all("yes")])
+        var trip = 1
+        commands.setting = {
+            CommandSetting(routes: [NamedRoute(id: "Work", name: "Work")], driving: true, hasRoute: true, trip: trip)
+        }
+        await commands.listen()
+        trip = 2
+        commands.agree()
+        #expect(!commands.shown && commands.taken() == nil)
+        await commands.listen()
+        trip = 3
+        await commands.listen()
+        #expect(!commands.shown && commands.taken() == nil)
+    }
+
+    @Test func whatWasAgreedToIsNotDoneToAnotherTrip() async {
+        let (commands, _) = commands([.all("pause")])
+        var trip = 1
+        commands.setting = { CommandSetting(routes: [], driving: true, hasRoute: true, trip: trip) }
+        await commands.listen()
+        trip = 2
+        #expect(commands.taken() == nil)
     }
 
     @Test func aRefusalGoesByItself() async throws {
@@ -265,6 +296,32 @@ private func tone(_ count: Int, _ level: Int16 = 5_000) -> [Int16] { [Int16](rep
             try Set(readVoicePack(archive: again.all[0].archive()).clips.map(\.file)) == Set(ids.map { "\($0).wav" }))
         try again.delete(voice.id)
         await packs.load()
+        #expect(packs.all.isEmpty)
+    }
+
+    @Test func aVoiceBroughtInWhileTheListIsReadStaysInIt() async throws {
+        let file = try archive([("\(known(1)[0]).wav", WaveAudio.file(tone(500)))])
+        let packs = VoicePacks(folder: folder)
+        for _ in 0..<10 {
+            async let read: Void = packs.load()
+            let voice = try await packs.bring(file)
+            await read
+            #expect(packs.all.count { $0.id == voice.id } == 1)
+        }
+        #expect(packs.all.count == 10)
+    }
+
+    /// Past what a pack may hold, it is refused before it is kept and not when it is handed on.
+    @Test func aVoiceTooLargeToHandOnIsNotKept() async throws {
+        let sound = WaveAudio.file([Int16](repeating: 0, count: 950_000))
+        try FileManager.default.createDirectory(at: corner.folder, withIntermediateDirectories: true)
+        let clips = try known(34).map { id in
+            let file = corner.folder.appending(path: "\(id).wav")
+            try sound.write(to: file)
+            return file
+        }
+        let packs = VoicePacks(folder: folder)
+        await #expect(throws: PackProblem.TooLarge) { try await packs.make(manifest, of: clips) }
         #expect(packs.all.isEmpty)
     }
 

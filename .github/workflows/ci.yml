@@ -259,6 +259,14 @@ jobs:
         run: |
           xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/run.xcresult" |
             jq -e '{result, passedTests, failedTests, testFailures} | ., .passedTests > 0'
+      # What ran beside a test that hung, and for how long.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() && matrix.part == 'package' }}
+        with:
+          name: ios-package-run
+          path: ${{ runner.temp }}/run.xcresult
+          retention-days: 7
+          if-no-files-found: ignore
       - name: Take out the pictures
         if: ${{ !cancelled() && matrix.part == 'app' }}
         run: |

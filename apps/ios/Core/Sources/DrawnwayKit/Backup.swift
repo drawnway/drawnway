@@ -12,6 +12,16 @@ enum BackupTrouble: Error, Equatable {
     case unusable
     /// It is encrypted, and the recovery code opens it.
     case sealed
+    /// It holds more than this phone can have in memory at once.
+    case tooLarge
+}
+
+/// What came of a backup that was put back.
+struct RestoredBackup: Equatable {
+    /// Whether everything that matters to the driver came back.
+    let whole: Bool
+    /// Whether nothing would be lost if this phone wrote its own backup over this one.
+    let replaceable: Bool
 }
 
 /// The names of the parts of a backup. They are the ones of the Android app, which passes over those it does not
@@ -28,6 +38,8 @@ private enum Part {
     static let plans = "plans.tsv"
     /// Of the iPhone only: the ways around made for a route, and what is driven as it was drawn.
     static let beside = "beside.json"
+    /// Of the Android app only, and not read here: what it was answered about its routes.
+    static let answers = "answers.tsv"
     static let routes = "routes/"
     static let voices = "voices/"
 
@@ -35,6 +47,8 @@ private enum Part {
     static let mostVoices = 50
     /// Kept free for the tables. The ways around of the routes take their room as the routes do.
     static let tablesBytes = 4 * 1024 * 1024
+    /// The Android app reads no part it does not know that is larger than a route may be.
+    static let besideBytes = RouteShelf.mostBytes
 }
 
 /// What is kept beside a route of a backup, which calls the route by its number.
@@ -70,7 +84,11 @@ extension DriveModel {
 
         var room = Int(maxBackupBytes()) - Part.tablesBytes
         var numbers: [UUID: Int] = [:]
-        var besides: [BesideRoute] = []
+        var besides: [Data] = []
+        var besidesRoom = Part.besideBytes - 2
+        let writer = JSONEncoder()
+        // The same content gives the same bytes, or an unchanged backup would be sent again.
+        writer.outputFormatting = .sortedKeys
         for (number, route) in kept.enumerated() {
             try Task.checkCancellation()
             // A file that is gone or has no room is left out, and the driver is told.
@@ -80,16 +98,22 @@ extension DriveModel {
             numbers[route.id] = number
             for reversed in [false, true] {
                 let beside = await shelf.beside(route.id, reversed: reversed)
-                // Written as text, a line takes a third more.
-                let size = (beside.corrected?.gpx.count ?? 0) * 3 / 2
-                guard beside != Beside(), size <= room else { continue }
-                besides.append(BesideRoute(route: number, reversed: reversed, beside: beside))
-                room -= size
+                // Losing one costs the driver another question, and no route.
+                guard beside != Beside(),
+                    let written = try? writer.encode(BesideRoute(route: number, reversed: reversed, beside: beside)),
+                    written.count + 1 <= min(room, besidesRoom)
+                else { continue }
+                besides.append(written)
+                room -= written.count + 1
+                besidesRoom -= written.count + 1
             }
         }
         if let plans = plans(numbers) { parts.append(BackupPart(name: Part.plans, bytes: plans)) }
         if !besides.isEmpty {
-            parts.append(BackupPart(name: Part.beside, bytes: try JSONEncoder().encode(besides)))
+            parts.append(
+                BackupPart(
+                    name: Part.beside,
+                    bytes: Data("[".utf8) + besides.joined(separator: Data(",".utf8)) + Data("]".utf8)))
         }
 
         var voices = 0
@@ -146,10 +170,16 @@ extension DriveModel {
 
     /// Brings back what a backup holds, and returns whether that was all of it. What is here stays: the routes and
     /// the places of the backup are added to it, and only the choices are taken over.
-    func restore(_ archive: Data) async throws -> Bool {
+    @discardableResult
+    func restore(_ archive: Data) async throws -> RestoredBackup {
         if BackupSeal.isSealed(archive) { throw BackupTrouble.sealed }
         // Read to its end before anything changes: of a damaged file nothing is restored.
-        guard let parts = try? await Task.detached(operation: { try readBackup(archive: archive) }).value else {
+        let parts: [BackupPart]
+        do {
+            parts = try await Task.detached { try readBackup(archive: archive) }.value
+        } catch BackupProblem.TooLarge {
+            throw BackupTrouble.tooLarge
+        } catch {
             throw BackupTrouble.unusable
         }
         let found = Dictionary(parts.map { ($0.name, $0.bytes) }) { first, _ in first }
@@ -172,7 +202,8 @@ extension DriveModel {
         }
         await refresh()
         guard outcomes.contains(where: { $0 != .none }) else { throw BackupTrouble.unusable }
-        return outcomes.allSatisfy { $0 == .all }
+        let whole = outcomes.allSatisfy { $0 == .all }
+        return RestoredBackup(whole: whole, replaceable: whole && found[Part.answers] == nil)
     }
 
     private func restoreLists(_ found: [String: Data]) -> [Restored] {

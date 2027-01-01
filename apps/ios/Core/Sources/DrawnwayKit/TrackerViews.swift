@@ -59,7 +59,8 @@ struct TrackerPage: View {
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(device.id == tracker.picked?.id ? .isSelected : [])
             }
-            if tracker.offered.isEmpty {
+            // After a restart only the one picked is known.
+            if tracker.devices.isEmpty {
                 Button(tracker.busy ? L("tracker_checking") : L("tracker_list")) { Task { await tracker.listAgain() } }
                     .disabled(tracker.busy)
             }

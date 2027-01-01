@@ -17,6 +17,12 @@ private final class Shelf: Sendable {
         var gone = false
         /// What another phone writes once a file was sent here, before it is put in its place.
         var meanwhile: Data?
+        /// The same, right after it was put in its place.
+        var after: Data?
+        /// Answers nothing more once the file is in its place.
+        var silentAfter = false
+        /// Waits here before it answers.
+        var gate: Gate?
     }
 
     let state = OSAllocatedUnfairLock(initialState: State())
@@ -70,6 +76,8 @@ private final class Shelf: Sendable {
                         code = 412
                     } else if let bytes = state.files.removeValue(forKey: name) {
                         Self.write(bytes, to, &state)
+                        if let other = state.after { Self.write(other, to, &state) }
+                        if state.silentAfter { state.gone = true }
                         code = 201
                     } else {
                         code = 404
@@ -116,7 +124,10 @@ struct ServerTests {
                         return keeps
                     },
                     delete: { [held] name in held.secrets.withLock { $0[name] = nil } }),
-                ask: { try shelf.ask($0, $1) })
+                ask: { request, body in
+                    await shelf.state.withLock { $0.gate }?.pass()
+                    return try shelf.ask(request, body)
+                })
             backups.clock = { [unowned self] in now }
             await model.start()
         }
@@ -137,7 +148,7 @@ struct ServerTests {
         try old.save("Mill")
         await old.backups.send()
         #expect(old.backups.news == .saved(whole: true) && old.backups.sentAt == old.now)
-        #expect(shelf.asked() == ["PROPFIND", "PUT", "MOVE", "HEAD"])
+        #expect(shelf.asked() == ["PROPFIND", "PUT", "MOVE", "GET"])
         // Nothing of the sending is left there.
         #expect(shelf.state.withLock { Array($0.files.keys) } == ["drawnway-backup.zip"])
 
@@ -195,6 +206,95 @@ struct ServerTests {
         #expect(shelf.backup == theirs && phone.backups.news == .failed(.changed))
     }
 
+    private func sending() async throws -> Phone {
+        let phone = try await Phone(shelf)
+        await phone.backups.connect(address, "ana", "se:cret")
+        await phone.backups.set(auto: true)
+        phone.now += 15 * 60
+        return phone
+    }
+
+    @Test func aBackupPutThereRightAfterIsOfTheOtherPhone() async throws {
+        let phone = try await sending()
+        let theirs = Data("of another phone".utf8)
+        shelf.state.withLock { $0.after = theirs }
+        try phone.save("Mill")
+        await phone.backups.sendChanges()
+        #expect(shelf.backup == theirs)
+        shelf.state.withLock { $0.after = nil }
+        try phone.save("Barn")
+        phone.now += 15 * 60
+        await phone.backups.sendChanges()
+        #expect(shelf.backup == theirs && phone.backups.news == .failed(.changed))
+    }
+
+    @Test func aServerThatFellSilentAfterTheFileIsAskedAgain() async throws {
+        let phone = try await sending()
+        shelf.state.withLock { $0.silentAfter = true }
+        try phone.save("Mill")
+        await phone.backups.sendChanges()
+        shelf.state.withLock { ($0.silentAfter, $0.gone) = (false, false) }
+        let before = shelf.backup
+        try phone.save("Barn")
+        phone.now += 15 * 60
+        await phone.backups.sendChanges()
+        #expect(shelf.backup != before && phone.backups.news == nil)
+    }
+
+    @Test func whatCannotBePutBackWholeIsNotWrittenOver() async throws {
+        let more = try writeBackup(parts: [
+            BackupPart(name: "settings.tsv", bytes: Data("settings_version\t1\nmuted\ttrue".utf8)),
+            BackupPart(name: "answers.tsv", bytes: Data("0\ttrue\tAA==".utf8)),
+        ])
+        let phone = try await sending()
+        shelf.put(more)
+        await phone.backups.bringBack()
+        #expect(phone.backups.news == .restored(whole: true))
+        try phone.save("Mill")
+        await phone.backups.sendChanges()
+        #expect(shelf.backup == more && phone.backups.news == .failed(.changed))
+    }
+
+    @Test func aTapDuringASendingIsNotLostAndOneTurnedOffIsNotSent() async throws {
+        let phone = try await sending()
+        let gate = Gate()
+        await gate.close()
+        shelf.state.withLock { $0.gate = gate }
+        try phone.save("Mill")
+        async let sent: Void = phone.backups.sendChanges()
+        try await gate.waited(1)
+        async let made = phone.backups.make()
+        await phone.backups.set(auto: false)
+        let before = shelf.backup
+        await gate.open()
+        await sent
+        #expect(await made != nil)
+        #expect(shelf.backup == before)
+    }
+
+    @Test func deletingWhatIsGoneTurnsTheSendingOff() async throws {
+        let phone = try await sending()
+        shelf.state.withLock { $0.files = [:] }
+        await phone.backups.delete()
+        #expect(phone.backups.news == .deleted && !phone.backups.auto)
+    }
+
+    @Test func anEncryptedBackupIsNeverReplacedByItself() async throws {
+        let phone = try await sending()
+        let file = try #require(
+            Bundle.module.url(forResource: "android-backup", withExtension: "sealed", subdirectory: "Files"))
+        let encrypted = try Data(contentsOf: file)
+        shelf.put(encrypted)
+        await phone.backups.bringBack()
+        // The app is left, to copy the code.
+        await phone.backups.sendChanges()
+        #expect(phone.backups.sealed != nil)
+        try await phone.backups.open(code: BackupTests.code)
+        try phone.save("Mill")
+        await phone.backups.sendChanges()
+        #expect(shelf.backup == encrypted && phone.backups.news == .failed(.changed))
+    }
+
     @Test(arguments: [
         (401, ServerTrouble.refused), (403, .refused), (404, .noFolder), (301, .badAnswer), (423, .busy), (503, .busy),
         (500, .busy), (418, .badAnswer),
@@ -210,7 +310,7 @@ struct ServerTests {
 
     @Test func aServerThatCannotBeUsedKeepsNothing() async throws {
         let phone = try await Phone(shelf)
-        await phone.backups.connect(address, "ana", "wrong")
+        await phone.backups.connect(address, " ana ", "wrong")
         #expect(phone.backups.news == .failed(.refused))
         shelf.state.withLock { $0.gone = true }
         await phone.backups.connect(address, "ana", "se:cret")

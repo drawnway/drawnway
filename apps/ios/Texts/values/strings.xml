@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="backup_too_large_iphone">This backup is too large for the iPhone, which can open up to 96 MB.</string>
     <string name="calendar_refused_iphone">iOS did not give access to the calendar. Allow it in the Settings of the phone, under Drawnway.</string>
     <string name="permission_microphone_body">Drawnway listens when you tap the microphone, to search or to take a command, and when you record your own voice. The sound stays on this phone.</string>
     <string name="permission_speech_body">Drawnway turns what you say into text on this phone. The sound is not sent anywhere.</string>

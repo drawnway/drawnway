@@ -161,6 +161,8 @@ public struct RootView<Map: View>: View {
             .task { await model.start() }
             .onOpenURL { file in
                 // Nor does it take the place of a trip or of what is being drawn.
+                // A touch of the widget is for now: after the trip or the drawing nobody waits for it.
+                if QuickLink(file) != nil, model.driving || model.drawer != nil { return }
                 waiting = file
                 openWaiting()
             }
@@ -168,7 +170,10 @@ public struct RootView<Map: View>: View {
             .onReceive(timeChanges) { _ in model.tellTime() }
             // The driver may be back from allowing the notices.
             .onChange(of: phase) {
-                if phase == .active { Task { await model.planned.remindAgain() } }
+                if phase == .active {
+                    Task { await model.planned.remindAgain() }
+                    if model.backups.cutShort { Task { await model.backups.sendChanges() } }
+                }
                 if phase == .background { model.sendChanges() }
             }
     }
@@ -246,7 +251,8 @@ public struct RootView<Map: View>: View {
     private func go(by quick: QuickLink) {
         Task {
             await model.start()
-            guard !model.driving, !covered else { return }
+            // The start may have brought a drawing back.
+            guard !model.driving, model.drawer == nil, !covered else { return }
             let mark: PlaceMark? =
                 switch quick {
                 case .search: nil

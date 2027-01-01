@@ -1,6 +1,7 @@
 import DrawnwayCore
 import Foundation
 import Security
+import os
 
 /// Why a backup did not go to the driver's own server, or did not come from it.
 enum ServerTrouble: String, Error, Codable {
@@ -12,6 +13,7 @@ enum ServerTrouble: String, Error, Codable {
     case storage
     /// The backup itself could not be written or read.
     case backup
+    case tooLarge
     /// The file there is not the one this phone knows, so it was not written over.
     case changed
 
@@ -26,6 +28,7 @@ enum ServerTrouble: String, Error, Codable {
         case .badAnswer: L("cloud_bad_answer")
         case .storage: L("cloud_storage")
         case .backup: L("error_backup")
+        case .tooLarge: L("backup_too_large_iphone")
         case .changed: L("cloud_changed")
         }
     }
@@ -57,16 +60,21 @@ enum OwnServer {
         settings.urlCredentialStorage = nil
         let session = URLSession(configuration: settings)
         return { request, body in
-            if let body {
-                let (answer, response) = try await session.upload(for: request, from: body, delegate: Stays())
-                return (answer, try http(response))
+            let stays = Stays(most: Int64(most))
+            do {
+                if let body {
+                    let (answer, response) = try await session.upload(for: request, from: body, delegate: stays)
+                    return (answer, try http(response))
+                }
+                // To a file first: how long an answer is may not be what it says.
+                let (file, response) = try await session.download(for: request, delegate: stays)
+                defer { try? FileManager.default.removeItem(at: file) }
+                let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                if UInt64(size) > most { throw URLError(.dataLengthExceedsMaximum) }
+                return (try Data(contentsOf: file), try http(response))
+            } catch  where stays.isTooLong {
+                throw URLError(.dataLengthExceedsMaximum)
             }
-            // To a file first: how long an answer is may not be what it says.
-            let (file, response) = try await session.download(for: request, delegate: Stays())
-            defer { try? FileManager.default.removeItem(at: file) }
-            let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-            if UInt64(size) > most { throw URLError(.dataLengthExceedsMaximum) }
-            return (try Data(contentsOf: file), try http(response))
         }
     }
 
@@ -76,7 +84,27 @@ enum OwnServer {
     }
 
     /// A redirect is not followed: the password goes to the server the driver typed and nowhere else.
+    /// Nor is an answer larger than `most` heard to its end: it would fill the phone.
     private final class Stays: NSObject, URLSessionTaskDelegate {
+        private let most: Int64
+        private let heard = OSAllocatedUnfairLock<NSKeyValueObservation?>(uncheckedState: nil)
+        private let passed = OSAllocatedUnfairLock(initialState: false)
+
+        init(most: Int64) { self.most = most }
+
+        /// Whether the task was stopped for its size.
+        var isTooLong: Bool { passed.withLock { $0 } }
+
+        func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+            // What a download writes is not told to the delegate of a task that is waited for.
+            let count = task.observe(\.countOfBytesReceived) { [most, passed] task, _ in
+                guard task.countOfBytesReceived > most else { return }
+                passed.withLock { $0 = true }
+                task.cancel()
+            }
+            heard.withLockUnchecked { $0 = count }
+        }
+
         func urlSession(
             _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
             newRequest request: URLRequest
@@ -126,7 +154,10 @@ struct BackupFolder: Sendable {
 
     /// The same, only while there is no file or it is still the one marked `known`. Looked at again after the
     /// sending, which takes long, and by the server as it renames. A file with no mark may be of another phone.
-    func put(_ backup: Data, over known: String?) async throws(ServerTrouble) {
+    /// `placing` is asked right before the file takes its place, and can still stop it.
+    func put(
+        _ backup: Data, over known: String?, placing: @MainActor () throws(ServerTrouble) -> Void = {}
+    ) async throws(ServerTrouble) {
         func stillOurs() async throws(ServerTrouble) -> There {
             let there = try await look()
             if case .file(let mark) = there, mark == nil || mark != known { throw .changed }
@@ -134,7 +165,9 @@ struct BackupFolder: Sendable {
         }
         _ = try await stillOurs()
         try await upload(backup)
-        try await place(over: stillOurs())
+        let there = try await stillOurs()
+        try await placing()
+        try await place(over: there)
     }
 
     func look() async throws(ServerTrouble) -> There {
@@ -146,6 +179,18 @@ struct BackupFolder: Sendable {
             return .missing
         }
     }
+
+    /// How the file there ends, and its mark. A backup ends with sums of all that is in it, so that no two are alike.
+    func end() async throws(ServerTrouble) -> (Data, mark: String?) {
+        var request = request(Self.file)
+        request.setValue("bytes=-\(Self.endBytes)", forHTTPHeaderField: "Range")
+        // One that sends the whole file whatever is asked is heard out.
+        let (bytes, answer) = try await send(request, missing: .noBackup)
+        return (Self.end(of: bytes), Self.mark(answer))
+    }
+
+    private static let endBytes = 1024
+    static func end(of bytes: Data) -> Data { Data(bytes.suffix(endBytes)) }
 
     func get() async throws(ServerTrouble) -> (Data, mark: String?) {
         let (bytes, answer) = try await send(request(Self.file), missing: .noBackup)
@@ -202,7 +247,7 @@ struct BackupFolder: Sendable {
         do {
             answer = try await ask(request, body)
         } catch let error as URLError where error.code == .dataLengthExceedsMaximum {
-            throw .backup
+            throw .tooLarge
         } catch {
             throw .unreachable
         }

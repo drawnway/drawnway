@@ -40,6 +40,8 @@ final class Backups {
         var print: String?
         /// What the server said of that file.
         var mark: String?
+        /// How a file sent ends, of which the server has not told the mark yet.
+        var going: Data?
     }
 
     private static let password = "backup"
@@ -49,6 +51,8 @@ final class Backups {
 
     private(set) var busy = false
     private(set) var news: News?
+    /// Whether the news is of the server, and not of a file. It is shown by the buttons it came from.
+    private(set) var ofServer = false
     /// An encrypted backup that waits for its recovery code.
     private(set) var sealed: Data?
     private var kept: Kept?
@@ -58,8 +62,9 @@ final class Backups {
     @ObservationIgnored private let secrets: Secrets
     @ObservationIgnored private let ask: AskServer
     @ObservationIgnored var clock: () -> Date = { Date() }
-    /// The mark of the sealed file, when it came from the server.
-    @ObservationIgnored private var sealedMark: String??
+    @ObservationIgnored private var waiting: [CheckedContinuation<Void, Never>] = []
+    /// The system stopped the last sending, as the app was closed. It is done again with the app open.
+    @ObservationIgnored private(set) var cutShort = false
 
     init(model: DriveModel, folder: URL, secrets: Secrets = .phone, ask: @escaping AskServer = OwnServer.ask) {
         self.model = model
@@ -77,17 +82,22 @@ final class Backups {
 
     /// The backup for a file the driver picks. `wrote` is called once they did.
     func make() async -> MadeBackup? {
-        await run { [model] () throws(ServerTrouble) in (try await Self.make(model), nil) }
+        await run(server: false) { [model] () throws(ServerTrouble) in (try await Self.make(model), nil) }
     }
 
     func wrote(_ made: MadeBackup?, written: Bool) {
+        ofServer = false
         news = made.map { written ? .saved(whole: $0.whole) : .failed(.backup) }
     }
 
     func restore(_ file: URL) async {
-        await run { () throws(ServerTrouble) in
-            guard let bytes = try? await DriveModel.read(file, most: Int(maxBackupBytes())) else { throw .backup }
-            return try await take(bytes, mark: nil)
+        await run(server: false) { () throws(ServerTrouble) in
+            let most = Int(maxBackupBytes())
+            guard let bytes = try? await DriveModel.read(file, most: most) else {
+                let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+                throw size > most ? .tooLarge : .backup
+            }
+            return try await take(bytes, from: nil)
         }
     }
 
@@ -102,18 +112,21 @@ final class Backups {
             }
         }.value
         let plain = try opened.get()
-        let mark = sealedMark
+        // Given up, or another one opened, while this was being read.
+        guard self.sealed == sealed else { return }
         putAway()
-        await run { () throws(ServerTrouble) in try await take(plain, mark: mark) }
+        // The file on the server stays the encrypted one: this phone cannot encrypt, so it never writes over it by itself.
+        await run(server: ofServer) { () throws(ServerTrouble) in try await take(plain, from: nil) }
     }
 
-    func putAway() { (sealed, sealedMark) = (nil, nil) }
+    func putAway() { sealed = nil }
 
     // MARK: The driver's own server
 
     /// Tries an address, a user and a password, and keeps them when they open the folder.
     func connect(_ address: String, _ user: String, _ password: String) async {
         await run { () throws(ServerTrouble) -> (Void, News?) in
+            let user = user.trimmingCharacters(in: .whitespacesAndNewlines)
             guard let url = serverAddress(address), user.count <= 256, password.count <= 256 else { throw .badAddress }
             let phone = "-" + UUID().uuidString.prefix(8).lowercased()
             let folder = ServerFolder(address: url, user: user, password: password, phone: phone)
@@ -130,6 +143,7 @@ final class Backups {
         await run { [model] () throws(ServerTrouble) in
             let folder = try folder()
             let made = try await Self.make(model)
+            change { $0.going = BackupFolder.end(of: made.bytes) }
             try await folder.put(made.bytes)
             await sent(made.bytes, to: folder)
             return ((), .saved(whole: made.whole))
@@ -139,17 +153,18 @@ final class Backups {
     func bringBack() async {
         await run { () throws(ServerTrouble) in
             let (bytes, mark) = try await folder().get()
-            return try await take(bytes, mark: .some(mark))
+            return try await take(bytes, from: .some(mark))
         }
     }
 
     /// Deletes the backup there. What is on the phone stays.
     func delete() async {
         await run { () throws(ServerTrouble) in
-            try await folder().delete()
+            let folder = try folder()
+            do throws(ServerTrouble) { try await folder.delete() } catch .noBackup {}
             // Or it would be back with the next change.
             change {
-                ($0.sentAt, $0.mark, $0.print) = (nil, nil, nil)
+                ($0.sentAt, $0.mark, $0.print, $0.going) = (nil, nil, nil, nil)
                 $0.auto = false
             }
             return ((), .deleted)
@@ -176,19 +191,36 @@ final class Backups {
     /// Sends the backup by itself if it changed since the last one, when the driver asked for that. A file there
     /// that is not the one this phone knows is left alone, and they are told.
     func sendChanges() async {
-        let now = clock()
-        guard let kept, kept.auto, !busy, now.timeIntervalSince(kept.triedAt ?? .distantPast) >= Self.between,
-            let made = try? await Self.make(model), Self.print(of: made.bytes) != kept.print, !busy
-        else { return }
-        change { $0.triedAt = now }
+        // One that waits for its code is about to change what is here.
+        guard auto, sealed == nil, !busy else { return }
         busy = true
-        defer { busy = false }
+        defer { done() }
+        guard cutShort || clock().timeIntervalSince(kept?.triedAt ?? .distantPast) >= Self.between else { return }
+        cutShort = false
         do throws(ServerTrouble) {
+            let made = try await Self.make(model)
+            let print = await Self.print(of: made.bytes)
+            // Turned off or forgotten meanwhile.
+            guard auto, print != kept?.print else { return }
+            change { $0.triedAt = clock() }
             let folder = try folder()
-            try await folder.put(made.bytes, over: kept.mark)
+            await learn(folder)
+            guard auto else { return }
+            if Task.isCancelled { throw .unreachable }
+            try await folder.put(made.bytes, over: kept?.mark) { () throws(ServerTrouble) in
+                guard auto else { throw .changed }
+                change { $0.going = BackupFolder.end(of: made.bytes) }
+            }
             await sent(made.bytes, to: folder)
             if case .failed = news { news = nil }
         } catch {
+            guard !Task.isCancelled else {
+                cutShort = true
+                return
+            }
+            // Of a sending turned off or forgotten meanwhile nothing is said.
+            guard auto else { return }
+            ofServer = true
             Self.log.error("The backup was not sent: \(error.rawValue)")
             news = .failed(error)
         }
@@ -196,15 +228,23 @@ final class Backups {
 
     // MARK: -
 
+    private func done() {
+        busy = false
+        for one in waiting { one.resume() }
+        waiting = []
+    }
+
     /// One thing at a time, and what it came to. The names of files and places are not written to the log.
     @discardableResult
     private func run<Made>(
-        _ work: () async throws(ServerTrouble) -> (Made, News?)
+        server: Bool = true, _ work: () async throws(ServerTrouble) -> (Made, News?)
     ) async -> Made? {
-        guard !busy else { return nil }
+        // What the driver asked for waits for a sending nobody asked for, and is not dropped.
+        while busy { await withCheckedContinuation { waiting.append($0) } }
         busy = true
         news = nil
-        defer { busy = false }
+        ofServer = server
+        defer { done() }
         do throws(ServerTrouble) {
             let (made, news) = try await work()
             self.news = news
@@ -220,18 +260,20 @@ final class Backups {
         do { return try await model.backup() } catch { throw .backup }
     }
 
-    /// Restores a backup, or asks for its code. `mark` is there for one from the server.
-    private func take(_ bytes: Data, mark: String??) async throws(ServerTrouble) -> (Void, News?) {
+    /// Restores a backup, or asks for its code. `server` is the mark of one that came from there.
+    private func take(_ bytes: Data, from server: String??) async throws(ServerTrouble) -> (Void, News?) {
         do {
-            let whole = try await model.restore(bytes)
-            if let mark {
-                // The file there is the one known here now, and the next change may take its place.
-                change { ($0.mark, $0.print) = (mark, nil) }
+            let restored = try await model.restore(bytes)
+            if let server {
+                // The next change may take the place of a file that holds nothing more than this phone does now.
+                change { ($0.mark, $0.print, $0.going) = (restored.replaceable ? server : nil, nil, nil) }
             }
-            return ((), .restored(whole: whole))
+            return ((), .restored(whole: restored.whole))
         } catch BackupTrouble.sealed {
-            (sealed, sealedMark) = (bytes, mark)
+            sealed = bytes
             return ((), nil)
+        } catch BackupTrouble.tooLarge {
+            throw .tooLarge
         } catch {
             throw .backup
         }
@@ -245,17 +287,26 @@ final class Backups {
     }
 
     private func sent(_ bytes: Data, to folder: BackupFolder) async {
-        var mark: String?
-        if case .file(let there)? = try? await folder.look() { mark = there }
+        let print = await Self.print(of: bytes)
         change {
             $0.sentAt = clock()
-            $0.mark = mark
-            $0.print = Self.print(of: bytes)
+            $0.mark = nil
+            $0.print = print
         }
+        await learn(folder)
+    }
+
+    /// Keeps the mark of the file sent, once the server tells it and unless another phone put its own in that place
+    /// meanwhile. With no answer it is asked for again before the next sending.
+    private func learn(_ folder: BackupFolder) async {
+        guard let going = kept?.going, let (end, mark) = try? await folder.end() else { return }
+        change { if $0.going == going { ($0.mark, $0.going) = (end == going ? mark : $0.mark, nil) } }
     }
 
     /// The same content is written to the same bytes.
-    private static func print(of bytes: Data) -> String { Data(SHA256.hash(data: bytes)).base64EncodedString() }
+    private static func print(of bytes: Data) async -> String {
+        await Task.detached { Data(SHA256.hash(data: bytes)).base64EncodedString() }.value
+    }
 
     private func change(_ change: (inout Kept) -> Void) {
         guard var kept else { return }

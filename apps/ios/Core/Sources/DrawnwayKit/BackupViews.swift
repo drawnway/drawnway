@@ -16,7 +16,7 @@ struct BackupPage: View {
                 }
                 Button(L("backup_restore")) { picks = true }
             } footer: {
-                BackupNews(backups: backups)
+                if !backups.ofServer { BackupNews(backups: backups) }
             }
             .disabled(backups.busy)
             Section {
@@ -24,7 +24,10 @@ struct BackupPage: View {
             } header: {
                 Text(L("cloud_title"))
             } footer: {
-                if backups.server == nil { Text(L("cloud_help")) }
+                VStack(alignment: .leading, spacing: 8) {
+                    if backups.server == nil { Text(L("cloud_help")) }
+                    if backups.ofServer { BackupNews(backups: backups) }
+                }
             }
         }
         .formStyle(.grouped)

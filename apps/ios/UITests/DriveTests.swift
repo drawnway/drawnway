@@ -827,7 +827,7 @@ final class DriveTests: XCTestCase {
         picture("74-calendar")
         app.navigationBars["Planned drives"].buttons.firstMatch.tap()
         open("Report a bug in the app")
-        sleep(1)
+        XCTAssertTrue(sees("Drawnway version"), "The report says nothing of the app")
         picture("75-bug-report")
     }
 

@@ -37,7 +37,7 @@ struct BackupTests {
         await model.start()
         model.settings.lookups = false
         let plain = try BackupSeal.open(android(), code: Self.code)
-        #expect(try await model.restore(plain))
+        #expect(try await model.restore(plain).whole)
 
         let settings = model.settings
         #expect(settings.imperial && settings.look == .dark && settings.spoken == .alerts && settings.northUp)
@@ -89,7 +89,7 @@ struct BackupTests {
         new.settings.speedAlert = 100
         // Another place is on the list here, and takes the number the one of the backup had.
         try new.avoided.add(.spot(point: Point(lat: 10, lng: 10)), name: nil)
-        #expect(try await new.restore(made.bytes))
+        #expect(try await new.restore(made.bytes) == RestoredBackup(whole: true, replaceable: true))
         #expect(new.saved[.work]?.name == "Mill and barn")
         #expect(new.settings.speedAlert == nil && !new.settings.isOn(.floods))
         #expect(new.avoided.entries.map(\.name) == [nil, "Crossing"])
@@ -108,18 +108,69 @@ struct BackupTests {
         let plain = try BackupSeal.open(android(), code: Self.code)
         _ = try await model.restore(plain)
         let (places, trips, routes) = (model.saved.all, model.trips.trips, model.routes)
-        #expect(try await model.restore(plain))
+        #expect(try await model.restore(plain).whole)
         #expect(model.saved.all == places && model.trips.trips == trips && model.routes == routes)
         #expect(model.planned.all.count == 2)
     }
 
-    @Test func whatIsHereKeepsItsMarkAndItsAnswers() async throws {
+    @Test func whatIsHereKeepsItsMark() async throws {
         let model = try here.model()
         await model.start()
         try model.saved.keep(place("Flat", 48.7), as: .home)
         _ = try await model.restore(BackupSeal.open(android(), code: Self.code))
         #expect(model.saved[.home]?.name == "Flat")
         #expect(model.saved.others.map(\.name) == ["Tower", "Gate"])
+    }
+
+    private func told(_ kind: ProblemKind) -> Beside {
+        Beside(asDrawn: [
+            Told(
+                RouteProblem(kind: kind, fromM: 10, toM: 50, at: Self.crossing, road: nil, stretch: [], refused: nil))
+        ])
+    }
+
+    @Test func whatIsHereKeepsItsAnswers() async throws {
+        let (old, new) = try (here.model(), there.model())
+        for (model, kind) in [(old, ProblemKind.closedNow), (new, .wrongWay)] {
+            await model.start()
+            await model.open(file: try here.file("drive", name: "Ring"))
+            let route = try #require(model.routes.first)
+            #expect(await model.shelf.keep(beside: told(kind), of: route.id, reversed: false))
+        }
+        #expect(try await new.restore(old.backup().bytes).whole)
+        #expect(new.routes.count == 1)
+        let route = try #require(new.routes.first)
+        #expect(await new.shelf.beside(route.id, reversed: false) == told(.wrongWay))
+    }
+
+    /// What stands beside the routes may be more than one part can hold. The routes go all the same.
+    @Test func manyCorrectedRoutesStillMakeABackup() async throws {
+        let old = try here.model()
+        await old.start()
+        for number in 0..<3 {
+            await old.open(file: try here.file("drive", name: "Ring", meters: 1000 + number * 100))
+        }
+        #expect(old.routes.count == 3)
+        for route in old.routes {
+            // In a letter for each six bits: 9 MB take 12 MB.
+            let corrected = Beside.Corrected(gpx: Data(repeating: 7, count: 9 << 20))
+            #expect(await old.shelf.keep(beside: Beside(corrected: corrected), of: route.id, reversed: false))
+        }
+        let made = try await old.backup()
+        #expect(try await made.bytes == old.backup().bytes)
+        let beside = try #require(try readBackup(archive: made.bytes).first { $0.name == "beside.json" })
+        #expect(beside.bytes.count <= RouteShelf.mostBytes)
+        let new = try there.model()
+        await new.start()
+        #expect(try await new.restore(made.bytes).whole && new.routes.count == 3)
+    }
+
+    /// Only the Android app reads those, and they would be gone if this phone wrote over that backup by itself.
+    @Test func aBackupWithMoreThanIsReadHereIsNotReplaceable() async throws {
+        let model = try here.model()
+        await model.start()
+        let restored = try await model.restore(parts(["answers.tsv": "0\ttrue\tAA=="]))
+        #expect(restored == RestoredBackup(whole: true, replaceable: false))
     }
 
     @Test(arguments: [
@@ -143,7 +194,7 @@ struct BackupTests {
             "trips.tsv": "x\t1\t1\ttrue\t\n1798000000000\tnan\t1\ttrue\t\n",
             "routes/0": "not a route", "routes/900": "x", "later.tsv": "of a later version",
         ])
-        #expect(try await !model.restore(odd))
+        #expect(try await !model.restore(odd).whole)
         #expect(model.saved.all.map(\.name) == ["Tower"] && model.trips.trips.isEmpty && model.routes.isEmpty)
         await #expect(throws: BackupTrouble.unusable) { try await model.restore(Data("no backup".utf8)) }
         // Nothing in it could be put back.

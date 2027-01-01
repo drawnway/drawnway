@@ -24,6 +24,8 @@ final class Planner {
     @ObservationIgnored private let service: RoadService
     @ObservationIgnored private let language: String
     @ObservationIgnored private var work: Task<Void, Never>?
+    /// The work is a search, and not the routes to a place.
+    @ObservationIgnored private var worksOnSearch = false
 
     init(service: RoadService, language: String = shownLanguage) {
         self.service = service
@@ -35,7 +37,7 @@ final class Planner {
         let asked = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !asked.isEmpty else { return }
         problem = nil
-        await alone { planner in
+        await alone(search: true) { planner in
             planner.searching = true
             defer { planner.searching = false }
             do {
@@ -101,7 +103,7 @@ final class Planner {
 
     /// Closing the search ends it, and not the routes to what was just picked there.
     func forgetSearch() {
-        if searching { work?.cancel() }
+        if worksOnSearch { work?.cancel() }
         found = nil
         text = ""
         problem = nil
@@ -110,9 +112,10 @@ final class Planner {
     var way: Way? { ways.first { $0.id == chosen } }
 
     /// One question at a time: a new one ends the one before.
-    private func alone(_ ask: @escaping @MainActor (Planner) async -> Void) async {
+    private func alone(search: Bool = false, _ ask: @escaping @MainActor (Planner) async -> Void) async {
         work?.cancel()
         let before = work
+        worksOnSearch = search
         let mine = Task {
             await before?.value
             if !Task.isCancelled { await ask(self) }

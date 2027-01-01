@@ -36,6 +36,7 @@ actor RoadService {
     typealias Ask = @Sendable (URLRequest) async throws -> (Data, Int)
 
     private struct Lane {
+        var askedAt = Date.distantPast
         var nextAt = Date.distantPast
         var refusedUntil = Date.distantPast
     }
@@ -109,11 +110,15 @@ actor RoadService {
         let mine = max(now, lane.nextAt)
         lane.nextAt = mine.addingTimeInterval(between)
         lanes[service] = lane
-        if mine > now {
-            try await Task.sleep(for: .seconds(mine.timeIntervalSince(now)))
-            // One before may have been refused meanwhile.
-            if Date() < lanes[service, default: Lane()].refusedUntil { throw RoadProblem.refused }
+        // Looked at again after each wait: a phone that slept wakes several of them at once.
+        while case let turn = max(mine, lanes[service, default: Lane()].askedAt.addingTimeInterval(between)),
+            case let wait = turn.timeIntervalSinceNow, wait > 0
+        {
+            try await Task.sleep(for: .seconds(wait))
         }
+        // One before may have been refused meanwhile.
+        if Date() < lanes[service, default: Lane()].refusedUntil { throw RoadProblem.refused }
+        lanes[service, default: Lane()].askedAt = Date()
 
         var request = request
         request.timeoutInterval = 12

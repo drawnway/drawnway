@@ -10,6 +10,10 @@ struct Counted: Equatable, Sendable {
     var spots: [Point]?
     var weaves: UInt32?
     var lanes: Double?
+    /// It floods least of those offered, and not just as much as all of them.
+    var drier = false
+    /// It floods more than the one that floods least.
+    var wetter = false
 
     var avoids: Bool { choice.stillAlong.isEmpty && enters.isEmpty }
 }
@@ -161,7 +165,7 @@ struct MoreWays: Sendable {
 
     /// The same trip, its request `written` anew. Nothing when there is nothing new to ask, or no answer.
     /// Another way through what the driver avoids would be no better, and only its file is told of.
-    private func again(_ written: (String) -> String?) async throws -> (clear: [Counted], files: [Data])? {
+    func again(_ written: (String) -> String?) async throws -> (clear: [Counted], files: [Data])? {
         guard let body = written(request),
             let answer = try await unlessFailed({
                 try await InForce(entries: entries).route(body, rounds: 2, by: service)

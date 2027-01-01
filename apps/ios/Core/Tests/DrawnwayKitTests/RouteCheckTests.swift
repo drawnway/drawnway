@@ -55,6 +55,11 @@ actor Streets {
             return (Data(try roads(body).utf8), 200)
         }
         if request.url?.lastPathComponent == "interpreter" {
+            // The rules of the road are another question, which these tests say nothing of.
+            if String(decoding: body, as: UTF8.self).contains("low_emission_zone") {
+                if offline { throw URLError(.notConnectedToInternet) }
+                return (Data(#"{"elements":[]}"#.utf8), 200)
+            }
             turnsAsked.append(request.url?.host() ?? "")
             if offline { throw URLError(.notConnectedToInternet) }
             while held { await Task.yield() }
@@ -521,7 +526,11 @@ struct RouteCheckTests {
         await model.open(try #require(model.routes.first))
         await looked(model)
         #expect(model.route?.kept?.searched != nil && model.route?.calculated == false)
-        #expect(await !services.asked.contains { $0.url?.lastPathComponent == "interpreter" })
+        #expect(
+            await !services.asked.contains {
+                $0.url?.lastPathComponent == "interpreter"
+                    && !String(decoding: $0.httpBody ?? Data(), as: UTF8.self).contains("low_emission_zone")
+            })
     }
 
     /// A service that is overloaded says so in an answer that looks like any other.

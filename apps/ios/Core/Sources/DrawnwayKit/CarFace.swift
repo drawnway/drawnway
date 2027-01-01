@@ -191,8 +191,9 @@ extension DriveModel {
         let ways = planner.ways.map { way in
             var facts = [Shown.duration(way.choice.timeS), Shown.distance(way.choice.lengthM, units)]
             if let street = way.avoidedPlace { facts.append(L("blocked_ways_through", street)) }
+            if let trouble = planner.zoneTrouble { facts.append(trouble.text) }
             return CarOffer.Option(
-                id: way.id, summary: way.reason?.text ?? L("reason_other"), facts: facts.joined(separator: " · "))
+                id: way.id, summary: way.why, facts: facts.joined(separator: " · "))
         }
         let only = CarOffer.Option(id: 0, summary: route.name, facts: Shown.distance(route.info.lengthM, units))
         return CarOffer(

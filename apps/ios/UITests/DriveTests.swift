@@ -634,6 +634,61 @@ final class DriveTests: XCTestCase {
         return (a, b)
     }
 
+    /// Heavy rain on a way that floods, rest stops, a place marked while driving and a road seen closed.
+    func testWhatIsAheadIsShownAndMarked() throws {
+        let here = CLLocation(latitude: 48.8590, longitude: 2.2934)
+        XCUIDevice.shared.location = XCUILocation(location: here)
+        let folder = try answers(["route": "route", "places": "places", "flood": "flood"])
+        func write(_ text: String, _ name: String) throws {
+            try Data(text.utf8).write(to: URL(filePath: folder).appending(path: "\(name).json"))
+        }
+        let hourly =
+            #"{"hourly":{"time":[HOURS],"weather_code":[65,65,65,65],"wind_gusts_10m":[10,10,10,10],"#
+            + #""visibility":[24000,24000,24000,24000]}}"#
+        try write("[\(hourly),\(hourly)]", "forecast")
+        try write(
+            #"{"elements":[{"type":"node","id":1,"lat":48.86262,"lon":2.31867,"tags":{"highway":"rest_area"}},"#
+                + #"{"type":"node","id":2,"lat":48.8609,"lon":2.3300,"tags":{"amenity":"toilets","opening_hours":"24/7"}}]}"#,
+            "interpreter")
+        app.launchEnvironment["DW_ANSWERS"] = folder
+        launch("en-US", ["-agreed", "4", "-lookups", "ask", "-weatherAhead", "YES"])
+        tap("Where to?")
+        find("Musée du Louvre", "Louvre")
+        allowLocation()
+        tap("Allow")
+        XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 30))
+        XCTAssertTrue(sees("Heavy rain, a storm"), "What floods on the route is not told")
+        sleep(4)
+        picture("55-rain-and-floods")
+        tap("Weather on the way")
+        XCTAssertTrue(sees("Weather data by"), "The weather of the route is not told")
+        sleep(1)
+        picture("55b-weather")
+        tap("Search the route")
+        XCTAssertTrue(app.buttons["Food"].waitForExistence(timeout: 10))
+        app.collectionViews.buttons["Rest stops"].firstMatch.tap()
+        XCTAssertTrue(sees("Rest area"))
+        sleep(1)
+        picture("56-rest-stops")
+        tap("Close")
+        tap("Start")
+        XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 20))
+        let road = between(here, CLLocation(latitude: 48.86179, longitude: 2.29827))
+        drive(Array(road.prefix(8)))
+        picture("57-driving-into-the-rain")
+        tap("Mark an alert here")
+        XCTAssertTrue(app.buttons["Hole"].waitForExistence(timeout: 5))
+        picture("58-what-to-mark")
+        tap("Hole")
+        XCTAssertTrue(sees("Hole marked. Undo"), "The mark cannot be taken back")
+        picture("59-marked")
+        tap("Road closed ahead")
+        tap("Yes, closed")
+        // Every recorded way goes through it: the driver is told so, and the route stays.
+        XCTAssertTrue(sees("the closure"), "Nothing is said of the closed road")
+        picture("60-road-closed")
+    }
+
     func testTheScreensInPortugueseAtNightWithLargeLetters() {
         launch(
             "pt-BR",

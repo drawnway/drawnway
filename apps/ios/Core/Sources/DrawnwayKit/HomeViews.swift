@@ -119,6 +119,10 @@ struct RoutePanel: View {
                 }
                 .accessibilityElement(children: .combine)
             }
+            if let trouble = model.planner.zoneTrouble {
+                Label(trouble.text, systemImage: "leaf.fill").font(.subheadline)
+            }
+            if let floods = model.weatherWatch.shown { FloodRow(shown: floods) }
             AvoidedHere(model: model)
             StopList(model: model, add: addStop)
             CheckCard(model: model)
@@ -150,6 +154,7 @@ struct RoutePanel: View {
             if model.startsAway {
                 more(L("join_route"), "arrow.triangle.merge") { Task { joining = await model.joining() } }
             }
+            WeatherRows(model: model, route: route.info)
             RouteMapRow(model: model, route: route)
         }
     }

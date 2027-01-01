@@ -46,6 +46,10 @@ final class MapBox: UIView {
         static let marks = "dw-marks"
         static let areas = "dw-areas"
         static let dots = "dw-dots"
+        static let flooded = "dw-flooded"
+        static let floodedRoads = "dw-flooded-roads"
+        static let floodSigns = "dw-flood-signs"
+        static let ownMarks = "dw-own-marks"
         static let locked = "dw-locked"
         static let stops = "dw-stops"
         static let pinned = "dw-pinned"
@@ -280,6 +284,12 @@ final class MapBox: UIView {
         aim()
         if old.areas != scene.areas || old.dots != scene.dots { drawMarked() }
         if old.wayBack != scene.wayBack { drawWayBack() }
+        if old.floodAreas != scene.floodAreas || old.floodRoads != scene.floodRoads
+            || old.floodSigns != scene.floodSigns
+        {
+            drawFloods()
+        }
+        if old.ownMarks != scene.ownMarks { drawOwnMarks() }
         if old.pinned != scene.pinned {
             drawPinned()
             if scene.pinned.isEmpty { framed = nil }
@@ -425,6 +435,23 @@ final class MapBox: UIView {
         fill.fillOutlineColor = NSExpression(forConstantValue: UIColor(Palette.red))
         add(fill, underNames: true)
 
+        let blue = NSExpression(forConstantValue: UIColor(Palette.flood))
+        let flooded = MLNShapeSource(identifier: Name.flooded, shape: nil)
+        style.addSource(flooded)
+        let water = MLNFillStyleLayer(identifier: Name.flooded, source: flooded)
+        water.fillColor = blue
+        water.fillOpacity = NSExpression(forConstantValue: 0.35)
+        water.fillOutlineColor = blue
+        add(water, underNames: true)
+        let floodedRoads = MLNShapeSource(identifier: Name.floodedRoads, shape: nil)
+        style.addSource(floodedRoads)
+        let stream = MLNLineStyleLayer(identifier: Name.floodedRoads, source: floodedRoads)
+        stream.lineCap = NSExpression(forConstantValue: "round")
+        stream.lineColor = blue
+        stream.lineOpacity = NSExpression(forConstantValue: 0.6)
+        stream.lineWidth = NSExpression(forConstantValue: 14)
+        add(stream, underNames: true)
+
         let others = MLNShapeSource(identifier: Name.others, shape: nil)
         style.addSource(others)
         let beside = MLNLineStyleLayer(identifier: Name.others, source: others)
@@ -484,6 +511,17 @@ final class MapBox: UIView {
         signs.iconImageName = NSExpression(forKeyPath: "kind")
         signs.minimumZoomLevel = 13
         add(signs, underNames: false)
+
+        // Seen from farther away than a camera: there are few of them, and a flood changes the plan.
+        for (name, closest) in [(Name.ownMarks, 13), (Name.floodSigns, 9)] as [(String, Float)] {
+            let found = MLNShapeSource(identifier: name, shape: nil)
+            style.addSource(found)
+            let sign = MLNSymbolStyleLayer(identifier: name, source: found)
+            sign.iconImageName = NSExpression(forKeyPath: "kind")
+            sign.iconAllowsOverlap = NSExpression(forConstantValue: true)
+            sign.minimumZoomLevel = closest
+            add(sign, underNames: false)
+        }
 
         let places = MLNShapeSource(identifier: Name.places, shape: nil)
         style.addSource(places)
@@ -548,11 +586,31 @@ final class MapBox: UIView {
 
     private func drawMarked() {
         source(Name.areas)?.shape = MLNShapeCollectionFeature(
-            shapes: scene.areas.filter { $0.count > 2 }.map { corners in
-                var ring = (corners + corners.prefix(1)).map(\.coordinate)
-                return MLNPolygonFeature(coordinates: &ring, count: UInt(ring.count))
-            })
+            shapes: scene.areas.compactMap(Self.area))
         source(Name.dots)?.shape = Self.features(scene.dots)
+    }
+
+    private static func area(_ corners: [DrawnwayCore.Point]) -> MLNPolygonFeature? {
+        guard corners.count > 2 else { return nil }
+        var ring = (corners + corners.prefix(1)).map(\.coordinate)
+        return MLNPolygonFeature(coordinates: &ring, count: UInt(ring.count))
+    }
+
+    private func drawFloods() {
+        source(Name.flooded)?.shape = MLNShapeCollectionFeature(shapes: scene.floodAreas.compactMap(Self.area))
+        source(Name.floodedRoads)?.shape = MLNShapeCollectionFeature(shapes: scene.floodRoads.compactMap(Self.line))
+        map.style?.setImage(Self.mark("drop.fill", UIColor(Palette.flood)), forName: Name.floodSigns)
+        source(Name.floodSigns)?.shape = MLNShapeCollectionFeature(
+            shapes: Self.points(scene.floodSigns, kind: Name.floodSigns))
+    }
+
+    private func drawOwnMarks() {
+        // The navy of the app tells them from what the map knows.
+        for symbol in scene.ownMarks.keys {
+            map.style?.setImage(Self.mark(symbol, UIColor(Palette.navy)), forName: "own-\(symbol)")
+        }
+        source(Name.ownMarks)?.shape = MLNShapeCollectionFeature(
+            shapes: scene.ownMarks.flatMap { symbol, points in Self.points(points, kind: "own-\(symbol)") })
     }
 
     private func drawPinned() { source(Name.pinned)?.shape = Self.features(Array(scene.pinned.prefix(1))) }
@@ -715,6 +773,8 @@ extension MapBox: @preconcurrency MLNMapViewDelegate {
         drawMarked()
         drawPinned()
         drawWayBack()
+        drawFloods()
+        drawOwnMarks()
         drawVehicle()
     }
 

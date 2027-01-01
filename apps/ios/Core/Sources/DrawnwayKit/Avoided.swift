@@ -7,6 +7,10 @@ import Observation
 @MainActor @Observable
 final class Avoided {
     private(set) var entries: [RefusedEntry] = []
+    /// The roads the driver saw closed on the trip under way, the newest last. They are not on the list.
+    private(set) var closed: [Point] = []
+    /// As many as one trip keeps. The service takes only a few places, and the newest are the ones ahead.
+    private static let mostClosed = 8
     @ObservationIgnored private let file: PrivateFile
 
     init(folder: URL) { file = PrivateFile(folder: folder, name: "avoided.list") }
@@ -19,6 +23,19 @@ final class Avoided {
         case .damaged: return false
         }
         return true
+    }
+
+    /// Keeps a road off for the rest of the trip, with those closed `before`.
+    func close(_ place: Point, after before: [Point]) { closed = (before + [place]).suffix(Self.mostClosed) }
+
+    /// Those of a trip that goes on, or none when it ends.
+    func setClosed(_ places: [Point]) { closed = places.suffix(Self.mostClosed) }
+
+    /// The closed roads as entries of the list, with numbers the kept ones never reach.
+    var closures: [RefusedEntry] {
+        closed.enumerated().map { at, place in
+            RefusedEntry(id: .max - UInt32(at), name: nil, enabled: true, place: .spot(point: place), hours: nil)
+        }
     }
 
     /// Adds a place, or switches the one that is there back on.
@@ -102,7 +119,7 @@ final class Avoided {
                 // Hours the core does not take hold always: better a detour than a street refused.
                 return entry.hours.map { (try? refusedHolds(hours: $0, weekday: weekday, minute: minute)) ?? true }
                     ?? true
-            })
+            }, closures: closures)
     }
 
     /// Whether the list changes by itself as the time goes by.
@@ -168,7 +185,18 @@ final class Avoided {
 
 /// The part of the list a route is asked to stay off.
 struct InForce {
+    /// Those of the list, and then the roads seen closed.
     let entries: [RefusedEntry]
+    /// The roads seen closed on this trip, the newest first. One is close to the vehicle, where a spot of the
+    /// list is let through.
+    let closed: [Point]
+    private let listed: [RefusedEntry]
+
+    init(entries: [RefusedEntry], closures: [RefusedEntry] = []) {
+        listed = entries
+        self.entries = entries + closures
+        closed = closures.reversed().compactMap { if case .spot(let point) = $0.place { point } else { nil } }
+    }
 
     /// A request kept off the parts of streets and the areas as well, as far as the service takes it.
     func off(_ request: String) -> String {
@@ -205,7 +233,7 @@ struct InForce {
         return answer
     }
 
-    var spots: [Point] { entries.compactMap { if case .spot(let point) = $0.place { point } else { nil } } }
+    var spots: [Point] { listed.compactMap { if case .spot(let point) = $0.place { point } else { nil } } }
 
     var areas: [[Point]] { entries.compactMap { if case .area(let corners) = $0.place { corners } else { nil } } }
 

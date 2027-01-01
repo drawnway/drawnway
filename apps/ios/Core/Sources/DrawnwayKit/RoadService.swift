@@ -54,7 +54,7 @@ actor RoadService {
     }
 
     private enum Service: Hashable {
-        case search, route
+        case search, route, forecast, warnings
         /// One of the map services that tell what is on and beside the roads.
         case roads(Int)
     }
@@ -196,6 +196,22 @@ actor RoadService {
         throw RoadProblem.unreachable
     }
 
+    /// The weather at the rough places of a form the core wrote.
+    func forecast(_ form: String) async throws -> Data {
+        guard let url = URL(string: "https://api.open-meteo.com/v1/forecast") else { throw RoadProblem.nothing }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.httpBody = Data(form.utf8)
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        return try await answer(.forecast, request)
+    }
+
+    /// The official warnings of the weather at an address of `WarningQuestion`.
+    func warnings(_ address: String) async throws -> Data {
+        guard let url = URL(string: address) else { throw RoadProblem.nothing }
+        return try await answer(.warnings, URLRequest(url: url))
+    }
+
     private static let offline: Set<URLError.Code> = [
         .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff,
     ]
@@ -291,7 +307,12 @@ extension RoadService {
                 let name =
                     request.httpMethod == "POST"
                     ? "\(request.url?.lastPathComponent ?? "").json" : asksStreets ? "streets.json" : "places.json"
-                return (try Data(contentsOf: URL(filePath: folder).appending(path: name)), 200)
+                let answer = try Data(contentsOf: URL(filePath: folder).appending(path: name))
+                guard name == "forecast.json" else { return (answer, 200) }
+                // The hours of a forecast are told from now on.
+                let hour = Int(Date().timeIntervalSince1970) / 3600 * 3600
+                let hours = (0..<4).map { "\(hour + $0 * 3600)" }.joined(separator: ",")
+                return (Data(String(decoding: answer, as: UTF8.self).replacing("HOURS", with: hours).utf8), 200)
             }
         #else
             return nil

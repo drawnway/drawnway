@@ -46,6 +46,8 @@ final class WayBack {
     /// What the driver avoids.
     @ObservationIgnored private let off: () -> KeptOff
     @ObservationIgnored private let avoided: () -> [RefusedEntry]
+    /// The roads seen closed, which no way back goes through.
+    @ObservationIgnored private let closed: () -> [Point]
     /// Keeps a request off the areas and parts of streets as well.
     @ObservationIgnored private let keepOff: (String) -> String
     /// What was told of already on this way back.
@@ -59,13 +61,15 @@ final class WayBack {
 
     init(
         core: Core, service: RoadService, now: @escaping () -> UInt64, options: @escaping () -> RouteOptions,
-        off: @escaping () -> KeptOff, avoided: @escaping () -> [RefusedEntry], keepOff: @escaping (String) -> String
+        off: @escaping () -> KeptOff, closed: @escaping () -> [Point],
+        avoided: @escaping () -> [RefusedEntry], keepOff: @escaping (String) -> String
     ) {
         self.core = core
         self.service = service
         self.now = now
         self.options = options
         self.off = off
+        self.closed = closed
         self.avoided = avoided
         self.keepOff = keepOff
     }
@@ -199,7 +203,7 @@ final class WayBack {
         // A street with no point keeps nothing off. It asks for the names of the roads, by which it is told.
         func named(_ name: String) -> AvoidedStreet { AvoidedStreet(name: name, points: [], missed: []) }
         var off = off()
-        if through { off = KeptOff(points: [], streets: off.streets.map { named($0.name) }) }
+        if through { off = KeptOff(points: closed(), streets: off.streets.map { named($0.name) }) }
         off.streets += avoided().partsOfStreets.compactMap(\.name).map(named)
         let request = try? core.wayBackRequest(options: options(), off: off, pastM: past)
         return through ? request : request.map(keepOff)

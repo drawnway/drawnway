@@ -12,6 +12,14 @@ struct Way: Identifiable, Equatable {
     var enters: [String] = []
     /// The crossings and turns without a traffic light, once they are counted.
     var unlit: Int?
+    /// It floods least of those offered.
+    var drier = false
+
+    /// What speaks for it.
+    var why: String {
+        let told = [drier ? L("reason_drier") : nil, reason?.text].compactMap(\.self)
+        return told.isEmpty ? L("reason_other") : told.joined(separator: " · ")
+    }
 
     /// What the driver avoids that this one still uses.
     var avoidedPlace: String? { avoidedPlaces.first }
@@ -59,10 +67,18 @@ final class Planner {
     /// What went wrong with the search.
     var problem: String?
 
+    /// Why the routes offered enter a low emission zone, for the driver who avoids them.
+    private(set) var zoneTrouble: ZoneTrouble?
+
     private static let rounds = 3
 
     @ObservationIgnored let service: RoadService
     @ObservationIgnored let avoided: Avoided
+    @ObservationIgnored private let finder: FloodFinder?
+    /// What they were to stay out of and met.
+    @ObservationIgnored private var met = Met()
+    /// What else the routes offered stay out of. Asked anew for each calculation.
+    @ObservationIgnored var apart: () -> Apart? = { nil }
     @ObservationIgnored private let language: String
     @ObservationIgnored private var lookingUp: Task<Void, Never>?
     @ObservationIgnored private var calculation: Task<String?, Never>?
@@ -77,9 +93,12 @@ final class Planner {
     /// The driver picked one of them: no other takes its place.
     @ObservationIgnored private var picked = false
 
-    init(service: RoadService, avoided: Avoided, language: String = shownLanguage) {
+    init(
+        service: RoadService, avoided: Avoided, finder: FloodFinder? = nil, language: String = shownLanguage
+    ) {
         self.service = service
         self.avoided = avoided
+        self.finder = finder
         self.language = language
     }
 
@@ -129,16 +148,20 @@ final class Planner {
                 let answer = try await ways(
                     from: here, through: plan.stops, to: plan.destination.point, name: plan.destination.name,
                     options: options, lifting: plan.lifted, bestOrder: bestOrder)
-                try Task.checkCancellation()
                 var ordered = plan
                 ordered.stops = answer.stops
+                // Asked for the best order of stops again, the answer could be of another trip.
+                let (routes, trouble, met) = try await outOf(
+                    answer.routes, answer.more, ordered, from: here, asking: !bestOrder || plan.stops.isEmpty)
+                try Task.checkCancellation()
                 self.plan = ordered
                 self.keptOff = keptOff
                 stopLooking()
                 (more, looked) = (answer.more, nil)
                 picked = false
                 chosen = nil
-                offer(answer.routes)
+                offer(routes)
+                (zoneTrouble, self.met) = (trouble, met)
                 return nil
             } catch {
                 // Nobody waits for the answer to a question that was ended.
@@ -148,6 +171,15 @@ final class Planner {
         }
         calculation = mine
         return await mine.value
+    }
+
+    private func outOf(
+        _ routes: [Counted], _ more: MoreWays?, _ plan: Plan, from here: Point, asking: Bool
+    ) async throws -> (routes: [Counted], trouble: ZoneTrouble?, met: Met) {
+        guard let more, let finder, let apart = apart() else { return (routes, nil, Met()) }
+        return try await more.apart(
+            routes, apart, by: finder, among: [here] + plan.stops.map(\.point) + [plan.destination.point],
+            asking: asking)
     }
 
     /// What was found between two points.
@@ -162,17 +194,25 @@ final class Planner {
         var more: MoreWays?
 
         var first: Way? { Planner.ways(of: routes).first }
+
+        /// Only the routes that pass. Nothing when none does.
+        @MainActor func only(_ passes: @MainActor (Counted) async -> Bool) async -> Found? {
+            var left: [Counted] = []
+            for route in routes where await passes(route) { left.append(route) }
+            return left.isEmpty ? nil : Found(routes: left, stops: stops, throughAvoided: throughAvoided, more: more)
+        }
     }
 
     /// The routes between two points. `heading` is for a driver on the move. With `evenThrough`, a way
     /// through what the driver avoids is better than none.
     func ways(
         from: Point, heading: Double? = nil, through stops: [Stop] = [], to: Point, name: String,
-        options: RouteOptions, lifting lifted: Set<UInt32> = [], bestOrder: Bool = false, evenThrough: Bool = false
+        options: RouteOptions, lifting lifted: Set<UInt32> = [], bestOrder: Bool = false, evenThrough: Bool = false,
+        offPlaces: [FloodPlace] = []
     ) async throws -> Found {
         let all = [from] + stops.map(\.point) + [to]
         let held = avoided.inForce(lifting: lifted)
-        let spots = spotsToAvoid(own: [], kept: held.spots, way: all)
+        let spots = spotsToAvoid(own: held.closed, kept: held.spots, way: all)
         var streets = held.streets(near: all)
         var asked = ""
         var best: (routes: [Counted], stops: [Stop])?
@@ -192,10 +232,11 @@ final class Planner {
             return (Self.inOrder(routes, options), ordered)
         }
         func written(through stops: [Stop]) throws -> String {
-            held.off(
+            let request = held.off(
                 try roadRouteRequest(
                     from: from, headingDeg: heading, stops: stops.map(\.point), to: to, options: options,
                     avoided: spots, streets: streets))
+            return offPlaces.isEmpty ? request : try offFloods(request: request, fromPlaces: offPlaces) ?? request
         }
         func finder(through stops: [Stop]) -> MoreWays? {
             guard let request = try? written(through: stops) else { return nil }
@@ -261,10 +302,31 @@ final class Planner {
                 let counted = try await more.count(first)
                 try Task.checkCancellation()
                 offer(counted)
-                let best = try await more.improved(counted, further)
+                var best = try await more.improved(counted, further)
+                var (trouble, met) = (zoneTrouble, met)
+                if let plan, let here = counted.first?.choice.line.first {
+                    let found = try await outOf(best, more, plan, from: here, asking: false)
+                    best = found.routes
+                    // What was looked at is offered when the others cannot be.
+                    if found.trouble == .unknown, trouble != .unknown {
+                        best = best.filter { route in counted.contains { $0.choice == route.choice } }
+                    } else {
+                        trouble = found.trouble
+                        met.zones = (met.zones + found.met.zones).uniqued()
+                        met.zonePlaces = (met.zonePlaces + found.met.zonePlaces).uniqued()
+                        met.inZone = found.met.inZone
+                    }
+                    if let floods = found.met.floods {
+                        met.floods = ((met.floods ?? []) + floods).uniqued()
+                    } else if met.floods?.isEmpty == false, let driest = counted.first {
+                        // Nobody knows what floods on the new ones: the one that was driest stays ahead of them.
+                        best = [driest] + best.filter { $0.choice != driest.choice }
+                    }
+                }
                 try Task.checkCancellation()
                 let before = chosen
                 offer(best)
+                (zoneTrouble, self.met) = (trouble, met)
                 (looking, looked) = (false, further)
                 if let way, way.id != before { await changed(way) }
             } catch {
@@ -424,16 +486,30 @@ final class Planner {
     func clearWays() {
         dropWays()
         plan = nil
+        met = Met()
     }
+
+    /// What a new route on the way keeps off, of what was met before the trip. A driver who picked a way that
+    /// floods more than another knows what they do.
+    func toKeepOff(_ settings: Settings) -> Met {
+        var met = met
+        if !settings.avoidLowEmission { (met.zones, met.zonePlaces) = ([], []) }
+        if !settings.avoidFloods || pickedWetter { met.floods = nil }
+        return met
+    }
+
+    private var pickedWetter: Bool { picked && routes.first { $0.choice == way?.choice }?.wetter == true }
 
     /// Another route took their place, of the same plan.
     func dropWays() {
         calculation?.cancel()
         stopLooking()
+        if pickedWetter { met.floods = nil }
         routes = []
         more = nil
         ways = []
         chosen = nil
+        zoneTrouble = nil
     }
 
     /// What was let through for a trip ends with it. Whether there was anything.
@@ -515,7 +591,7 @@ final class Planner {
         return zip(routes, reasons).enumerated().map { place, one in
             Way(
                 id: numbers?[place] ?? place, choice: one.0.choice, reason: one.1, enters: one.0.enters,
-                unlit: one.0.spots?.count)
+                unlit: one.0.spots?.count, drier: one.0.drier)
         }
     }
 }

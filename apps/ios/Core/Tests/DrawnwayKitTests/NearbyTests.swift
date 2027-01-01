@@ -81,7 +81,7 @@ struct NearbyTests {
     @Test func theFuelAlongARouteIsListedInItsOrderAndKept() async throws {
         let model = try model()
         await model.open(file: try corner.file())
-        #expect(model.nearbyTargets == [.fuel, .charging, .parking, .food])
+        #expect(model.nearbyTargets == [.fuel, .charging, .parking, .food, .rest])
         let places = try #require(await look(model, for: .fuel))
         #expect(places.map { Int(($0.distanceM / 100).rounded()) } == [2, 3])
         guard case .found(let found) = model.nearby.stage else { throw CancellationError() }

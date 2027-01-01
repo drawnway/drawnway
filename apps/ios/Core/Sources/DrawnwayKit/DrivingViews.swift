@@ -127,7 +127,8 @@ struct WarningPill: View {
         switch firstAhead(camera: drive.camera, hazard: drive.hazard, own: drive.own) {
         case .camera: camera
         case .hazard: hazard
-        default: zone ?? school
+        case .own: own
+        case nil: zone ?? school ?? emission
         }
     }
 
@@ -167,6 +168,21 @@ struct WarningPill: View {
         }
     }
 
+    private var own: (String, String)? {
+        drive.own.map { ($0.kind.symbol, "\($0.kind.ahead) · \(Shown.distance($0.distanceM, units))") }
+    }
+
+    private var emission: (String, String)? {
+        drive.lowEmission.map { zone in
+            let inside = zone.distanceM <= 0
+            let parts = [
+                inside ? L("low_emission_inside") : L("low_emission_ahead"), zone.name,
+                inside ? nil : Shown.distance(zone.distanceM, units),
+            ]
+            return ("leaf.fill", parts.compactMap(\.self).joined(separator: " · "))
+        }
+    }
+
     private var school: (String, String)? {
         drive.schoolM.map { _ in ("figure.and.child.holdinghands", L("school_zone")) }
     }
@@ -184,6 +200,10 @@ struct DrivePanel: View {
                     .font(.subheadline.bold())
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            // On a route the warning over the map tells where. Around a drive with none, only this does.
+            if let floods = model.weatherWatch.shown, floods.around {
+                FloodRow(shown: floods).frame(maxWidth: .infinity, alignment: .leading)
             }
             HStack(spacing: 16) {
                 if model.settings.speedometer { SpeedCircle(drive: model.drive, units: model.settings.units) }

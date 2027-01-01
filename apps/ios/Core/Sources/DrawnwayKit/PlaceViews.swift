@@ -139,7 +139,7 @@ private struct WayCard: View {
     var body: some View {
         Button(action: choose) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(way.reason?.text ?? L("reason_other")).font(.subheadline.weight(.semibold))
+                Text(way.why).font(.subheadline.weight(.semibold))
                 Text(Shown.duration(way.choice.timeS)).font(.title3.bold()).monospacedDigit()
                 Text(facts).font(.footnote).foregroundStyle(.secondary)
                 if let unlit = way.unlit {

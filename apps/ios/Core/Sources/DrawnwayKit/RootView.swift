@@ -18,6 +18,12 @@ public struct MapScene: Equatable {
     public var marking = false
     public var dots: [DrawnwayCore.Point] = []
     public var areas: [[DrawnwayCore.Point]] = []
+    /// The areas and the roads that flood, while it rains hard there, and where the route enters them.
+    public var floodAreas: [[DrawnwayCore.Point]] = []
+    public var floodRoads: [[DrawnwayCore.Point]] = []
+    public var floodSigns: [DrawnwayCore.Point] = []
+    /// The places the driver marked, by the symbol of what is there.
+    public var ownMarks: [String: [DrawnwayCore.Point]] = [:]
     /// The route being drawn.
     public var drawn: DrawnScene?
     /// The place looked at, and what it is near to.
@@ -57,6 +63,12 @@ public struct MapScene: Equatable {
             // Dashed as what is wrong on a route: the part that would be avoided, or the sides so far.
             problems = [marker.part?.line ?? (marker.marking.kind == .corners ? outline : [])]
         }
+        if model.settings.ownAlerts { ownMarks = model.ownAlerts.marks }
+        if let floods = model.weatherWatch.shown?.floods {
+            floodAreas = floods.places.filter(\.isArea).map(\.points)
+            floodRoads = floods.places.filter { !$0.isArea }.map(\.points)
+            floodSigns = floods.entered
+        }
         pinned = model.pinned
         // With nothing else on the map, where the car was left.
         if model.route == nil, inCar || model.marker == nil, !model.driving, let parked = model.trips.parked {
@@ -67,6 +79,7 @@ public struct MapScene: Equatable {
             // The open route waits under it.
             (route, marks) = (nil, nil)
             (others, problems, pinned) = ([], [], [])
+            (floodAreas, floodRoads, floodSigns, ownMarks) = ([], [], [], [:])
             dots = drawer.drawing.selected.map { [drawer.drawing.trace.spots[$0].at] } ?? []
         }
         if let two = model.comparing, !model.driving, !inCar {
@@ -74,10 +87,18 @@ public struct MapScene: Equatable {
             others = [two.second.info.geometry]
             (marks, drawn) = (nil, nil)
             (problems, pinned, dots) = ([], [], [])
+            (floodAreas, floodRoads, floodSigns, ownMarks) = ([], [], [], [:])
         }
         showsHere = model.locationAllowed
         hereAsked = model.hereAsked
         northUp = model.settings.northUp
+    }
+}
+
+extension View {
+    /// For a round button over the map.
+    fileprivate func floats() -> some View {
+        background(.regularMaterial, in: .circle).shadow(color: .black.opacity(0.2), radius: 5, y: 2)
     }
 }
 
@@ -344,6 +365,7 @@ public struct RootView<Map: View>: View {
                 KeepDrivenRow(model: model)
                     .padding(8).background(.regularMaterial, in: .rect(cornerRadius: 20))
             }
+            if model.driving { MarkAlert(alerts: model.ownAlerts) }
             if let notice = model.notice {
                 NoticePill(text: notice, lasts: model.driving ? 12 : 5) { model.notice = nil }
             }
@@ -372,6 +394,10 @@ public struct RootView<Map: View>: View {
                 VStack(spacing: 10) {
                     if !model.freely.on {
                         floating(L("nearby_along"), "magnifyingglass") { showNearby(nil) }
+                        if model.mayCloseRoad { RoadClosedButton(model: model).floats() }
+                    }
+                    if model.marksAlerts {
+                        floating(L("own_alert_mark"), "exclamationmark.bubble.fill") { model.markAlert() }
                     }
                     if !following { floating(L("follow_again"), "location.north.fill") { following = true } }
                 }
@@ -386,9 +412,7 @@ public struct RootView<Map: View>: View {
     }
 
     private func floating(_ text: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
-        RoundButton(text: text, symbol: symbol, action: action)
-            .background(.regularMaterial, in: .circle)
-            .shadow(color: .black.opacity(0.2), radius: 5, y: 2)
+        RoundButton(text: text, symbol: symbol, action: action).floats()
     }
 
     private var panel: some View {

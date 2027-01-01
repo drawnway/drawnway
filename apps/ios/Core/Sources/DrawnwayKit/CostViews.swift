@@ -149,7 +149,7 @@ struct NumberRow: View {
     }
 }
 
-/// The whole name beside a short field. A touch anywhere on the row types in it: empty, the field cannot be seen.
+/// The whole name beside a short field. A touch anywhere on the row types in it.
 struct FieldRow<Field: View>: View {
     let text: String
     @ViewBuilder let field: Field
@@ -161,9 +161,15 @@ struct FieldRow<Field: View>: View {
             Spacer(minLength: 0)
             field
                 .labelsHidden()
+                // Hidden, the name of the field is not said either.
+                .accessibilityLabel(text)
                 .multilineTextAlignment(.trailing)
                 .focused($typing)
-                .frame(width: 96)
+                .padding(.vertical, 6)
+                .padding(.horizontal, 10)
+                .frame(width: 104)
+                // Empty, there would be nothing to see of it.
+                .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 8))
         }
         .frame(minHeight: 32)
         .contentShape(.rect)

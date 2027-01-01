@@ -146,6 +146,7 @@ public struct RootView<Map: View>: View {
     @State private var bottom = 0.0
     /// How tall the panel is with nothing of it out of sight.
     @State private var whole = 0.0
+    @Environment(\.dynamicTypeSize) private var textSize
 
     /// `map` draws a scene. The binding says whether it follows the vehicle: a finger on the map ends it.
     public init(model: DriveModel, @ViewBuilder map: @escaping (MapScene, Binding<Bool>) -> Map) {
@@ -463,6 +464,13 @@ public struct RootView<Map: View>: View {
         RoundButton(text: text, symbol: symbol, action: action).floats()
     }
 
+    /// What is on the map matters while a route is looked at: its panel leaves it room, and scrolls.
+    private var mostOfPanel: Double {
+        let looksAtMap = model.route != nil && !model.driving && model.drawer == nil
+        guard looksAtMap, !beside, tall >= 480, !textSize.isAccessibilitySize else { return .infinity }
+        return tall * 0.55
+    }
+
     private var panel: some View {
         // With large letters the panel can be taller than the room there is: then it scrolls.
         // One and the same view either way, so what was chosen or opened in it stays.
@@ -474,7 +482,7 @@ public struct RootView<Map: View>: View {
             }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(maxHeight: whole)
+        .frame(maxHeight: min(whole, mostOfPanel))
         .layoutPriority(1)
         .overlay {
             if model.busy, !model.driving, model.bringing == nil {

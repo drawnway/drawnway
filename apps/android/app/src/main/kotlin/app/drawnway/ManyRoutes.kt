@@ -41,6 +41,12 @@ data class BringProgress(
     val stopping: Boolean = false,
 )
 
+/** The lines of a file, and whether it holds [more] than are read. */
+internal class FileLines(
+    val lines: List<LineFile>,
+    val more: Boolean = false,
+)
+
 /** One line of a route file, as a route file of its own. */
 internal class LineFile(
     val name: String?,
@@ -57,7 +63,7 @@ internal class ManyRoutes<F>(
     private val scope: CoroutineScope,
     private val read: suspend (F) -> ByteArray?,
     /** The routes in a file. None for one that is no route. */
-    private val linesOf: suspend (ByteArray) -> List<LineFile>,
+    private val linesOf: suspend (ByteArray) -> FileLines,
     /** Keeps a route under a name, in a folder of the list or in none. */
     private val keep: suspend (ByteArray, String?, String?) -> Boolean,
     /** The name of a file, as its app tells it. */
@@ -92,10 +98,10 @@ internal class ManyRoutes<F>(
     fun openEachTrack(labels: List<String>) {
         val question = state.value.tracks ?: return
         bring {
-            val lines = linesOf(question.bytes)
-            val named = lines.mapIndexed { index, line -> LineFile(line.name ?: labels.getOrNull(index), line.bytes) }
+            val found = linesOf(question.bytes)
+            val named = found.lines.mapIndexed { index, line -> LineFile(line.name ?: labels.getOrNull(index), line.bytes) }
             val brought = keepAll(named, folder = null)
-            if (named.isEmpty()) RoutesBrought(0, 1) else brought
+            if (named.isEmpty() || found.more) brought.copy(refused = brought.refused + 1) else brought
         }
     }
 
@@ -110,12 +116,13 @@ internal class ManyRoutes<F>(
         file: F,
         folder: String?,
     ): RoutesBrought {
-        val lines = read(file)?.let { linesOf(it) }.orEmpty()
+        val found = read(file)?.let { linesOf(it) } ?: FileLines(emptyList())
+        val lines = found.lines
         // A line with no name of its own takes that of the file, or the list could not tell them apart.
         val unnamed = lines.isEmpty() || lines.any { it.name == null }
         val fileName = if (unnamed) nameOf(file)?.substringBeforeLast('.')?.let(::cleanName) else null
         val brought = keepAll(lines.map { LineFile(it.name ?: fileName, it.bytes) }, folder)
-        if (lines.isNotEmpty() && brought.refused == 0) return brought
+        if (lines.isNotEmpty() && !found.more && brought.refused == 0) return brought
         val told = fileName ?: nameOf(file) ?: lines.firstNotNullOfOrNull { it.name }
         return brought.copy(refused = 1, failed = listOfNotNull(told))
     }
@@ -154,7 +161,7 @@ internal class ManyRoutes<F>(
 private operator fun RoutesBrought.plus(other: RoutesBrought) =
     RoutesBrought(added + other.added, refused + other.refused, known + other.known, failed + other.failed, left + other.left)
 
-internal fun nativeLinesOf(compute: CoroutineDispatcher): suspend (ByteArray) -> List<LineFile> =
+internal fun nativeLinesOf(compute: CoroutineDispatcher): suspend (ByteArray) -> FileLines =
     { file ->
         withContext(compute) {
             try {
@@ -162,15 +169,27 @@ internal fun nativeLinesOf(compute: CoroutineDispatcher): suspend (ByteArray) ->
                 if (tracks.isEmpty()) {
                     // A route the app wrote and calculated is a line like any other once it is brought in.
                     val bytes = broughtInRoute(file.direct()) ?: file
-                    listOf(LineFile(routeInfo(bytes.direct()).name, bytes))
+                    FileLines(listOf(LineFile(routeInfo(bytes.direct()).name, bytes)))
                 } else {
-                    tracks.mapIndexed { index, track -> LineFile(track.name, routeOfTracks(file.direct(), index.toUInt())) }
+                    val lines = tracks.mapIndexed { index, track -> LineFile(track.name, routeOfTracks(file.direct(), index.toUInt())) }
+                    FileLines(lines, more = hasLine(file, tracks.size))
                 }
             } catch (e: CoreException) {
                 Log.w(TAG, "A file of several was no route (${e.javaClass.simpleName})")
-                emptyList()
+                FileLines(emptyList())
             }
         }
+    }
+
+private fun hasLine(
+    file: ByteArray,
+    index: Int,
+): Boolean =
+    try {
+        routeOfTracks(file.direct(), index.toUInt())
+        true
+    } catch (_: CoreException) {
+        false
     }
 
 internal fun manyRoutesOf(

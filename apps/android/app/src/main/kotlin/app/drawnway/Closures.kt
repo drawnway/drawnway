@@ -6,6 +6,7 @@ import app.drawnway.core.RefusedPlace
 import app.drawnway.core.spotsToAvoid
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -68,15 +69,31 @@ internal class Closures(
     fun tell() {
         if (state.getAndUpdate { it.copy(closing = it.phase == Phase.Driving) }.closing) return
         scope.launch {
+            val asking = launch { around() }
+            // The trip may end before the answer comes, and the next one has closures of its own.
+            val over =
+                launch {
+                    state.first { it.phase != Phase.Driving }
+                    asking.cancel()
+                }
             try {
-                around()
-                // A demo is not the trip that waits to be taken up again.
-                val now = state.value
-                if (now.phase == Phase.Driving && !now.demo) keep(now.closed)
+                asking.join()
             } finally {
+                over.cancel()
                 state.update { it.copy(closing = false) }
             }
         }
+    }
+
+    /** Kept at once, for the trip to keep off it still should the system close the app. */
+    private fun keepOff(
+        place: Point,
+        before: List<Point>,
+    ) {
+        state.update { if (it.phase == Phase.Driving) it.copy(closed = before).withClosed(place) else it }
+        val now = state.value
+        // A demo is not the trip that waits to be taken up again.
+        if (now.phase == Phase.Driving && !now.demo) keep(now.closed)
     }
 
     private suspend fun around() {
@@ -87,7 +104,8 @@ internal class Closures(
             state.update { it.copy(problem = Problem.NothingToClose, note = null) }
             return
         }
-        state.update { it.withClosed(place).copy(problem = null, note = null) }
+        keepOff(place, before)
+        state.update { it.copy(problem = null, note = null) }
         if (state.value.route?.calculated != true) {
             state.update { it.copy(note = Note.ClosureKept) }
             return
@@ -97,17 +115,11 @@ internal class Closures(
         // The vehicle and the place can be on one block, which has no other way out of it.
         while (problem == WayBackProblem.NoWay && tries < TRIES && state.value.phase == Phase.Driving) {
             val further = mark(FURTHER_M * tries++) ?: break
-            // The trip may have ended while the core was asked, and its closures with it.
-            state.update { if (it.phase == Phase.Driving) it.copy(closed = before).withClosed(further) else it }
+            keepOff(further, before)
             problem = askAround()
         }
-        state.update {
-            when {
-                it.phase != Phase.Driving -> it
-                problem == null -> it.told(null)
-                else -> it.copy(closed = before).withClosed(place).told(problem)
-            }
-        }
+        if (problem != null) keepOff(place, before)
+        state.update { if (it.phase == Phase.Driving) it.told(problem) else it }
     }
 
     private suspend fun askAround(): WayBackProblem? = reroute(stopsLeft()).problem

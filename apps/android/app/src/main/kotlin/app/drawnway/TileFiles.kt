@@ -69,6 +69,16 @@ internal class TileFiles(
         return if (!ask || here?.fresh == true) here else gate.withLock { read(tiles, ask = true) }
     }
 
+    /** Files that cannot be read are brought anew. */
+    suspend fun forget(tiles: List<RoadTile>) {
+        gate.withLock {
+            withContext(io) {
+                val ends = tiles.map { "-${it.x}-${it.y}.json" }
+                folder.listFiles()?.filter { file -> ends.any { "-${file.name}".endsWith(it) } }?.forEach(File::delete)
+            }
+        }
+    }
+
     private suspend fun read(
         tiles: List<RoadTile>,
         ask: Boolean,

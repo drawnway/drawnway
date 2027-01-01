@@ -2,6 +2,7 @@ package app.drawnway
 
 import app.drawnway.core.Point
 import app.drawnway.core.ProblemKind
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -24,6 +25,8 @@ class ClosuresTest {
     private var solvedAt = 1
     private val written = mutableListOf<List<Point>>()
     private var answer = WayBackShown()
+    private val held = CompletableDeferred<Unit>()
+    private var holds = false
 
     private val closures =
         Closures(
@@ -37,6 +40,7 @@ class ClosuresTest {
             keep = { written += it },
             reroute = { left ->
                 rerouted += left
+                if (holds) held.await()
                 if (rerouted.size >= solvedAt) answer else WayBackShown(problem = WayBackProblem.NoWay)
             },
         )
@@ -67,6 +71,26 @@ class ClosuresTest {
         assertEquals(listOf(2), rerouted)
         assertEquals(Note.ClosureAround, told.note)
         assertEquals(false, told.closing)
+    }
+
+    @Test
+    fun `a closure is kept at once and is not of the next trip`() {
+        holds = true
+        answer = WayBackShown(problem = WayBackProblem.NoWay)
+        tell(calculated = true)
+        // The system can close the app before the answer comes.
+        assertEquals(listOf(listOf(AHEAD)), written)
+
+        state.value = state.value.copy(phase = Phase.Ready, closed = emptyList())
+        scope.runCurrent()
+        state.value = state.value.copy(phase = Phase.Driving)
+        held.complete(Unit)
+        scope.runCurrent()
+
+        assertEquals(emptyList<Point>(), state.value.closed)
+        assertEquals(listOf(listOf(AHEAD)), written)
+        assertEquals(null, state.value.problem)
+        assertFalse(state.value.closing)
     }
 
     @Test

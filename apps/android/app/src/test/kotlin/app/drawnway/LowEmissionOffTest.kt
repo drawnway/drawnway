@@ -32,6 +32,17 @@ class LowEmissionOffTest {
             assertEquals(emptyList<Any>(), asked)
         }
 
+    /** Who lives in one zone still keeps out of the next. */
+    @Test
+    fun aZoneTheTripBeginsInDoesNotHideAnother() =
+        runTest {
+            val home = zone(OUTER, 0u, 1u).copy(avoidable = false)
+            val answer = off(listOf(first, second), listOf(home, zone(INNER, 0u)))
+
+            assertEquals(listOf(second), answer.choices)
+            assertEquals(Problem.LowEmissionInside, answer.notice)
+        }
+
     @Test
     fun whenAllEnterAZoneAWayAroundItIsTakenAndRemembered() =
         runTest {

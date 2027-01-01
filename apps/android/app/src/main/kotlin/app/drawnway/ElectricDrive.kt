@@ -100,6 +100,12 @@ internal class ElectricDrive(
     private var asking: Job? = null
     private var telling: Job? = null
 
+    /** Taken or broken on this trip, for a meter made anew. */
+    private val givenUp = mutableListOf<Point>()
+
+    /** How often the charge was told: an answer from before the last one is of an older charge. */
+    private var tellings = 0
+
     /** A demonstration drives no battery down: the last one known stays. */
     private var counts = false
 
@@ -128,6 +134,13 @@ internal class ElectricDrive(
                 telling = scope.launch(dispatchers.main) { tellMeter() }
             }
         }
+        // Hills counted on the way make another meter at the next position.
+        scope.launch(dispatchers.main) {
+            charge.heights.last.drop(1).collect { heights ->
+                val line = state.value.route?.line
+                if (line != null && heights?.of(line) != null) built = null
+            }
+        }
         scope.launch(dispatchers.main) { charge.percent.drop(1).collect { outside.keepPercent(it) } }
         scope.launch(dispatchers.main) { state.map { it.phase }.distinctUntilChanged().collect { phase(it) } }
     }
@@ -151,6 +164,7 @@ internal class ElectricDrive(
 
     private fun reset() {
         dropMeter()
+        givenUp.clear()
         built = null
         if (detouring) outside.setStop(false)
         if (shown.value.target != null) outside.show(state.value.route, null)
@@ -180,6 +194,8 @@ internal class ElectricDrive(
         // The charge counted so far goes on into the new meter.
         val soFar = shown.value.live?.nowPercent
         built = wanted
+        // Who waits for the way to a charger still does.
+        val goesOn = shown.value.asking
         dropMeter()
         counts = !state.value.demo
         shown.update { it.copy(asking = false) }
@@ -195,7 +211,9 @@ internal class ElectricDrive(
                 val from = soFar?.let { battery.copy(nowPercent = it) } ?: battery
                 val ground = charge.ground(route.line)
                 meter = withContext(dispatchers.compute) { meterOf(route.line, from, car.needs(), ground) }
+                leaveOutGivenUp()
                 if (ground.answer == null) tellMeter()
+                if (goesOn && shown.value.target == null) go()
             }
     }
 
@@ -204,11 +222,33 @@ internal class ElectricDrive(
         val asked = meter ?: return
         val ui = state.value
         val answer = ui.route?.let { charge.answers.value?.of(it.line) } ?: return
-        val live = withContext(dispatchers.compute) { asked.chargers(answer, ui.preferences.electricCar.needs()) }
+        val live = live(asked, answer, ui.preferences.electricCar.needs())
         if (live != null && asked === meter && state.value.phase == Phase.Driving) publish(live)
     }
 
+    /** The charge with these chargers known. Asked again when it was told of meanwhile, as set right by the driver. */
+    private suspend fun live(
+        asked: TripMeter,
+        answer: ByteArray,
+        needs: ChargerNeeds,
+    ): LiveCharge? {
+        var warn = false
+        while (true) {
+            val before = tellings
+            val found = withContext(dispatchers.compute) { asked.chargers(answer, needs) } ?: return null
+            // The meter warns once.
+            warn = warn || found.warn
+            if (before == tellings || asked !== meter) return found.copy(warn = warn)
+        }
+    }
+
+    private fun leaveOutGivenUp() {
+        val told = givenUp.mapNotNull { meter?.giveUp(it) }
+        told.lastOrNull()?.let { last -> publish(last.copy(warn = told.any { it.warn })) }
+    }
+
     private fun publish(live: LiveCharge) {
+        tellings++
         shown.update { it.copy(live = live) }
         if (counts) charge.percent.value = live.nowPercent.roundToInt()
         if (live.warn) outside.say()
@@ -234,7 +274,7 @@ internal class ElectricDrive(
                         .needs()
                 val answer = charge.answers.value?.of(route.line) ?: charge.chargers(route.line)
                 val asked = meter
-                val live = answer?.let { bytes -> withContext(dispatchers.compute) { asked?.chargers(bytes, needs) } }
+                val live = if (answer == null || asked == null) null else live(asked, answer, needs)
                 shown.update { it.copy(asking = false, failed = live == null) }
                 // The drive ended, or another route came, while the answer was on its way.
                 if (live == null || asked !== meter) return@launch
@@ -258,6 +298,7 @@ internal class ElectricDrive(
         val route = state.value.route ?: return
         val target = shown.value.target ?: return
         val live = meter?.giveUp(target.position) ?: return
+        givenUp += target.position
         publish(live)
         val next = live.next?.place
         if (next != null) {

@@ -7,6 +7,7 @@ import app.drawnway.core.LiveCharge
 import app.drawnway.core.NearbyKind
 import app.drawnway.core.NearbyPlace
 import app.drawnway.core.Point
+import app.drawnway.core.RouteHeights
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -43,7 +44,10 @@ class ElectricDriveTest {
             return live()
         }
 
-        override fun correct(percent: Double): LiveCharge = live()
+        override fun correct(percent: Double): LiveCharge {
+            this.percent = percent
+            return live()
+        }
 
         override fun chargers(
             answer: ByteArray,
@@ -55,6 +59,7 @@ class ElectricDriveTest {
         }
 
         override fun giveUp(at: Point): LiveCharge {
+            log += "give up"
             next = null
             return live()
         }
@@ -131,7 +136,12 @@ class ElectricDriveTest {
         val asked = mutableListOf<String>()
         val state = MutableStateFlow(driving(demo))
         val drive = MutableStateFlow<DriveState?>(null)
-        val charge = ChargeActions(service = { byteArrayOf(1) }, startPercent = 40)
+        val charge =
+            ChargeActions(
+                service = { byteArrayOf(1) },
+                heights = KeptHeights { RouteHeights(emptyList(), 0.0, 0.0) },
+                startPercent = 40,
+            )
         val kept = mutableListOf<Int>()
         var waysAsked = 0
         val told = mutableListOf<String>()
@@ -257,6 +267,65 @@ class ElectricDriveTest {
             later.run()
 
             assertEquals(listOf("close"), trip.asked)
+        }
+
+    /** Hills counted on the way make another meter, which knows nothing of what the driver said. */
+    @Test
+    fun anotherMeterKeepsTheChargeAndTheChargersGivenUp() =
+        runTest {
+            val place = NearbyPlace("Fast", NearbyKind.CHARGING, Point(0.0, 0.005), 500.0, 40.0, null, null, null)
+            val trip = Trip(demo = false, this, ChargerAhead(place, Point(0.0, 0.005), 30.0))
+            trip.go(this)
+            trip.electric.actions.go()
+            trip.electric.actions.taken()
+            trip.asked.clear()
+
+            trip.charge.heights.ask(
+                trip.state.value.route!!
+                    .line,
+            )
+            testScheduler.runCurrent()
+            trip.drive.value = after(500.0)
+            testScheduler.runCurrent()
+
+            assertEquals(listOf("close", "give up"), trip.asked)
+            assertEquals(
+                37.0,
+                trip.electric.view.value.live
+                    ?.nowPercent,
+            )
+            assertNull(
+                trip.electric.view.value.live
+                    ?.next,
+            )
+        }
+
+    /** The driver says what the car shows while the answer about the chargers is read. */
+    @Test
+    fun anAnswerOnItsWayDoesNotUndoWhatTheDriverSaid() =
+        runTest {
+            val later = Held()
+            val trip = Trip(demo = false, this, compute = later)
+            trip.electric.follow()
+            testScheduler.runCurrent()
+            trip.drive.value = after(0.0)
+            testScheduler.runCurrent()
+            later.run()
+            testScheduler.runCurrent()
+            trip.drive.value = after(100.0)
+            testScheduler.runCurrent()
+
+            trip.electric.actions.go()
+            testScheduler.runCurrent()
+            // Read by now, and not told yet.
+            later.run()
+            trip.electric.actions.set(20)
+            testScheduler.runCurrent()
+            later.run()
+            testScheduler.runCurrent()
+
+            assertEquals(20, trip.charge.percent.value)
+            assertFalse(trip.electric.view.value.asking)
         }
 
     @Test

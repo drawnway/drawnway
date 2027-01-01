@@ -71,13 +71,14 @@ internal class FloodFinder(
     private val files: TileFiles,
     private val preferences: () -> Preferences,
     private val compute: CoroutineDispatcher,
+    private val notRead: (CoreException) -> Unit = { Log.w(TAG, "What floods on a way cannot be read (${it.javaClass.simpleName})") },
 ) {
     /** For each of [ways], all between the same places. Null when it is not known. */
     suspend fun on(ways: List<FloodWay>): List<WayFloods>? =
         try {
             if (preferences().onlineLookups) ways.firstOrNull()?.let { found(it, ways) } else null
         } catch (e: CoreException) {
-            Log.w(TAG, "What floods on a way cannot be read (${e.javaClass.simpleName})")
+            notRead(e)
             null
         }
 
@@ -129,7 +130,12 @@ internal class FloodFinder(
         val tiles = withContext(compute) { ways.zip(wet).flatMap { (way, parts) -> floodTiles(way.line, parts) }.distinct() }
         if (tiles.isEmpty()) return ways.map { Floods(emptyList(), 0.0, emptyList(), emptyList(), emptyList()) }
         val found = files.of(tiles, ask = true)?.files ?: return null
-        return withContext(compute) { ways.zip(wet) { way, parts -> floodsAlong(found, way.line, parts) } }
+        return try {
+            withContext(compute) { ways.zip(wet) { way, parts -> floodsAlong(found, way.line, parts) } }
+        } catch (e: CoreException) {
+            files.forget(tiles)
+            throw e
+        }
     }
 }
 

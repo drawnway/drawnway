@@ -162,7 +162,10 @@ struct MoreWays: Sendable {
     /// The same trip, its request `written` anew. Nothing when there is nothing new to ask, or no answer.
     /// Another way through what the driver avoids would be no better, and only its file is told of.
     private func again(_ written: (String) -> String?) async throws -> (clear: [Counted], files: [Data])? {
-        guard let body = written(request), let answer = try await unlessFailed({ try await service.route(body) }),
+        guard let body = written(request),
+            let answer = try await unlessFailed({
+                try await InForce(entries: entries).route(body, rounds: 2, by: service)
+            }),
             let choices = try? roadChoices(
                 answer: answer, name: name, stops: stops, streets: streets, options: options,
                 refused: entries.partsOfStreets)

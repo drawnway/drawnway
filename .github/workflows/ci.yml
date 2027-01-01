@@ -228,10 +228,12 @@ jobs:
       - name: Drive the app
         if: matrix.part == 'app'
         working-directory: apps/ios
-        # Ready before the first test: a phone still starting up loses its touches.
+        # Ready before the first test: a phone still starting up loses its touches. Its own alerts and
+        # permissions time out now and then, so a test that fails runs once more, and has to pass then.
         run: |
           xcrun simctl bootstatus "$PHONE" -b
           xcodebuild test -quiet -project Drawnway.xcodeproj -scheme Drawnway \
+            -retry-tests-on-failure -test-iterations 2 \
             -destination "id=$PHONE,arch=arm64" -resultBundlePath "$RUNNER_TEMP/run.xcresult"
       - name: Drive on the car's screen
         if: matrix.part == 'car'

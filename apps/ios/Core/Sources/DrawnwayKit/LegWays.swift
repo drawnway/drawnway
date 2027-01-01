@@ -88,7 +88,7 @@ extension Planner {
             let request = try roadLegWaysRequest(
                 from: leg.from, to: leg.to, options: options,
                 avoided: spotsToAvoid(own: [], kept: held.spots, way: way), streets: held.streets(near: way))
-            let answer = try await service.route(held.off(request))
+            let answer = try await held.route(held.off(request), by: service)
             let found = try await Task.detached { try roadLegWays(answer: answer) }.value
             return found.map { LegWays.Way(line: $0.line, seconds: $0.timeS) }
         } catch let trouble as RoadProblem {

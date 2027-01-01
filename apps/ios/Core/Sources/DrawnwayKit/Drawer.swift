@@ -454,7 +454,9 @@ extension Planner {
                 from: from, to: to, options: options,
                 avoided: keepsOff ? spotsToAvoid(own: [], kept: held.spots, way: way) : [],
                 streets: keepsOff ? held.streets(near: way) : [], onto: onto)
-            let answer = try await service.route(keepsOff ? held.off(request) : request)
+            let answer =
+                keepsOff
+                ? try await held.route(held.off(request), by: service) : try await service.route(request)
             let line = try await Task.detached { try roadLeg(answer: answer) }.value
             return line.count > 1 ? .road(line, seconds: roadLegTime(answer: answer)) : .noRoad
         } catch let trouble as RoadProblem {

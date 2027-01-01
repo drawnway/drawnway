@@ -88,7 +88,7 @@ internal fun legWays(
             val avoided = spotsToAvoid(emptyList(), refused.spots().map { it.point }, way)
             val away = streetsNear(refused.wholeStreets(), emptyList(), way)
             val request = roadLegWaysRequest(leg.from, leg.to, now.preferences.routeOptions, avoided, away)
-            val answer = service.route(offRefused.off(request))
+            val answer = offRefused.route(offRefused.off(request)) { service.route(it) }
             val found = withContext(compute) { answer.bytes?.let { roadLegWays(it.direct()) } }
             // No way around what is refused is an answer too.
             found.orEmpty().map { SolvedLeg(it.line, it.timeS) }.takeIf { found != null || answer.problem.isAnswer() }

@@ -210,7 +210,7 @@ final class Planner {
             asked = request
             let answer: Data
             do {
-                answer = try await service.route(request, bestOrder: bestOrder)
+                answer = try await held.route(request, bestOrder: bestOrder, by: service)
             } catch let trouble as RoadProblem
                 where best == nil && (trouble == .noWay || trouble == .noRoad)
             {

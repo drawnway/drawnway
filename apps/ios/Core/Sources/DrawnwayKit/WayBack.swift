@@ -160,9 +160,10 @@ final class WayBack {
     }
 
     /// The line itself can run along a street the driver avoids, or they stand on one: then the way is through it.
+    /// One more question at most keeps it off a spot: the driver is off the line meanwhile.
     private func firstAnswer(_ body: String) async throws -> Data {
         do {
-            return try await service.route(body)
+            return try await InForce(entries: avoided()).route(body, rounds: 2, by: service)
         } catch let trouble as RoadProblem where trouble == .noWay || trouble == .noRoad {
             guard let through = request(past: nil, through: true), through != body else { throw trouble }
             return try await service.route(through)

@@ -336,7 +336,7 @@ internal fun roadLegs(
         val avoided = spotsToAvoid(emptyList(), refused.spots().map { it.point }, way)
         val away = streetsNear(refused.wholeStreets(), emptyList(), way)
         val request = roadLegRequest(leg.from, leg.to, now.preferences.routeOptions, avoided, away, leg.onto)
-        val answer = service.route(if (keepOff) offRefused.off(request) else request)
+        val answer = if (keepOff) offRefused.route(offRefused.off(request)) { service.route(it) } else service.route(request)
         if (answer.bytes == null && !answer.problem.isAnswer()) return@ask SolvedLeg.NoAnswer
         answer.bytes
             ?.let { bytes -> withContext(compute) { SolvedLeg(roadLeg(bytes.direct()), roadLegTime(bytes.direct())) } }

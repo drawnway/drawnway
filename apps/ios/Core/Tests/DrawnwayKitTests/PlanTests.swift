@@ -7,7 +7,9 @@ import os
 
 /// A town with a High Street straight to the museum, and a way around it.
 actor Town {
-    enum Roads { case aroundWhenTold, aroundWhenToldTwice, onlyHighStreet, closedWhenTold, none, twoStreets }
+    enum Roads {
+        case aroundWhenTold, aroundWhenToldTwice, onlyHighStreet, closedWhenTold, none, twoStreets, twoCarriageways
+    }
 
     private(set) var routes: [(path: String, body: String)] = []
     private let roads: Roads
@@ -25,6 +27,9 @@ actor Town {
         let noWay = (Data(#"{"error_code":442}"#.utf8), 400)
         switch roads {
         case .none: return noWay
+        // Only a point on the far carriageway closes it, and then there is the way around.
+        case .twoCarriageways:
+            return (Data((body.contains("2.350200") || body.contains("2.3502}") ? Self.around : Self.far).utf8), 200)
         case .twoStreets: return (Data(Self.both.utf8), 200)
         case .closedWhenTold: return told ? noWay : (Data(Self.straight.utf8), 200)
         case .onlyHighStreet: return (Data(Self.straight.utf8), 200)
@@ -42,6 +47,9 @@ actor Town {
     private static let straight = trip([(48.85, 2.35), (48.87, 2.35)], on: "High Street", time: 300)
     private static let around = trip(
         [(48.85, 2.35), (48.85, 2.36), (48.87, 2.36), (48.87, 2.35)], on: "Side Street", time: 420)
+
+    /// The High Street some 15 m to the east, where the cars that go north drive.
+    private static let far = trip([(48.85, 2.3502), (48.87, 2.3502)], on: "High Street", time: 300)
 
     /// The plain way is the High Street, and the service offers a street beside it first.
     private static let both =
@@ -307,6 +315,16 @@ struct PlanTests {
         await model.routes(to: museum)
         #expect(await town.last.contains("48.86"))
         #expect(model.route?.info.geometry.count == 4)
+    }
+
+    @Test func aSpotOnAnAvenueIsKeptOffOnBothCarriageways() async throws {
+        let town = Town(.twoCarriageways)
+        let model = try model(town.service)
+        await model.avoid(spot: Point(lat: 48.86, lng: 2.35))
+        await model.routes(to: museum)
+        #expect(await town.routes.count == 2)
+        #expect(model.route?.info.geometry.count == 4)
+        #expect(model.planner.way?.avoidedPlaces == [])
     }
 
     // MARK: Stops

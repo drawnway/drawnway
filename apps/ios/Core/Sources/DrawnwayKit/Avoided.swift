@@ -176,6 +176,35 @@ struct InForce {
         entries.isEmpty ? request : (try? keepOffRefused(body: request, refused: entries)) ?? request
     }
 
+    /// The answer to a request kept off the list, asked again while a route goes past a spot on a road that
+    /// is still open: the service closes only the road nearest a spot, and an avenue has two. A question
+    /// that gives no way does not take the place of an answer that has one. `rounds` is the most
+    /// requests one question makes for that.
+    func route(
+        _ request: String, bestOrder: Bool = false, rounds: Int = 3, by service: RoadService
+    ) async throws -> Data {
+        var request = request
+        var answer = try await service.route(request, bestOrder: bestOrder)
+        let spots = entries.filter { if case .spot = $0.place { true } else { false } }
+        guard !spots.isEmpty else { return answer }
+        for _ in 1..<rounds {
+            let (asked, given) = (request, answer)
+            let closer = await Task.detached {
+                try? keepOffPassed(body: asked, answer: given, refused: spots)
+            }.value
+            guard let closer else { break }
+            request = closer
+            do {
+                answer = try await service.route(request, bestOrder: bestOrder)
+            } catch {
+                // What the driver did next ends it. Otherwise the way there is stands, and says what it enters.
+                try Task.checkCancellation()
+                break
+            }
+        }
+        return answer
+    }
+
     var spots: [Point] { entries.compactMap { if case .spot(let point) = $0.place { point } else { nil } } }
 
     var areas: [[Point]] { entries.compactMap { if case .area(let corners) = $0.place { corners } else { nil } } }

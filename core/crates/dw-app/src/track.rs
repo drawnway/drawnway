@@ -149,19 +149,24 @@ impl DrivenTrack {
         if self.apart {
             self.apart = false;
             let seen = std::mem::take(&mut self.points);
-            // A position alone is no stretch.
-            if seen.len() >= 2 {
-                self.earlier.push(seen);
-            }
-            if self.earlier.len() >= MAX_PARTS {
-                self.seen = Seen::Hardly;
-                self.leave_shortest_out();
-            }
+            self.keep_earlier(seen);
         }
         if self.points.len() >= MAX_POINTS {
             self.reduce();
         }
         self.points.push(position);
+    }
+
+    /// Puts a stretch with those before the one under way.
+    fn keep_earlier(&mut self, seen: Vec<LatLng>) {
+        // A position alone is no stretch.
+        if seen.len() >= 2 {
+            self.earlier.push(seen);
+        }
+        if self.earlier.len() >= MAX_PARTS {
+            self.seen = Seen::Hardly;
+            self.leave_shortest_out();
+        }
     }
 
     /// Leaves out the shortest of the stretches before this one. The first stays, since the trip
@@ -179,8 +184,8 @@ impl DrivenTrack {
 
     /// Makes room in a full track by taking out the positions that add nothing to its shape,
     /// so the bends stay where they were driven. Each time it fills again more is allowed to
-    /// go, up to [`WIDEST_TOLERANCE_M`] over the whole trip. A way that is still full then is
-    /// given up: what would be left of it is not the way driven.
+    /// go, up to [`WIDEST_TOLERANCE_M`] over the whole trip. A way that is still full then is no
+    /// route to offer. What was seen of it stays as a stretch, and another goes on from its end.
     fn reduce(&mut self) {
         while self.tolerance_m <= WIDEST_TOLERANCE_M {
             let tolerance = Meters::new(self.tolerance_m);
@@ -201,8 +206,10 @@ impl DrivenTrack {
                 return;
             }
         }
+        let last = self.points.last().copied();
+        let full = std::mem::replace(&mut self.points, last.into_iter().collect());
+        self.keep_earlier(full);
         self.seen = Seen::Hardly;
-        self.points.truncate(MAX_POINTS / 2);
     }
 
     /// Whether the positions kept make a way that can be followed again: all of it seen, and
@@ -393,6 +400,14 @@ mod tests {
         );
         assert_eq!(track.seen, Seen::Hardly);
         assert_eq!(track.to_gpx(), None);
+        // All that was driven is still there, in two stretches that meet.
+        let seen = track.stretches();
+        let [full, rest] = seen.as_slice() else {
+            panic!("{}", seen.len());
+        };
+        assert_eq!(full.len(), MAX_POINTS);
+        assert_eq!(full.last(), rest.first());
+        assert_eq!(rest.len(), 2);
 
         // The widest is for the whole trip: a track that used it up is not reduced again.
         let mut straight = driven_north(1_000, 10);

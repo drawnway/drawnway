@@ -2,6 +2,7 @@ package app.drawnway
 
 import app.drawnway.core.OwnAlert
 import app.drawnway.core.OwnAlertKind
+import app.drawnway.core.Plug
 import app.drawnway.core.Point
 import app.drawnway.core.ProblemKind
 import org.junit.Assert.assertArrayEquals
@@ -134,6 +135,35 @@ class BackupTest {
         assertEquals(mapOf(PlaceMark.Work to "b2"), restoredMarks(emptyMap(), listOf(clash, farm), item))
         // A marked place that did not fit is no mark.
         assertEquals(mapOf(PlaceMark.Work to "b2"), restoredMarks(emptyMap(), listOf(farm), item))
+    }
+
+    @Test
+    fun aBackupOfTheIphoneIsReadWhole() {
+        val items = items(checkNotNull(javaClass.getResourceAsStream("/iphone-backup.zip")).use { it.readBytes() })
+        val settings = preferencesOf((items[0] as BackupItem.Settings).values)
+        assertEquals(UnitSystem.Imperial, settings.units)
+        assertEquals(ThemeChoice.Dark, settings.theme)
+        assertEquals(TalkLevel.AlertsOnly, settings.talk)
+        assertEquals(WayBackChoice.Ask, settings.wayBack)
+        assertEquals(LightDetour.Long, settings.lightDetour)
+        assertEquals(20, settings.speedMarginPercent)
+        assertEquals(90, settings.speedAlertKph)
+        assertEquals(false, settings.cameraAlerts)
+        assertEquals(850_000L, settings.tripCostPerKmMicros)
+        assertEquals(1, settings.ownTolls.size)
+        assertEquals(setOf(Plug.CCS2, Plug.GB_AC), settings.electricCar.plugs)
+        assertEquals(mapOf(BatteryMeasure.Capacity to 60.0, BatteryMeasure.Consumption to 16.5, BatteryMeasure.Power to 120.0), settings.electricCar.measures)
+        val places = items.filterIsInstance<BackupItem.Places>().single()
+        assertEquals(listOf("Tower", "Gate"), places.places.map(PlacePin::name))
+        assertEquals(places.places.first().id, places.marks[PlaceMark.Home])
+        val trips = items.filterIsInstance<BackupItem.Trips>().single().trips
+        assertEquals(listOf(12_500.0, 800.0), trips.map(TripEntry::distanceM))
+        assertEquals(listOf(850_000L, null), trips.map(TripEntry::costPerKmMicros))
+        val routes = items.filterIsInstance<BackupItem.Route>()
+        assertEquals(listOf("North" to null, "South" to InFolder("Coast", 2)), routes.map { it.name to it.folder })
+        val plans = items.filterIsInstance<BackupItem.Plans>().single().plans
+        assertEquals(setOf("To the gate" to null, "South" to "1"), plans.map { it.title to it.routeId }.toSet())
+        assertEquals(1, items.filterIsInstance<BackupItem.Refused>().size)
     }
 
     @Test

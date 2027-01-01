@@ -14,6 +14,7 @@ publish = false
 # Benchmarks only. Plots and the parallel runner are left out: fewer crates to trust.
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 dw-app = { path = "crates/dw-app" }
+dw-backup = { path = "crates/dw-backup" }
 dw-geo = { path = "crates/dw-geo" }
 dw-nav = { path = "crates/dw-nav" }
 dw-route = { path = "crates/dw-route" }

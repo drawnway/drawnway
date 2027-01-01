@@ -35,6 +35,7 @@ uniffi::setup_scaffolding!();
 mod around;
 mod assist;
 mod avoid_street;
+mod backup;
 mod check;
 mod command;
 mod coverage;

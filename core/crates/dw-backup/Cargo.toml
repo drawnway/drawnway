@@ -1,0 +1,18 @@
+[package]
+name = "dw-backup"
+description = "The archive a backup is kept in, the same one on every phone"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Picks the decompression code of `zip`.
+flate2.workspace = true
+thiserror.workspace = true
+zip.workspace = true
+
+[lints]
+workspace = true

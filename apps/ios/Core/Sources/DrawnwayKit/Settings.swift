@@ -260,7 +260,7 @@ public final class Settings {
     var wantsRoads: Bool { lookups == true }
 
     static let firstAlert = 80
-    private static let alertSpeeds = 20...200
+    static let alertSpeeds = 20...200
     var speedIsHeard: Bool { speedSound && !muted }
     var warnsOfSpeed: Bool { speedAlert != nil || (roadLimits && signWarning) }
 

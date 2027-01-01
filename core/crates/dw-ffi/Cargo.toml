@@ -14,6 +14,7 @@ crate-type = ["lib", "cdylib"]
 
 [dependencies]
 dw-app.workspace = true
+dw-backup.workspace = true
 dw-geo.workspace = true
 dw-nav.workspace = true
 dw-route.workspace = true

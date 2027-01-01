@@ -25,6 +25,6 @@ let package = Package(
             ]
         ),
         .testTarget(name: "DrawnwayCoreTests", dependencies: ["DrawnwayCore"]),
-        .testTarget(name: "DrawnwayKitTests", dependencies: ["DrawnwayKit"]),
+        .testTarget(name: "DrawnwayKitTests", dependencies: ["DrawnwayKit"], resources: [.copy("Files")]),
     ]
 )

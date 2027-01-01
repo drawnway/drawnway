@@ -237,8 +237,17 @@ jobs:
         run: |
           xcodebuild build -quiet -project Drawnway.xcodeproj -scheme Drawnway -configuration Debug \
             -destination "id=$PHONE,arch=arm64" -derivedDataPath "$RUNNER_TEMP/car"
-          tools/car_screens.sh "$PHONE" "$RUNNER_TEMP/car/Build/Products/Debug-iphonesimulator/Drawnway.app" \
-            "$RUNNER_TEMP/pictures"
+          drive() {
+            tools/car_screens.sh "$PHONE" "$RUNNER_TEMP/car/Build/Products/Debug-iphonesimulator/Drawnway.app" \
+              "$RUNNER_TEMP/pictures"
+          }
+          drive && exit 0 || status=$?
+          # The simulator stops now and then, its own clock too. Only then is it started afresh, once.
+          [[ $status -eq 75 ]] || exit "$status"
+          killall Simulator || true
+          xcrun simctl shutdown "$PHONE" || true
+          xcrun simctl erase "$PHONE"
+          drive
       - name: Say what ran
         # A run with no test in it passes too, so the tests are counted.
         if: ${{ !cancelled() && matrix.part != 'car' }}

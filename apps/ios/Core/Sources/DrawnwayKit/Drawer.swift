@@ -65,15 +65,18 @@ final class Drawer: Identifiable {
     let incomplete: Bool
 
     @ObservationIgnored private let ask: (LegRequest) async -> LegAnswer
+    @ObservationIgnored private let others: (LegRequest) async -> [LegWays.Way]?
     @ObservationIgnored private let keep: (Draft?) async -> Void
     @ObservationIgnored private let draftAfter: Duration
     @ObservationIgnored private var solving: Task<Void, Never>?
     @ObservationIgnored private var drafting: Task<Void, Never>?
+    @ObservationIgnored private var comparing: Task<Void, Never>?
     @ObservationIgnored private var ended = false
 
     init(
         _ drawing: Drawing = Drawing(), source: Source? = nil, name: String = "", restored: Bool = false,
         incomplete: Bool = false, draftAfter: Duration, ask: @escaping (LegRequest) async -> LegAnswer,
+        others: @escaping (LegRequest) async -> [LegWays.Way]?,
         keep: @escaping (Draft?) async -> Void
     ) {
         self.drawing = drawing
@@ -84,6 +87,7 @@ final class Drawer: Identifiable {
         self.incomplete = incomplete
         self.draftAfter = draftAfter
         self.ask = ask
+        self.others = others
         self.keep = keep
         solve()
     }
@@ -134,6 +138,18 @@ final class Drawer: Identifiable {
         }
     }
 
+    /// Looks for the ways to drive the leg that starts at a point.
+    func compareWays(at index: Int) {
+        guard !saving, !ended, let leg = drawing.askWays(at: index) else { return }
+        comparing?.cancel()
+        comparing = Task {
+            let found = await others(leg)
+            if !Task.isCancelled { drawing.take(found, for: leg.id) }
+        }
+    }
+
+    func compared() async { await comparing?.value }
+
     /// Ends when every leg has its answer.
     func solved() async { await solving?.value }
 
@@ -142,6 +158,7 @@ final class Drawer: Identifiable {
         ended = true
         solving?.cancel()
         drafting?.cancel()
+        comparing?.cancel()
         await drafting?.value
     }
 
@@ -379,6 +396,7 @@ extension DriveModel {
         Drawer(
             drawing, source: source, name: name, restored: restored, incomplete: incomplete, draftAfter: second * 0.7,
             ask: { [planner, settings] in await planner.leg($0, options: settings.routeOptions) },
+            others: { [planner, settings] in await planner.ways(of: $0, options: settings.routeOptions) },
             keep: { [shelf] draft in
                 guard let draft else { return await shelf.forgetDraft() }
                 do {

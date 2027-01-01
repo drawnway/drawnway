@@ -108,6 +108,12 @@ struct SettingsSheet: View {
                 }
                 Section { NavigationLink(L("trips")) { TripsPage(model: model) } }
                 Section(L("about")) {
+                    NavigationLink(L("howto_how")) {
+                        HowToPage {
+                            dismiss()
+                            toured(.sample)
+                        }
+                    }
                     Button(L("howto_tour")) { tours = true }
                     NavigationLink(L("terms_heading")) { LegalPage(text: .terms) }
                     NavigationLink(L("privacy_heading")) { LegalPage(text: .privacy) }

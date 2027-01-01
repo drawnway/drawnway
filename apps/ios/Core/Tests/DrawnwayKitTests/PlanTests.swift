@@ -145,6 +145,16 @@ struct PlanTests {
         #expect(await town.routes.count <= 3)
     }
 
+    /// The router keeps off some points of it, and can use the rest.
+    @Test(arguments: ["High Street", nil])
+    func thePartOfAStreetARouteUsesIsTold(_ name: String?) async throws {
+        let model = try model(Town(.onlyHighStreet).service)
+        let part = [Point(lat: 48.858, lng: 2.35), Point(lat: 48.862, lng: 2.35)]
+        try model.avoided.add(.street(points: [], stretch: part, oneWay: false), name: name)
+        await model.routes(to: museum)
+        #expect(model.planner.way?.enters == [name ?? L("avoided_unnamed_street")])
+    }
+
     @Test(arguments: [(Town.Roads.closedWhenTold, "error_no_road_around"), (.none, "error_no_road")])
     func theListIsBlamedOnlyWhenItIsToBlame(_ roads: Town.Roads, _ text: String) async throws {
         let model = try model(Town(roads).service)

@@ -92,6 +92,21 @@ struct DrawPanel: View {
                     choice(
                         L(leg.locked ? "plan_unlock" : "plan_lock"), leg.locked ? "lock.open" : "lock", !leg.isWaiting
                     ) { $0.toggleLock(index) }
+                    if drawing.hasRoad(at: index), drawing.ways(at: index) == nil {
+                        Button {
+                            drawer.compareWays(at: index)
+                        } label: {
+                            Label(L("draw_ways"), systemImage: "arrow.triangle.branch").font(.subheadline)
+                                .frame(minHeight: 44)
+                        }
+                    }
+                }
+            }
+            if let ways = drawing.ways(at: index) {
+                LegWayRows(offered: ways, units: model.settings.units) {
+                    drawer.compareWays(at: index)
+                } pick: { choice in
+                    drawer.edit { $0.takeWay(choice, at: index) }
                 }
             }
         }

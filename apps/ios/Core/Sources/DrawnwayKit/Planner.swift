@@ -177,11 +177,12 @@ final class Planner {
             let along = streets
             let choices = try await Task.detached {
                 try roadChoices(
-                    answer: answer, name: name, stops: ordered.map(Self.place), streets: along, options: options)
+                    answer: answer, name: name, stops: ordered.map(Self.place), streets: along, options: options,
+                    refused: entries.partsOfStreets)
             }.value
             var routes: [Counted] = []
             for choice in choices {
-                routes.append(Counted(choice: choice, enters: await Avoided.entered(by: choice.line, of: entries)))
+                routes.append(Counted(choice: choice, enters: await Avoided.entered(by: choice, of: entries)))
             }
             return (Self.inOrder(routes, options), ordered)
         }

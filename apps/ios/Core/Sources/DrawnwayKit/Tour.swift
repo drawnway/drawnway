@@ -315,7 +315,7 @@ private struct WhyStage: View {
 }
 
 /// The pictures of the other steps.
-private struct TourPicture: View {
+struct TourPicture: View {
     private static let size = CGSize(width: 200, height: 140)
     /// The part of the play in which the line is drawn. The vehicle follows it in the rest.
     private static let drawnBy = 0.45

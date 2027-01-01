@@ -142,6 +142,15 @@ struct DrawingTests {
         #expect(drawing.trace.spots.map(\.stop) == [false] + Array(repeating: true, count: 8) + [false, false])
     }
 
+    @Test func aRouteBegunFromElsewhereKeepsTheStopsOfBefore() {
+        var drawing = Drawing()
+        for index in 0..<10 { drawing.add(at(48.85 + Double(index) * 0.001)) }
+        for index in 0...8 { drawing.toggleStop(index) }
+        drawing.leave(from: Spot(at: at(48.84)), joining: nil)
+        // The old start is the one that is a stop no more.
+        #expect(drawing.trace.spots.map(\.stop) == [false, false] + Array(repeating: true, count: 8) + [false])
+    }
+
     @Test func stepsGoRoundThePoints() {
         var drawing = drawn
         drawing.selectNext(by: -1)
@@ -317,6 +326,39 @@ struct DrawerTests {
         back.edit { $0.askAgain() }
         await back.solved()
         #expect(!back.drawing.unanswered && back.drawing.whole)
+    }
+
+    @Test func aLegIsRunAlongAnotherOfItsWays() async throws {
+        let drawer = try await draw(try model())
+        let straight = drawer.drawing.trace
+        drawer.compareWays(at: 0)
+        #expect(drawer.drawing.ways(at: 0)?.found == .asking)
+        await drawer.compared()
+        let offered = try #require(drawer.drawing.ways(at: 0))
+        guard case .ways(let ways) = offered.found else { throw CancellationError() }
+        #expect(ways.count == 2 && offered.chosen == 0)
+        drawer.edit { $0.takeWay(1, at: 0) }
+        #expect(drawer.drawing.trace.line == ways[1].line && drawer.lengthM > straight.lengthM + 500)
+        // They are still offered, to compare them.
+        #expect(drawer.drawing.ways(at: 0)?.chosen == 1)
+        drawer.edit { $0.undo() }
+        #expect(drawer.drawing.trace == straight && drawer.drawing.ways(at: 0) == nil)
+        drawer.edit { $0.toggleLock(0) }
+        #expect(!drawer.drawing.hasRoad(at: 0))
+    }
+
+    @Test func aLegWithNoOtherWayIsNotOneNobodyAnsweredFor() async throws {
+        let services = Services()
+        let drawer = try await draw(try model(services.service))
+        await services.before { _ in throw URLError(.notConnectedToInternet) }
+        drawer.compareWays(at: 0)
+        await drawer.compared()
+        #expect(drawer.drawing.ways(at: 0)?.found == .nobody)
+        await services.before(nil)
+        await services.send(Services.elsewhere)
+        drawer.compareWays(at: 0)
+        await drawer.compared()
+        #expect(drawer.drawing.ways(at: 0)?.found == .ways([]))
     }
 
     @Test func aDrawingTakenBackDoesNotComeBack() async throws {

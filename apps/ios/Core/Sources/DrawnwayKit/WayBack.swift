@@ -177,12 +177,19 @@ final class WayBack {
         let streets = off().streets
         let read = try? await Task.detached {
             let choices = try? roadChoices(
-                answer: answer, name: "", stops: [], streets: streets, options: Planner.plain)
-            return (try roadLeg(answer: answer), choices?.first?.stillAlong.map(\.street) ?? [])
+                answer: answer, name: "", stops: [], streets: streets, options: Planner.plain,
+                refused: entries.partsOfStreets)
+            return (try roadLeg(answer: answer), choices?.first)
         }.value
-        guard let (path, along) = read else { return [] }
+        guard let (path, choice) = read else { return [] }
+        let found =
+            if let choice {
+                choice.stillAlong.map(\.street) + (await Avoided.entered(by: choice, of: entries))
+            } else {
+                await Avoided.entered(by: path, of: entries)
+            }
         var names: [String] = []
-        for name in along + (await Avoided.entered(by: path, of: entries)) where !names.contains(name) {
+        for name in found where !names.contains(name) {
             names.append(name)
         }
         return names
@@ -190,12 +197,11 @@ final class WayBack {
 
     /// What to ask with. Nothing when the driver is not off a route.
     private func request(past: Double?, through: Bool = false) -> String? {
+        // A street with no point keeps nothing off. It asks for the names of the roads, by which it is told.
+        func named(_ name: String) -> AvoidedStreet { AvoidedStreet(name: name, points: [], missed: []) }
         var off = off()
-        if through {
-            // A street with no point keeps nothing off. It asks for the names, by which it is told.
-            off = KeptOff(
-                points: [], streets: off.streets.map { AvoidedStreet(name: $0.name, points: [], missed: []) })
-        }
+        if through { off = KeptOff(points: [], streets: off.streets.map { named($0.name) }) }
+        off.streets += avoided().partsOfStreets.compactMap(\.name).map(named)
         let request = try? core.wayBackRequest(options: options(), off: off, pastM: past)
         return through ? request : request.map(keepOff)
     }

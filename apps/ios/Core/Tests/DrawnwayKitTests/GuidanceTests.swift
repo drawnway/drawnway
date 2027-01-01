@@ -171,8 +171,14 @@ struct GuidanceTests {
 
     /// A street is told by its name. The service has no way that keeps off the first point, so it is asked again
     /// with nothing to keep off. The second is where the driver stands, which is never kept off.
-    @Test(arguments: [Point(lat: 48.9, lng: 2.4), Point(lat: 48.8509, lng: 2.3530)])
-    func aWayBackAlongAnAvoidedStreetIsTold(_ known: Point) async throws {
+    /// So is a part of one, along which the way back runs in the end.
+    @Test(arguments: [
+        RefusedPlace.street(points: [Point(lat: 48.9, lng: 2.4)], stretch: nil, oneWay: false),
+        .street(points: [Point(lat: 48.8509, lng: 2.3530)], stretch: nil, oneWay: false),
+        .street(
+            points: [], stretch: [Point(lat: 48.8514, lng: 2.3530), Point(lat: 48.8523, lng: 2.3530)], oneWay: false),
+    ])
+    func aWayBackAlongAnAvoidedStreetIsTold(_ place: RefusedPlace) async throws {
         let model = try corner.model(
             positions: positions,
             service: RoadService(between: 0) { request in
@@ -185,11 +191,7 @@ struct GuidanceTests {
                     ? #","maneuvers":[{"street_names":["Side Street"],"begin_shape_index":0,"end_shape_index":1}]"# : ""
                 return (Data(Self.back.replacing("0.4}}]", with: "0.4}\(names)}]").utf8), 200)
             })
-        let street = FoundPlace(
-            name: "Side Street", detail: "", point: known, awayM: nil, isStreet: true,
-            approximate: false)
-        #expect(await model.keepOff(street: street))
-        await model.offerAgain(avoidsMore: true)
+        try model.avoided.add(place, name: "Side Street")
         model.notice = nil
         try await leave(model)
         try await wait(model) { model.drive?.wayBack == true }

@@ -164,11 +164,12 @@ struct MoreWays: Sendable {
     private func again(_ written: (String) -> String?) async throws -> (clear: [Counted], files: [Data])? {
         guard let body = written(request), let answer = try await unlessFailed({ try await service.route(body) }),
             let choices = try? roadChoices(
-                answer: answer, name: name, stops: stops, streets: streets, options: options)
+                answer: answer, name: name, stops: stops, streets: streets, options: options,
+                refused: entries.partsOfStreets)
         else { return nil }
         var clear: [Counted] = []
         for choice in choices where choice.stillAlong.isEmpty {
-            if await Avoided.entered(by: choice.line, of: entries).isEmpty {
+            if await Avoided.entered(by: choice, of: entries).isEmpty {
                 clear.append(Counted(choice: choice, enters: []))
             }
         }

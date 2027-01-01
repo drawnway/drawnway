@@ -135,6 +135,8 @@ struct Drawing: Equatable, Sendable {
     /// The last leg asked for has no road, and is straight.
     private(set) var roadMissed = false
     private var nextLeg = 0
+    /// The ways looked for of one leg.
+    var ways: LegWays?
 
     init() {}
 
@@ -334,7 +336,7 @@ struct Drawing: Equatable, Sendable {
         roadMissed = false
     }
 
-    private mutating func change(select: Int?, _ change: (inout Trace, () -> DrawnLeg) -> Void) {
+    mutating func change(select: Int?, _ change: (inout Trace, () -> DrawnLeg) -> Void) {
         past = (past + [trace]).suffix(Self.mostUndos)
         future = []
         var next = nextLeg
@@ -344,8 +346,13 @@ struct Drawing: Equatable, Sendable {
             return DrawnLeg(id: next, way: way)
         }
         // A marked end that a longer route goes past is a stop on the way like the others.
-        while trace.stopsOnTheWay > Trace.mostStops, let last = trace.spots.dropLast().lastIndex(where: \.stop) {
-            trace.spots[last].stop = false
+        // It is the one to lose its mark: the stops of before stay.
+        if trace.stopsOnTheWay > Trace.mostStops, let before = past.last {
+            let stops = trace.spots.indices.dropFirst().dropLast().filter { trace.spots[$0].stop }
+            let ends = [before.spots.first, before.spots.last]
+            if let extra = stops.last(where: { ends.contains(trace.spots[$0]) }) ?? stops.last {
+                trace.spots[extra].stop = false
+            }
         }
         nextLeg = next
         selected = select

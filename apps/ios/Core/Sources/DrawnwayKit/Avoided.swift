@@ -120,6 +120,13 @@ final class Avoided {
         .map(\.entry)
     }
 
+    /// The names of what a calculated route goes through: spots, areas and parts of streets. The whole streets
+    /// are told by where it is `stillAlong`.
+    nonisolated static func entered(by choice: RoadChoice, of entries: [RefusedEntry]) async -> [String] {
+        let parts = names(of: choice.refusedParts, in: entries)
+        return parts + (await entered(by: choice.line, of: entries)).filter { !parts.contains($0) }
+    }
+
     /// The names of the spots and areas a path goes through. A street needs the names of the roads under it.
     nonisolated static func entered(by path: [Point], of entries: [RefusedEntry]) async -> [String] {
         let here = entries.contains { entry in
@@ -131,8 +138,12 @@ final class Avoided {
             let file = Data("<gpx version=\"1.1\"><trk><trkseg>\(points)</trkseg></trk></gpx>".utf8)
             return try? routeCheckKept(bytes: file, reversed: false, limits: nil, refused: entries).problems
         }.value
+        return names(of: found ?? [], in: entries)
+    }
+
+    private nonisolated static func names(of problems: [RouteProblem], in entries: [RefusedEntry]) -> [String] {
         var names: [String] = []
-        for problem in found ?? [] where problem.refused != nil {
+        for problem in problems where problem.refused != nil {
             let name = entries.first { $0.id == problem.refused }?.name ?? problem.road ?? unnamed(problem.kind)
             if !names.contains(name) { names.append(name) }
         }
@@ -238,4 +249,11 @@ enum AvoidTrouble: Error, Equatable {
 extension Point {
     /// For a place with no name.
     var text: String { String(format: "%.5f, %.5f", locale: Locale(identifier: "en_US_POSIX"), lat, lng) }
+}
+
+extension [RefusedEntry] {
+    /// Those that refuse only a part of a street, which an answer of the router is held against.
+    var partsOfStreets: [RefusedEntry] {
+        filter { if case .street(_, let stretch, _) = $0.place { $0.enabled && stretch != nil } else { false } }
+    }
 }

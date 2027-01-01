@@ -7,6 +7,8 @@ import UniformTypeIdentifiers
 struct TripsPage: View {
     let model: DriveModel
     @State private var clearing = false
+    /// The trip to delete, once the driver says so.
+    @State private var leaving: TripEntry?
 
     private var trips: [TripEntry] { model.trips.trips }
     private var units: Units { model.settings.units }
@@ -25,8 +27,9 @@ struct TripsPage: View {
                             Text(detail(trip)).font(.subheadline).foregroundStyle(.secondary)
                         }
                         .accessibilityElement(children: .combine)
-                        .swipeActions {
-                            Button(L("delete"), role: .destructive) { model.changeTrips { try $0.remove(trip.id) } }
+                        .swipeActions(allowsFullSwipe: false) {
+                            // Not marked as destructive: the row would go before the answer.
+                            Button(L("delete")) { leaving = trip }.tint(Palette.red)
                         }
                     }
                 }
@@ -39,6 +42,21 @@ struct TripsPage: View {
             }
         }
         .navigationTitle(L("trips"))
+        .alert(
+            L("trip_delete_title"),
+            isPresented: .init {
+                leaving != nil
+            } set: {
+                if !$0 { leaving = nil }
+            }
+        ) {
+            if let leaving {
+                Button(L("delete"), role: .destructive) { model.changeTrips { try $0.remove(leaving.id) } }
+            }
+            Button(L("cancel"), role: .cancel) {}
+        } message: {
+            if let leaving { Text("\(leaving.name)\n\(detail(leaving))") }
+        }
         .alert(L("trips_clear_title"), isPresented: $clearing) {
             Button(L("trips_clear"), role: .destructive) { model.changeTrips { try $0.clear() } }
             Button(L("cancel"), role: .cancel) {}
@@ -85,14 +103,33 @@ struct ParkedRow: View {
     let model: DriveModel
 
     var body: some View {
-        HStack {
-            Button {
-                Task { await model.goToParked() }
-            } label: {
-                Label(L("parked_go"), systemImage: "car.fill").frame(minHeight: 44)
+        // With the largest letters one under the other, and no word is broken.
+        ViewThatFits(in: .horizontal) {
+            HStack {
+                go
+                Spacer(minLength: 8)
+                forget
             }
-            Spacer(minLength: 8)
-            Button(L("parked_forget")) { model.changeTrips { try $0.park(at: nil) } }.frame(minHeight: 44)
+            VStack(alignment: .leading) {
+                go
+                forget
+            }
+        }
+    }
+
+    private var go: some View {
+        Button {
+            Task { await model.goToParked() }
+        } label: {
+            Label(L("parked_go"), systemImage: "car.fill").frame(minHeight: 44).contentShape(.rect)
+        }
+    }
+
+    private var forget: some View {
+        Button {
+            model.changeTrips { try $0.park(at: nil) }
+        } label: {
+            Text(L("parked_forget")).frame(minHeight: 44).contentShape(.rect)
         }
     }
 }

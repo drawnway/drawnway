@@ -28,8 +28,8 @@ final class TripLog {
     static let shortestM = 200.0
     /// Driven this far, the car is no longer where it was left.
     static let leftAfterM = 300.0
-    /// A trip that ends this near to the parked car was made to it, and without it.
-    private static let sameSpotM = 60.0
+    /// A trip to a place this near to the parked car was made to it, and without it. The road can end that far off.
+    private static let sameSpotM = 150.0
     private static let summedDays = [7, 30]
 
     private(set) var trips: [TripEntry] = []
@@ -52,21 +52,31 @@ final class TripLog {
 
     /// False when what was kept cannot be read. It is put aside, and not written over.
     func load() -> Bool {
-        if case .read(let spot) = parkedFile.read(as: { try JSONDecoder().decode(Spot.self, from: $0) }) {
-            parked = Point(lat: spot.lat, lng: spot.lng)
+        var whole = true
+        switch parkedFile.read(as: { try JSONDecoder().decode(Spot.self, from: $0) }) {
+        case .read(let spot): parked = Point(lat: spot.lat, lng: spot.lng)
+        case .none: break
+        case .damaged: whole = false
         }
         switch file.read(as: { try JSONDecoder().decode([TripEntry].self, from: $0) }) {
         case .read(let kept): trips = kept
         case .none: break
-        case .damaged: return false
+        case .damaged: whole = false
         }
-        return true
+        return whole
     }
 
     /// A trip ended, on its way to a place, with the car last seen at another.
     func ended(
         _ totals: TripTotals, on name: String, to goal: Point?, lastSeen: Point?, at date: Date = Date()
     ) throws {
+        // First the trip: it does not depend on where the car is.
+        if totals.distanceM >= Self.shortestM {
+            let entry = TripEntry(
+                id: UUID(), endedAt: date, distanceM: totals.distanceM, durationS: totals.durationS,
+                arrived: totals.arrived, name: name)
+            try write(Array(([entry] + trips).prefix(Self.most)))
+        }
         parkHere = nil
         if totals.arrived {
             try park(at: totals.arrivedAt ?? lastSeen)
@@ -78,11 +88,6 @@ final class TripLog {
                 parkHere = lastSeen
             }
         }
-        guard totals.distanceM >= Self.shortestM else { return }
-        let entry = TripEntry(
-            id: UUID(), endedAt: date, distanceM: totals.distanceM, durationS: totals.durationS,
-            arrived: totals.arrived, name: name)
-        try write(Array(([entry] + trips).prefix(Self.most)))
     }
 
     /// Remembers where the car is, or forgets it.
@@ -141,7 +146,7 @@ final class TripLog {
 
     /// A text as one field: quoted, and never read as a formula by a spreadsheet.
     private nonisolated static func field(_ text: String) -> String {
-        let plain = text.first.map { "=+-@\t\r".contains($0) } == true ? "'\(text)" : text
+        let plain = text.unicodeScalars.first.map { "=+-@\t\r".unicodeScalars.contains($0) } == true ? "'\(text)" : text
         return "\"\(plain.replacingOccurrences(of: "\"", with: "\"\""))\""
     }
 }

@@ -53,6 +53,64 @@ struct TripTests {
         #expect(log.parked == there && log.parkHere == nil)
     }
 
+    /// A line that was brought can end at the parked car, and the car still goes along it.
+    @Test func aRouteThatEndsAtTheParkedCarTakesItAway() async throws {
+        let positions = NoPositions()
+        let model = try corner.model(positions: positions)
+        await model.open(file: try corner.file(meters: 1000))
+        let end = try #require(model.route?.info.geometry.last)
+        try model.trips.park(at: end)
+        await model.go()
+        for step in 0...40 {
+            positions.give(
+                Point(lat: 48.85 + Double(step) * 0.0001, lng: 2.35), speedMps: 11, bearingDeg: 0,
+                at: corner.clock.step())
+        }
+        model.stop()
+        #expect(model.trips.parked == nil && model.trips.parkHere != nil)
+    }
+
+    @Test func theWayBackToTheCarLeavesItThere() async throws {
+        let positions = NoPositions()
+        positions.place = here
+        let model = try corner.model(positions: positions, service: Services().service)
+        try model.trips.park(at: there)
+        await model.goToParked()
+        await model.go()
+        #expect(model.driving)
+        for step in 0...40 {
+            positions.give(
+                Point(lat: 48.85 + Double(step) * 0.0001, lng: 2.35), speedMps: 11, bearingDeg: 0,
+                at: corner.clock.step())
+        }
+        model.stop()
+        #expect(model.trips.trips.count == 1)
+        #expect(model.trips.parked == there && model.trips.parkHere == nil)
+    }
+
+    @Test func aTripIsKeptWhenTheParkedPlaceCannotBe() throws {
+        let place = corner.folder.appending(path: "parked.json")
+        // What is in the way can neither be read nor written over.
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: place.appendingPathExtension("damaged"), withIntermediateDirectories: true)
+        let log = TripLog(folder: corner.folder)
+        #expect(!log.load())
+        #expect(throws: (any Error).self) {
+            try log.ended(totals(2000, arrivedAt: there), on: "A", to: nil, lastSeen: nil)
+        }
+        #expect(log.trips.map(\.name) == ["A"])
+    }
+
+    @Test func nothingStaysOfAHistoryThatIsCleared() throws {
+        try FileManager.default.createDirectory(at: corner.folder, withIntermediateDirectories: true)
+        try Data("no".utf8).write(to: corner.folder.appending(path: "trips.json"))
+        let log = TripLog(folder: corner.folder)
+        #expect(!log.load())
+        try log.clear()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: corner.folder.path).isEmpty)
+    }
+
     @Test func aStartByMistakeIsNoTrip() throws {
         let log = log()
         try log.ended(totals(TripLog.shortestM - 1), on: "A", to: there, lastSeen: here)
@@ -78,12 +136,12 @@ struct TripTests {
     @Test func theTableCannotCarryAFormula() throws {
         let trip = TripEntry(
             id: UUID(), endedAt: Date(timeIntervalSince1970: 0), distanceM: 1234, durationS: 90, arrived: true,
-            name: "=SUM(\"A1\")")
+            name: "=\u{301}SUM(\"A1\")")
         let zone = try #require(TimeZone(identifier: "UTC"))
         #expect(
             TripLog.table([trip], in: zone) == """
                 ended,distance_km,duration_min,arrived,route
-                1970-01-01T00:00:00Z,1.23,1.5,yes,"'=SUM(""A1"")"
+                1970-01-01T00:00:00Z,1.23,1.5,yes,"'=\u{301}SUM(""A1"")"
 
                 """)
     }
@@ -119,8 +177,10 @@ struct TripTests {
         let parked = try #require(model.trips.parked)
         #expect(parked.meters(to: Point(lat: 48.859, lng: 2.35)) < 60)
         model.closeArrival()
+        corner.clock.run()
         model.simulate()
-        model.stop()
+        while model.driving { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(model.arrived != nil)
         #expect(model.trips.trips.count == 2 && model.trips.parked == parked)
     }
 }

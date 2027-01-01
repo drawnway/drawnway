@@ -685,9 +685,15 @@ public final class DriveModel {
         }
     }
 
+    /// The place a route was searched for. Where a line that was drawn or brought ends says nothing of it.
+    private static func place(of route: OpenRoute) -> Point? {
+        guard !route.reversed else { return nil }
+        return route.kept?.parksFor?.point ?? route.kept?.searched?.point
+    }
+
     private func begin(_ update: Update, simulated: Bool) {
         trips.leaveOffer()
-        goal = plan?.place.point ?? route?.kept?.parksFor?.point ?? route?.info.geometry.last
+        goal = plan?.place.point ?? route.flatMap(Self.place)
         nearby.close()
         arrived = nil
         signalLost = false

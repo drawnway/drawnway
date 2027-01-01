@@ -595,7 +595,7 @@ final class DriveTests: XCTestCase {
 
     private static let metersPerSecond = 30.0
 
-    private func place(_ here: CLLocation, toward next: CLLocation) {
+    private func place(_ here: CLLocation, toward next: CLLocation, speed: Double = metersPerSecond) {
         let north = next.coordinate.latitude - here.coordinate.latitude
         let squeeze = cos(here.coordinate.latitude * .pi / 180)
         let east = (next.coordinate.longitude - here.coordinate.longitude) * squeeze
@@ -603,7 +603,7 @@ final class DriveTests: XCTestCase {
         XCUIDevice.shared.location = XCUILocation(
             location: CLLocation(
                 coordinate: here.coordinate, altitude: 35, horizontalAccuracy: 5, verticalAccuracy: 5, course: course,
-                speed: Self.metersPerSecond, timestamp: Date()))
+                speed: speed, timestamp: Date()))
     }
 
     /// The sample trip, one place for each second of it.
@@ -624,10 +624,10 @@ final class DriveTests: XCTestCase {
     }
 
     /// From a place towards another, one place for each second. The last is less than a second away from it.
-    private func between(_ from: CLLocation, _ to: CLLocation) -> [CLLocation] {
+    private func between(_ from: CLLocation, _ to: CLLocation, every meters: Double = metersPerSecond) -> [CLLocation] {
         var line = [from]
-        while let last = line.last, last.distance(from: to) > Self.metersPerSecond {
-            let share = Self.metersPerSecond / last.distance(from: to)
+        while let last = line.last, last.distance(from: to) > meters {
+            let share = meters / last.distance(from: to)
             let (a, b) = (last.coordinate, to.coordinate)
             line.append(
                 CLLocation(
@@ -685,12 +685,18 @@ final class DriveTests: XCTestCase {
         let road = between(here, CLLocation(latitude: 48.860123, longitude: 2.295024))
         drive(Array(road.prefix(8)))
         picture("57-driving-into-the-rain")
+        // A moving car that goes silent is guessed forward after two seconds, and no guess is marked: it stands.
+        let end = road[road.count - 2]
+        let corner = CLLocation(latitude: 48.860123, longitude: 2.295024)
+        let standing = between(end, corner, every: 1)
+        place(standing[1], toward: corner, speed: 0)
         tap("Mark an alert here")
         XCTAssertTrue(app.buttons["Hole"].waitForExistence(timeout: 5))
         picture("58-what-to-mark")
         tap("Hole")
         XCTAssertTrue(sees("Hole marked. Undo"), "The mark cannot be taken back")
         picture("59-marked")
+        place(standing[2], toward: corner, speed: 0)
         tap("Road closed ahead")
         tap("Yes, closed")
         // Every recorded way goes through it: the driver is told so, and the route stays.

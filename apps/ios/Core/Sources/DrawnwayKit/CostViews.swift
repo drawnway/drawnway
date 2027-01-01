@@ -4,6 +4,8 @@ import SwiftUI
 /// The rest of what is known of the open route, a tap away so that the start is seen with no scroll.
 struct RouteDetails: View {
     let model: DriveModel
+    /// The toll whose price is being set right.
+    @State private var correcting: Toll?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -15,13 +17,19 @@ struct RouteDetails: View {
                         KilometerCost(settings: model.settings)
                         if let whole = model.wholeCost { SplitCostRow(whole: whole, route: route.name) }
                     }
-                    TollSection(model: model)
+                    TollSection(model: model, correcting: $correcting)
                     if model.settings.electricCar.on { ChargeSection(model: model, electric: model.electric) }
                 }
             }
             .navigationTitle(L("route_details"))
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button(L("close")) { dismiss() } }
+            }
+            // On the page and not on a section, which would hang it on every row of its own.
+            .sheet(item: $correcting) { toll in
+                TollPrice(toll: toll, currency: toll.price?.currency ?? Costs.currency ?? "") {
+                    model.paid($0, at: toll.at)
+                }
             }
         }
     }
@@ -43,8 +51,7 @@ struct RouteSums: View {
 /// The toll points of the open route, with what is known of their prices.
 private struct TollSection: View {
     let model: DriveModel
-    /// The toll whose price is being set right.
-    @State private var correcting: Toll?
+    @Binding var correcting: Toll?
 
     private var units: Units { model.settings.units }
 
@@ -62,11 +69,6 @@ private struct TollSection: View {
             ForEach(model.tolls?.plazas ?? [], id: \.alongM) { toll in row(toll) }
         } footer: {
             if model.tolls != nil { Text(L("tolls_source")) }
-        }
-        .sheet(item: $correcting) { toll in
-            TollPrice(toll: toll, currency: toll.price?.currency ?? Costs.currency ?? "") {
-                model.paid($0, at: toll.at)
-            }
         }
     }
 
@@ -217,13 +219,17 @@ struct KilometerCost: View {
     @State private var typing = false
 
     private var text: String { settings.units == .imperial ? L("trip_cost_per_mile") : L("trip_cost_per_km") }
+    private var value: String { settings.costPerKmMicros.map { Costs.shown(perKm: $0, settings.units) } ?? "" }
 
     var body: some View {
         Button {
             typing = true
         } label: {
-            LabeledContent(text, value: settings.costPerKmMicros.map { Costs.shown(perKm: $0, settings.units) } ?? "")
+            LabeledContent(text, value: value)
         }
+        // With no value yet the system leaves the button with no name.
+        .accessibilityLabel(text)
+        .accessibilityValue(value)
         .sheet(isPresented: $typing) { KilometerCostForm(settings: settings, title: text) }
     }
 }

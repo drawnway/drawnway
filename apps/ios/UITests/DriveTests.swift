@@ -103,7 +103,7 @@ final class DriveTests: XCTestCase {
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 48.8590, longitude: 2.2934))
         app.launchEnvironment["DW_ANSWERS"] = Bundle(for: Self.self).resourcePath
         launch("en-US", ["-agreed", "4", "-lookups", "ask"])
-        tap("Home")
+        tap("Home, Tap to set")
         find("Musée du Louvre", "Louvre")
         // The place on the button is the one just set.
         XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 10))
@@ -148,7 +148,9 @@ final class DriveTests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
         field.typeText("\(text)\n")
-        let place = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", row)).firstMatch
+        let place = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] %@ AND NOT label BEGINSWITH 'More options'", row)
+        ).firstMatch
         XCTAssertTrue(place.waitForExistence(timeout: 15))
         place.tap()
     }

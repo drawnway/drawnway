@@ -171,18 +171,29 @@ final class WayBack {
     private func places(on answer: Data) async -> [String] {
         let entries = avoided()
         guard !entries.isEmpty else { return [] }
+        let streets = off().streets
+        let along = try? await Task.detached {
+            try roadChoices(answer: answer, name: "", stops: [], streets: streets, options: Self.plain)
+                .prefix(1).flatMap(\.stillAlong).map(\.street)
+        }.value
         let found = try? await Task.detached {
             let path = try roadLeg(answer: answer).map { "<trkpt lat=\"\($0.lat)\" lon=\"\($0.lng)\"/>" }.joined()
             let file = Data("<gpx version=\"1.1\"><trk><trkseg>\(path)</trkseg></trk></gpx>".utf8)
             return try routeCheckKept(bytes: file, reversed: false, limits: nil, refused: entries).problems
         }.value
         var names: [String] = []
+        for street in along ?? [] where !names.contains(street) { names.append(street) }
         for problem in found ?? [] where problem.refused != nil {
             let name = entries.first { $0.id == problem.refused }?.name ?? problem.road ?? Self.unnamed(problem.kind)
             if !names.contains(name) { names.append(name) }
         }
         return names
     }
+
+    /// Only what the answer says of its roads is read with it.
+    private nonisolated static let plain = RouteOptions(
+        style: .comfortable, avoidHighways: false, avoidTolls: false, vehicleKind: .car, avoidFerries: false,
+        avoidUnpaved: false)
 
     private static func unnamed(_ kind: ProblemKind) -> String {
         switch kind {

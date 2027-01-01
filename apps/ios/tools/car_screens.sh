@@ -51,7 +51,7 @@ window() {
 # Waits until the car shows a text. The last picture stays under the name of the step.
 sees() {
   local found=""
-  for _ in $(seq 1 15); do
+  for _ in $(seq 1 "${3:-15}"); do
     if picture "$1" && found=$("$work/look" "$pictures/$1.png" "$2"); then
       echo "$1: sees $2"
       return
@@ -62,10 +62,12 @@ sees() {
   return 1
 }
 
+# Taps a text of the last picture, or so many points above it.
 tap() {
   local at
   window
   at=$("$work/look" "$pictures/$1.png" "$2" "$work/window")
+  at="${at% *} $((${at#* } - ${3:-0}))"
   echo "$1: taps $2 at $at"
   osascript -e 'tell application "Simulator" to activate'
   osascript -l JavaScript - "$at" <<'SCRIPT'
@@ -75,12 +77,23 @@ function run([at]) {
   // Moved there, pressed, let go.
   for (const kind of [5, 1, 2]) {
     $.CGEventPost(0, $.CGEventCreateMouseEvent($(), kind, $.CGPointMake(x, y), 0));
-    delay(0.15);
+    delay(0.25);
   }
+  const now = $.CGEventGetLocation($.CGEventCreate($()));
+  return `the pointer is at ${now.x} ${now.y}`;
 }
 SCRIPT
   sleep 2
   screencapture -x "$pictures/$1-mac.png" || true
+}
+
+# Taps a text, and again when the next screen does not come: goes STEP TEXT NEXT TEXT [ABOVE]
+goes() {
+  for _ in 1 2 3; do
+    tap "$1" "$2" "${5:-0}"
+    if sees "$3" "$4" 8; then return; fi
+  done
+  return 1
 }
 
 xcrun simctl boot "$phone" 2>/dev/null || true
@@ -119,19 +132,16 @@ window
 sort -u "$work/window" | head -20
 
 sees 1-car Drawnway
-tap 1-car Drawnway
-sees 2-home Routes
-tap 2-home Routes
-sees 3-routes "Along the river"
-tap 3-routes "Along the river"
-sees 4-offer Start
-tap 4-offer Start
-sees 5-waiting Stop
+sleep 10
+# The icon, over its name.
+goes 1-car Drawnway 2-home Routes 44
+goes 2-home Routes 3-routes "Along the river"
+goes 3-routes "Along the river" 4-offer Start
+goes 4-offer Start 5-waiting Stop
 xcrun simctl location "$phone" start --speed=14 --interval=1 \
   48.8590,2.3400 48.8580,2.3440 48.8570,2.3480 48.8600,2.3495 48.8630,2.3510
 sleep 15
 sees 6-driving "Stop"
 xcrun simctl io "$phone" screenshot "$pictures/6-phone.png" 2>/dev/null
 sees 7-arrived "You have arrived" || sees 7-arrived "You have arrived" || sees 7-arrived "You have arrived"
-tap 7-arrived Close
-sees 8-stopped Close
+goes 7-arrived Close 8-stopped Close

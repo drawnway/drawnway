@@ -129,7 +129,8 @@ pub fn street_points(bytes: &[u8], name: &str, near: LatLng) -> Result<Vec<LatLn
 }
 
 /// A name as it is typed in a hurry: small letters, without the accents of the Latin ones.
-fn search_key(text: &str) -> String {
+#[must_use]
+pub fn search_key(text: &str) -> String {
     let plain = |letter: char| match letter {
         'á' | 'à' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => 'a',
         'ç' | 'ć' | 'č' => 'c',
@@ -144,6 +145,8 @@ fn search_key(text: &str) -> String {
     };
     text.trim()
         .chars()
+        // The accents of a letter written as two signs.
+        .filter(|letter| !matches!(letter, '\u{300}'..='\u{36f}'))
         .flat_map(char::to_lowercase)
         .map(plain)
         .collect()

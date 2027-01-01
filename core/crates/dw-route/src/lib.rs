@@ -85,7 +85,8 @@ mod zones_entered;
 
 pub use arrival::{arrival_point, arrival_request};
 pub use avoid_street::{
-    AvoidedStreet, MAX_AVOIDED_STREETS, NamedStretch, found_streets, still_along, street_points,
+    AvoidedStreet, MAX_AVOIDED_STREETS, NamedStretch, found_streets, search_key, still_along,
+    street_points,
 };
 pub use carpool::CarpoolStretch;
 pub use check::{

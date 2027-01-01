@@ -36,6 +36,7 @@ mod around;
 mod assist;
 mod avoid_street;
 mod check;
+mod command;
 mod coverage;
 mod crossings;
 mod cut;

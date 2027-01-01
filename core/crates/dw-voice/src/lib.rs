@@ -6,6 +6,8 @@
 
 mod catalog;
 mod clips;
+mod command;
+mod command_phrases;
 mod distance;
 mod error;
 mod local_names;
@@ -15,6 +17,10 @@ mod prompt;
 
 pub use catalog::Catalog;
 pub use clips::Clip;
+pub use command::{
+    CommandAnswer, CommandRefusal, Moment, NamedRoute, SpokenAction, VoiceCommand, agreed_command,
+    heard_command,
+};
 pub use distance::{SpokenDistance, Units};
 pub use error::VoiceError;
 pub use locale::Locale;

@@ -57,7 +57,9 @@ public struct MapScene: Equatable {
         }
         pinned = model.pinned
         // With nothing else on the map, where the car was left.
-        if model.route == nil, model.marker == nil, !model.driving, let parked = model.trips.parked { dots = [parked] }
+        if model.route == nil, inCar || model.marker == nil, !model.driving, let parked = model.trips.parked {
+            dots = [parked]
+        }
         if let drawer = model.drawer, !model.driving, !inCar {
             drawn = DrawnScene(drawer)
             // The open route waits under it.

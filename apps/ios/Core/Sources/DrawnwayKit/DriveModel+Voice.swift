@@ -5,7 +5,7 @@ extension DriveModel {
     var commandSetting: CommandSetting {
         CommandSetting(
             routes: routes.map { NamedRoute(id: $0.id.uuidString, name: $0.name) }, driving: driving,
-            hasRoute: route != nil)
+            hasRoute: route != nil, trip: trip)
     }
 
     /// Nobody looks at the screen while they drive.

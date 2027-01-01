@@ -792,7 +792,7 @@ final class DriveTests: XCTestCase {
         XCTAssertTrue(app.buttons["Record"].waitForExistence(timeout: 10), "There is nothing to record")
         sleep(1)
         picture("68-record-a-voice")
-        app.buttons["Close"].allElementsBoundByIndex.last { $0.isHittable }?.tap()
+        app.buttons.matching(identifier: "Close").allElementsBoundByIndex.last { $0.isHittable }?.tap()
         app.navigationBars["Voice"].buttons.firstMatch.tap()
         tap("Close")
         tap("See a simulated trip")
@@ -801,7 +801,7 @@ final class DriveTests: XCTestCase {
         sleep(2)
         picture("69-microphone-on-a-trip")
         tap("Say a command")
-        XCTAssertTrue(sees("Paused"), "The trip was not paused by voice")
+        XCTAssertTrue(sees("Guidance paused"), "The trip was not paused by voice")
         picture("70-paused-by-voice")
         tap("Stop")
     }

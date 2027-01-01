@@ -96,6 +96,8 @@ final class VoicePacks {
     private(set) var all: [RecordedVoice] = []
     /// How many are being read or written.
     private var running = 0
+    /// How often a voice came or went.
+    @ObservationIgnored private var changes = 0
     @ObservationIgnored private let folder: URL
 
     /// The largest archive that is read. The core refuses it too, but only once it is in memory.
@@ -110,7 +112,12 @@ final class VoicePacks {
 
     func load() async {
         let store = PackStore(folder: folder)
-        all = await Task.detached { store.list() }.value
+        var before: Int
+        // Read again when a voice came or went meanwhile: the list read would not know of it.
+        repeat {
+            before = changes
+            all = await Task.detached { store.list() }.value
+        } while before != changes
     }
 
     /// Takes the pack of a file the driver picked.
@@ -130,12 +137,16 @@ final class VoicePacks {
         try await work { store in
             let manifest = try checkedManifest(manifest: manifest)
             let clips = try clips.map { PackClip(file: $0.lastPathComponent, audio: try Data(contentsOf: $0)) }
-            return try store.keep(VoicePack(manifest: manifest, clips: clips))
+            let pack = VoicePack(manifest: manifest, clips: clips)
+            // A voice that could not be handed on is told of now, with its recordings still there.
+            _ = try writeVoicePack(pack: pack)
+            return try store.keep(pack)
         }
     }
 
     func delete(_ id: String) throws(PackProblem) {
         do { try PackStore(folder: folder).delete(id) } catch { throw PackProblem(error) }
+        changes += 1
         all.removeAll { $0.id == id }
     }
 
@@ -149,7 +160,8 @@ final class VoicePacks {
             do { return .success(try task(store)) } catch { return .failure(PackProblem(error)) }
         }.value
         let voice = try result.get()
-        all = (all + [voice]).sorted(by: PackStore.before)
+        changes += 1
+        all = (all.filter { $0.id != voice.id } + [voice]).sorted(by: PackStore.before)
         return voice
     }
 }
@@ -198,7 +210,7 @@ struct PackStore: Sendable {
             let file = new.appending(path: clip.file)
             try clip.audio.write(to: file, options: Self.writing)
             // Not every version of the system opens every format.
-            if (try? AVAudioPlayer(contentsOf: file)) != nil {
+            if (try? AVAudioFile(forReading: file)) != nil {
                 any = true
             } else {
                 try FileManager.default.removeItem(at: file)

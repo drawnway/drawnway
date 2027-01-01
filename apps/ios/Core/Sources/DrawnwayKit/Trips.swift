@@ -70,35 +70,43 @@ final class TripLog {
     func ended(
         _ totals: TripTotals, on name: String?, to goal: Point?, lastSeen: Point?, at date: Date = Date()
     ) throws {
-        // First the trip: it does not depend on where the car is.
-        if totals.distanceM >= Self.shortestM {
+        // Neither the trip nor where the car is waits for the other to be written.
+        let written = Result {
+            guard totals.distanceM >= Self.shortestM else { return }
             let entry = TripEntry(
                 id: UUID(), endedAt: date, distanceM: totals.distanceM, durationS: totals.durationS,
                 arrived: totals.arrived, name: name)
             try write(Array(([entry] + trips).prefix(Self.most)))
         }
         parkHere = nil
+        try left(totals, to: goal, lastSeen: lastSeen)
+        try written.get()
+    }
+
+    /// Where the car is after a trip.
+    private func left(_ totals: TripTotals, to goal: Point?, lastSeen: Point?) throws {
         if totals.arrived {
             try park(at: totals.arrivedAt ?? lastSeen)
         } else if totals.distanceM >= Self.leftAfterM {
             let toTheCar = parked.flatMap { car in goal.map { car.meters(to: $0) < Self.sameSpotM } } ?? false
             if !toTheCar {
                 // It moved, and nobody knows where it stands now.
+                defer { parkHere = lastSeen }
                 try park(at: nil)
-                parkHere = lastSeen
             }
         }
     }
 
     /// Remembers where the car is, or forgets it.
     func park(at place: Point?) throws {
-        parkHere = nil
         if let place {
             try parkedFile.write(JSONEncoder().encode(Spot(lat: place.lat, lng: place.lng)))
         } else {
             try parkedFile.delete()
         }
         parked = place
+        // Asked about until it is written: the driver can try again.
+        parkHere = nil
     }
 
     func leaveOffer() { parkHere = nil }

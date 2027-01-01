@@ -45,6 +45,32 @@ struct TripTests {
         #expect(log.parked == there && log.parkHere == nil)
     }
 
+    /// Nothing can be written where a folder stands.
+    private func block(_ name: String) throws {
+        let place = corner.folder.appending(path: name)
+        try? FileManager.default.removeItem(at: place)
+        try FileManager.default.createDirectory(
+            at: place.appending(path: "in the way"), withIntermediateDirectories: true)
+    }
+
+    @Test func theCarIsWhereItArrivedAlsoWhenTheTripIsNotWritten() throws {
+        let log = log()
+        try log.park(at: here)
+        try block("trips.json")
+        #expect(throws: (any Error).self) {
+            try log.ended(totals(2000, arrivedAt: there), on: "Museum", to: there, lastSeen: here)
+        }
+        #expect(log.parked == there && log.trips.isEmpty)
+    }
+
+    @Test func whereTheCarIsCanBeToldAgainWhenItWasNotWritten() throws {
+        let log = log()
+        try log.ended(totals(TripLog.leftAfterM), on: "A", to: there, lastSeen: here)
+        try block("parked.json")
+        #expect(throws: (any Error).self) { try log.park(at: log.parkHere) }
+        #expect(log.parkHere == here && log.parked == nil)
+    }
+
     /// The driver walks to the car, and it did not move.
     @Test func aTripToTheParkedCarLeavesItThere() throws {
         let log = log()
@@ -146,7 +172,8 @@ struct TripTests {
                 """)
     }
 
-    @Test func theCountChoosesTheWords() {
+    /// The words are those of the phone. They are looked at in English only.
+    @Test(.enabled(if: shownLanguage == "en")) func theCountChoosesTheWords() {
         #expect(counted("trips_in_days", 1, with: 7, 1, "2 km") == "Last 7 days: 1 trip · 2 km")
         #expect(counted("trips_total", 3, with: 3, "9 km") == "3 trips · 9 km")
         #expect(counted("turns", 1) == "1 turn")

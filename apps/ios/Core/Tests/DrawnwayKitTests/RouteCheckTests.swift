@@ -109,8 +109,10 @@ struct RouteCheckTests {
         "geometry":[{"lat":48.8509,"lon":2.35},{"lat":48.8527,"lon":2.35}]}]}
         """
     /// Noon, far from any change of day.
-    private nonisolated static let sunday = Date(
-        timeIntervalSince1970: 20_814 * 86_400 + 43_200 - Double(TimeZone.current.secondsFromGMT()))
+    private nonisolated static let sunday: Date = {
+        let noon = Date(timeIntervalSince1970: 20_814 * 86_400 + 43_200)
+        return noon.addingTimeInterval(-Double(TimeZone.current.secondsFromGMT(for: noon)))
+    }()
 
     private func model(
         _ streets: Streets, lookups: Bool = true, closed: String = "", _ positions: NoPositions = NoPositions()

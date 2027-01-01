@@ -46,12 +46,12 @@ struct Tour: View {
             // Its room is kept while it is not there, so the pages do not jump when it comes.
             HStack {
                 Spacer()
-                Button(last ? L("tour_done") : L("tour_skip")) { done(.home) }
-                    .frame(minWidth: 44, minHeight: 44)
-                    .opacity(mayLeave ? 1 : 0)
-                    .disabled(!mayLeave)
-                    .accessibilityHidden(!mayLeave)
+                if mayLeave {
+                    Button(last ? L("tour_done") : L("tour_skip")) { done(.home) }
+                        .frame(minWidth: 44, minHeight: 44)
+                }
             }
+            .frame(minHeight: 44)
             .padding(.horizontal, 24)
             pages
             dots

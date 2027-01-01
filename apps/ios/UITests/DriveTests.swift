@@ -338,6 +338,8 @@ final class DriveTests: XCTestCase {
         XCTAssertTrue(sees("Recording your route"))
         picture("45-recording")
         tap("Stop")
+        XCTAssertTrue(sees("End this trip?"))
+        app.sheets.buttons["Stop"].tap()
         XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 20))
         picture("46-recorded-route")
     }

@@ -242,7 +242,7 @@ public struct RootView<Map: View>: View {
         VStack(spacing: 10) {
             if model.driving { above }
             // With the largest letters too there is map left to draw on.
-            Spacer(minLength: model.drawer == nil || model.driving ? 0 : tall * 0.3)
+            Spacer(minLength: model.drawer == nil || model.driving ? 0 : tall * 0.2)
             besideMap
             panel
         }
@@ -467,6 +467,7 @@ private struct NoticePill: View {
             Label(text, systemImage: "info.circle.fill")
                 .font(.headline)
                 .padding(.horizontal, 16)
+                .padding(.vertical, 10)
                 .frame(minHeight: 44)
                 .foregroundStyle(.white)
                 .background(Palette.navy, in: .rect(cornerRadius: 22))

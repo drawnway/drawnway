@@ -207,6 +207,9 @@ public struct RootView<Map: View>: View {
         }
         .sheet(isPresented: $showsPlaces) { SavedPlacesSheet(model: model) }
         .sheet(isPresented: $showsNearby) { NearbySheet(model: model) }
+        // What was drawn and saved, or is driven, is not to give way to what was asked for before it.
+        .onChange(of: model.route?.info.load) { if model.drawer != nil { toured = .home } }
+        .onChange(of: model.driving) { _, driving in if driving { toured = .home } }
         .onChange(of: model.drawer == nil && !model.driving) {
             if waiting != nil { toured = .home }
             openWaiting()

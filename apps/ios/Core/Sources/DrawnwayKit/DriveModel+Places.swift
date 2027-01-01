@@ -21,7 +21,7 @@ extension DriveModel {
     private func routes(of plan: Plan, bestOrder: Bool = false) async -> Outcome {
         let outcome = await calculate(plan, bestOrder: bestOrder)
         // The route on the screen goes through what the driver asked to avoid since it was calculated.
-        if outcome == .failed, unmet, route?.calculated == true { closeRoute() }
+        if outcome == .failed, unmet, planner.plan != nil { closeRoute() }
         // Those now offered, or those of before when there are no others.
         if outcome != .left { lookFurther() }
         return outcome

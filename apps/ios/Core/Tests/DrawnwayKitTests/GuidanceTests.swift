@@ -150,6 +150,24 @@ struct GuidanceTests {
         model.stop()
     }
 
+    /// With no network the route that goes through it is not left there, with a Start that does nothing.
+    @Test func aRouteOfAnExceptionThatEndedIsClosedWhenNoOtherCanBeHad() async throws {
+        let services = Services()
+        let model = try corner.model(positions: positions, service: services.service)
+        await model.avoid(spot: Point(lat: 48.8527, lng: 2.35))
+        try await toTheMuseum(model)
+        await model.lift(try #require(model.avoided.entries.first), true)
+        await services.send(Self.again)
+        let first = model.route?.info.load
+        await model.go()
+        try await leave(model, to: { model.route?.info.load != first })
+        try await wait(model) { model.route?.info.load != first && !model.wayBack.asking }
+        model.stop()
+        await services.before { _ in throw URLError(.notConnectedToInternet) }
+        await model.go()
+        #expect(!model.driving && model.route == nil && model.problem != nil)
+    }
+
     @Test func aStopStillAheadIsKeptWhenTheRouteIsCalculatedAgain() async throws {
         let services = Services()
         let model = try corner.model(positions: positions, service: services.service)

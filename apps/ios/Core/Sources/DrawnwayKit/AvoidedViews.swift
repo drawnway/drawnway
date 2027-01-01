@@ -1,10 +1,12 @@
 import DrawnwayCore
 import SwiftUI
 
-/// The streets and spots the driver never wants to be led through.
+/// The streets, spots and areas the driver never wants to be led through.
 struct AvoidedPage: View {
     let model: DriveModel
     let addStreet: () -> Void
+    /// Goes to the map, to mark something there.
+    let mark: (Marking.Kind) -> Void
     @State private var deleting: RefusedEntry?
 
     var body: some View {
@@ -14,6 +16,16 @@ struct AvoidedPage: View {
             part(L("refused_list_areas")) { if case .area = $0 { true } else { false } }
             Section {
                 Button(L("avoid_street"), systemImage: "plus", action: addStreet).frame(minHeight: 44)
+                if !model.driving {
+                    Button(
+                        L("refused_list_add_stretch"), systemImage: "point.topleft.down.to.point.bottomright.curvepath"
+                    ) {
+                        mark(.stretch)
+                    }
+                    .frame(minHeight: 44)
+                    Button(L("refused_list_add_area"), systemImage: "circle.dashed") { mark(.circle) }
+                        .frame(minHeight: 44)
+                }
             } footer: {
                 Text(
                     model.avoided.entries.isEmpty
@@ -39,14 +51,18 @@ struct AvoidedPage: View {
                 ForEach(entries, id: \.id) { entry in
                     HStack {
                         Toggle(
-                            entry.title,
                             isOn: Binding {
                                 entry.enabled
                             } set: { on in
                                 Task { await model.setAvoided(entry, on: on) }
                             }
-                        )
-                        .accessibilityLabel(L("refused_list_switch", entry.title))
+                        ) {
+                            Text(entry.title)
+                            if let part = entry.part { Text(part).font(.footnote).foregroundStyle(.secondary) }
+                        }
+                        .accessibilityLabel(
+                            [L("refused_list_switch", entry.title), entry.part].compactMap(\.self).joined(
+                                separator: ", "))
                         Button {
                             deleting = entry
                         } label: {
@@ -58,6 +74,14 @@ struct AvoidedPage: View {
                 }
             }
         }
+    }
+}
+
+extension RefusedEntry {
+    /// Said of a street avoided only in part.
+    fileprivate var part: String? {
+        guard case .street(_, .some, let oneWay) = place else { return nil }
+        return L(oneWay ? "refused_list_part_one_way" : "refused_list_part")
     }
 }
 

@@ -14,6 +14,10 @@ public struct MapScene: Equatable {
     public var problems: [[DrawnwayCore.Point]] = []
     /// The path back to the route, while it is followed.
     public var wayBack: [DrawnwayCore.Point] = []
+    /// While something is marked on the map: what was touched, and the areas avoided, the new one last.
+    public var marking = false
+    public var dots: [DrawnwayCore.Point] = []
+    public var areas: [[DrawnwayCore.Point]] = []
     public var night = false
     public var northUp = false
     /// Where the phone is can be shown: the driver allowed it.
@@ -38,6 +42,14 @@ public struct MapScene: Equatable {
         }
         if model.drive?.wayBack == true { wayBack = model.wayBack.path }
         problems = model.problems.map(\.stretch)
+        if let marker = model.marker, !model.driving {
+            marking = true
+            dots = marker.marking.dots
+            let outline = marker.marking.outline
+            areas = model.avoided.areas + (outline.count >= Marking.fewestCorners ? [outline] : [])
+            // Dashed as what is wrong on a route: the part that would be avoided, or the sides so far.
+            problems = [marker.part?.line ?? (marker.marking.kind == .corners ? outline : [])]
+        }
         showsHere = model.locationAllowed
         hereAsked = model.hereAsked
         northUp = model.settings.northUp
@@ -246,6 +258,8 @@ public struct RootView<Map: View>: View {
     @ViewBuilder private var now: some View {
         if model.driving {
             DrivePanel(model: model)
+        } else if let marker = model.marker {
+            MarkingPanel(model: model, marker: marker)
         } else if let totals = model.arrived {
             ArrivalPanel(totals: totals, units: model.settings.units) { model.closeArrival() }
         } else if let route = model.route {
@@ -309,6 +323,8 @@ private struct PressedPlace: ViewModifier {
             Button(L("place_set_home")) { save(place, .home) }
             Button(L("place_set_work")) { save(place, .work) }
             Button(L("refused_list_never_here"), role: .destructive) { Task { await model.avoid(spot: spot) } }
+            Button(L("refused_list_stretch_here"), role: .destructive) { model.mark(.stretch, at: spot) }
+            Button(L("refused_list_area_here"), role: .destructive) { model.mark(.circle, at: spot) }
             Button(L("cancel"), role: .cancel) {}
         } message: {
             Text($0.text)

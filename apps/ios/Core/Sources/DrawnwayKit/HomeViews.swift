@@ -98,7 +98,7 @@ struct RoutePanel: View {
     private var choices: some View {
         VStack(alignment: .leading, spacing: 14) {
             if model.planner.ways.count > 1 { WayPicker(model: model) }
-            if let street = model.planner.way?.avoidedStreet {
+            if let street = model.planner.way?.avoidedPlace {
                 VStack(alignment: .leading, spacing: 2) {
                     Label(L("blocked_ways_through", street), systemImage: "exclamationmark.triangle.fill")
                         .font(.subheadline.weight(.semibold))

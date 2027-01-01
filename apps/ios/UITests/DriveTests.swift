@@ -270,6 +270,47 @@ final class DriveTests: XCTestCase {
         picture("28-no-maps")
     }
 
+    /// An area is marked on the map over an open route, which then says that it enters it. So is a stretch.
+    func testAnAreaAndAStretchAreMarkedOnTheMap() throws {
+        app.launchEnvironment["DW_ANSWERS"] = Bundle(for: Self.self).resourcePath
+        launch("en-US", ["-agreed", "4", "-lookups", "ask"])
+        XCTAssertTrue(app.buttons["Where to?"].waitForExistence(timeout: 20))
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appending(path: "Along the Seine.gpx")
+        try FileManager.default.copyItem(at: sample, to: file)
+        app.open(file)
+        tap("Not now")
+        sleep(3)
+
+        let window = app.windows.firstMatch
+        let middle = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        middle.press(forDuration: 1.2)
+        tap("Avoid an area here")
+        XCTAssertTrue(sees("Tap the map to place the circle."))
+        app.buttons["Corners"].firstMatch.tap()
+        for (dx, dy) in [(0.1, 0.12), (0.9, 0.12), (0.9, 0.5), (0.1, 0.5)] {
+            window.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: dy)).tap()
+            sleep(1)
+        }
+        sleep(2)
+        picture("29-area")
+        XCTAssertTrue(app.buttons["Save"].isEnabled)
+        tap("Save")
+        XCTAssertTrue(sees("Enters an area you avoid"))
+        sleep(2)
+        picture("30-route-enters-it")
+
+        middle.press(forDuration: 1.2)
+        tap("Avoid a stretch from here")
+        XCTAssertTrue(sees("Tap where the part ends."))
+        XCTAssertFalse(app.buttons["Save"].isEnabled)
+        sleep(2)
+        picture("31-stretch")
+        tap("Close")
+        XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 10))
+    }
+
     /// Makes a street of a recorded answer one way, against the line.
     private func turnAround(_ street: String, in file: URL) throws {
         var answer = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])

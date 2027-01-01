@@ -39,6 +39,23 @@ final class Avoided {
             })
     }
 
+    /// Whether one more fits, asked before the driver marks it.
+    func room(forArea: Bool) throws(AvoidTrouble) {
+        let count = entries.count { entry in
+            switch entry.place {
+            case .area: forArea
+            case .street: !forArea
+            case .spot: false
+            }
+        }
+        if forArea, count >= Self.mostAreas { throw .fullAreas(UInt32(Self.mostAreas)) }
+        if !forArea, count >= Self.mostStreets { throw .fullStreets(UInt32(Self.mostStreets)) }
+    }
+
+    /// The limits of the core, to tell of them in time. It has the last word.
+    private static let mostStreets = 10
+    private static let mostAreas = 20
+
     func remove(_ id: UInt32) throws(AvoidTrouble) { try write(entries.filter { $0.id != id }) }
 
     private func write(_ changed: [RefusedEntry]) throws(AvoidTrouble) {
@@ -57,8 +74,43 @@ final class Avoided {
 
     // MARK: What a route is asked to stay off
 
+    /// A request kept off the parts of streets and the areas as well, as far as the service takes it.
+    func off(_ request: String) -> String {
+        let list = entries.filter(\.enabled)
+        // The answer is checked all the same.
+        return list.isEmpty ? request : (try? keepOffRefused(body: request, refused: list)) ?? request
+    }
+
+    /// The names of the spots and areas a path goes through. A street needs the names of the roads under it.
+    nonisolated static func entered(by path: [Point], of entries: [RefusedEntry]) async -> [String] {
+        guard path.count > 1, entries.contains(where: \.enabled) else { return [] }
+        let found = await Task.detached {
+            let points = path.map { "<trkpt lat=\"\($0.lat)\" lon=\"\($0.lng)\"/>" }.joined()
+            let file = Data("<gpx version=\"1.1\"><trk><trkseg>\(points)</trkseg></trk></gpx>".utf8)
+            return try? routeCheckKept(bytes: file, reversed: false, limits: nil, refused: entries).problems
+        }.value
+        var names: [String] = []
+        for problem in found ?? [] where problem.refused != nil {
+            let name = entries.first { $0.id == problem.refused }?.name ?? problem.road ?? unnamed(problem.kind)
+            if !names.contains(name) { names.append(name) }
+        }
+        return names
+    }
+
+    private nonisolated static func unnamed(_ kind: ProblemKind) -> String {
+        switch kind {
+        case .refusedStreet: L("avoided_unnamed_street")
+        case .refusedArea: L("avoided_unnamed_area")
+        default: L("avoided_unnamed_spot")
+        }
+    }
+
     var spots: [Point] {
         entries.filter(\.enabled).compactMap { if case .spot(let point) = $0.place { point } else { nil } }
+    }
+
+    var areas: [[Point]] {
+        entries.filter(\.enabled).compactMap { if case .area(let corners) = $0.place { corners } else { nil } }
     }
 
     var streets: [AvoidedStreet] {
@@ -100,12 +152,14 @@ enum AvoidTrouble: Error, Equatable {
     case already, notKept
     case fullStreets(UInt32)
     case fullSpots(UInt32)
+    case fullAreas(UInt32)
 
     fileprivate init(_ error: RefusedError) {
         self =
             switch error {
             case .TooManyStreets(let most): .fullStreets(most)
             case .TooManySpots(let most): .fullSpots(most)
+            case .TooManyAreas(let most): .fullAreas(most)
             default: .notKept
             }
     }
@@ -116,6 +170,7 @@ enum AvoidTrouble: Error, Equatable {
         case .notKept: L("refused_list_not_saved")
         case .fullStreets(let most): L("refused_list_full_streets", Int(most))
         case .fullSpots(let most): L("refused_list_full_spots", Int(most))
+        case .fullAreas(let most): L("refused_list_full_areas", Int(most))
         }
     }
 }

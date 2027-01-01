@@ -54,7 +54,15 @@ struct SettingsSheet: View {
                     Toggle(L("route_avoid_highways"), isOn: $settings.avoidHighways)
                     Toggle(L("route_avoid_ferries"), isOn: $settings.avoidFerries)
                     Toggle(L("route_avoid_unpaved"), isOn: $settings.avoidUnpaved)
-                    NavigationLink(L("refused_list_title")) { AvoidedPage(model: model) { addsStreet = true } }
+                    NavigationLink(L("refused_list_title")) {
+                        AvoidedPage(model: model) {
+                            addsStreet = true
+                        } mark: {
+                            model.mark($0)
+                            // Without room for it the list stays, and says so.
+                            if model.marker != nil { dismiss() }
+                        }
+                    }
                 } header: {
                     Text(L("route_style"))
                 } footer: {

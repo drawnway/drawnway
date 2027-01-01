@@ -87,7 +87,7 @@ extension DriveModel {
     // MARK: Places kept and avoided
 
     /// A long press on the map. While driving it means nothing: a finger there only looks around.
-    public func press(_ place: Point) { if !driving, !busy { pressed = place } }
+    public func press(_ place: Point) { if !driving, !busy, marker == nil { pressed = place } }
 
     /// Whether it was saved.
     @discardableResult
@@ -146,7 +146,7 @@ extension DriveModel {
         }
     }
 
-    private func changing(_ change: () throws(AvoidTrouble) -> Void) -> Bool {
+    func changing(_ change: () throws(AvoidTrouble) -> Void) -> Bool {
         do {
             try change()
             // What was answered for the list as it was is asked again.

@@ -135,7 +135,7 @@ private struct WayCard: View {
                 Text(way.reason?.text ?? L("reason_other")).font(.subheadline.weight(.semibold))
                 Text(Shown.duration(way.choice.timeS)).font(.title3.bold()).monospacedDigit()
                 Text(facts).font(.footnote).foregroundStyle(.secondary)
-                if let street = way.avoidedStreet {
+                if let street = way.avoidedPlace {
                     Label(L("blocked_ways_through", street), systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
                 }

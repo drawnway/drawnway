@@ -9,6 +9,8 @@ struct MapView: UIViewRepresentable {
     @Binding var following: Bool
     /// Takes the place a finger was held on.
     var pressed: @MainActor (DrawnwayCore.Point) -> Void = { _ in }
+    /// Takes a place touched shortly.
+    var touched: @MainActor (DrawnwayCore.Point) -> Void = { _ in }
     /// Told what part of the map is on the screen when it stands still.
     var shown: @MainActor (MapArea) -> Void = { _ in }
 
@@ -17,6 +19,7 @@ struct MapView: UIViewRepresentable {
     func updateUIView(_ box: MapBox, context: Context) {
         box.letGo = { following = false }
         box.pressed = pressed
+        box.touched = touched
         box.shown = shown
         box.show(scene, following: following)
     }
@@ -35,6 +38,8 @@ final class MapBox: UIView {
         static let backCasing = "dw-back-casing"
         static let problems = "dw-problems"
         static let marks = "dw-marks"
+        static let areas = "dw-areas"
+        static let dots = "dw-dots"
         static let vehicle = "dw-vehicle"
     }
 
@@ -55,6 +60,7 @@ final class MapBox: UIView {
     private var wantsHere = false
     var letGo: () -> Void = {}
     var pressed: @MainActor (DrawnwayCore.Point) -> Void = { _ in }
+    var touched: @MainActor (DrawnwayCore.Point) -> Void = { _ in }
     var shown: @MainActor (MapArea) -> Void = { _ in }
 
     init(night: Bool) {
@@ -69,6 +75,14 @@ final class MapBox: UIView {
         map.maximumZoomLevel = 19
         map.zoomLevel = 2
         map.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(held)))
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+        // Two taps go nearer, and mark nothing.
+        for other in map.gestureRecognizers ?? [] {
+            if let twice = other as? UITapGestureRecognizer, twice.numberOfTapsRequired > 1 {
+                tap.require(toFail: twice)
+            }
+        }
+        map.addGestureRecognizer(tap)
         addSubview(map)
         vehicle.isHidden = true
         addSubview(vehicle)
@@ -78,9 +92,16 @@ final class MapBox: UIView {
     required init?(coder: NSCoder) { nil }
 
     @objc private func held(_ press: UILongPressGestureRecognizer) {
-        guard press.state == .began else { return }
-        let place = map.convert(press.location(in: map), toCoordinateFrom: map)
-        pressed(DrawnwayCore.Point(lat: place.latitude, lng: place.longitude))
+        if press.state == .began { pressed(place(under: press)) }
+    }
+
+    @objc private func tapped(_ tap: UITapGestureRecognizer) {
+        if scene.marking, tap.state == .ended { touched(place(under: tap)) }
+    }
+
+    private func place(under finger: UIGestureRecognizer) -> DrawnwayCore.Point {
+        let place = map.convert(finger.location(in: map), toCoordinateFrom: map)
+        return DrawnwayCore.Point(lat: place.latitude, lng: place.longitude)
     }
 
     override func safeAreaInsetsDidChange() {
@@ -106,6 +127,7 @@ final class MapBox: UIView {
         }
         if old.others != scene.others { drawOthers() }
         if old.problems != scene.problems { drawProblems() }
+        if old.areas != scene.areas || old.dots != scene.dots { drawMarked() }
         if old.wayBack != scene.wayBack { drawWayBack() }
         if old.route != scene.route || old.marks != scene.marks { drawRoute() }
         if old.drive != scene.drive { drawDriven() }
@@ -136,7 +158,9 @@ final class MapBox: UIView {
 
     /// The whole route between what covers the map.
     private func frameRoute() {
-        guard scene.drive == nil, let route = scene.route, route.geometry.count > 1, bounds.height > 0 else { return }
+        // The map stays where it is under the finger that marks on it.
+        guard scene.drive == nil, !scene.marking, let route = scene.route, route.geometry.count > 1, bounds.height > 0
+        else { return }
         let free = bounds.inset(by: safeAreaInsets)
         guard framed != route.load || framedIn != free else { return }
         framed = route.load
@@ -202,6 +226,14 @@ final class MapBox: UIView {
             if underNames, let names { style.insertLayer(layer, below: names) } else { style.addLayer(layer) }
         }
 
+        let areas = MLNShapeSource(identifier: Name.areas, shape: nil)
+        style.addSource(areas)
+        let fill = MLNFillStyleLayer(identifier: Name.areas, source: areas)
+        fill.fillColor = NSExpression(forConstantValue: UIColor(Palette.red))
+        fill.fillOpacity = NSExpression(forConstantValue: 0.25)
+        fill.fillOutlineColor = NSExpression(forConstantValue: UIColor(Palette.red))
+        add(fill, underNames: true)
+
         let others = MLNShapeSource(identifier: Name.others, shape: nil)
         style.addSource(others)
         let beside = MLNLineStyleLayer(identifier: Name.others, source: others)
@@ -263,6 +295,15 @@ final class MapBox: UIView {
         dots.circleStrokeWidth = NSExpression(forConstantValue: 3)
         add(dots, underNames: false)
 
+        let touched = MLNShapeSource(identifier: Name.dots, shape: nil)
+        style.addSource(touched)
+        let spots = MLNCircleStyleLayer(identifier: Name.dots, source: touched)
+        spots.circleRadius = NSExpression(forConstantValue: 7)
+        spots.circleColor = NSExpression(forConstantValue: UIColor(Palette.red))
+        spots.circleStrokeColor = NSExpression(forConstantValue: UIColor.white)
+        spots.circleStrokeWidth = NSExpression(forConstantValue: 3)
+        add(spots, underNames: false)
+
         let here = MLNShapeSource(identifier: Name.vehicle, shape: nil)
         style.addSource(here)
         style.setImage(Self.arrow, forName: Name.vehicle)
@@ -286,6 +327,15 @@ final class MapBox: UIView {
 
     private func drawProblems() {
         source(Name.problems)?.shape = MLNShapeCollectionFeature(shapes: scene.problems.compactMap(Self.line))
+    }
+
+    private func drawMarked() {
+        source(Name.areas)?.shape = MLNShapeCollectionFeature(
+            shapes: scene.areas.filter { $0.count > 2 }.map { corners in
+                var ring = (corners + corners.prefix(1)).map(\.coordinate)
+                return MLNPolygonFeature(coordinates: &ring, count: UInt(ring.count))
+            })
+        source(Name.dots)?.shape = Self.features(scene.dots)
     }
 
     private func drawWayBack() {
@@ -413,6 +463,7 @@ extension MapBox: @preconcurrency MLNMapViewDelegate {
         drawOthers()
         drawRoute()
         drawProblems()
+        drawMarked()
         drawWayBack()
         drawVehicle()
     }

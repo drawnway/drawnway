@@ -88,6 +88,8 @@ public final class DriveModel {
     let avoided: Avoided
     /// A place pressed on the map, to choose what to do with it.
     var pressed: Point?
+    /// A stretch or an area being marked on the map, to avoid it.
+    var marker: Marker?
     let wayBack: WayBack
 
     @ObservationIgnored private let core: Core
@@ -164,6 +166,8 @@ public final class DriveModel {
             KeptOff(points: avoided.spots, streets: avoided.streets)
         } avoided: {
             avoided.entries
+        } keepOff: {
+            avoided.off($0)
         }
         limits = RoadLimits(core: core, service: service, shelf: shelf, now: now)
         wayBack.handOn = { [weak self] in self?.take($0) }
@@ -431,6 +435,7 @@ public final class DriveModel {
             return
         }
         do {
+            stopMarking()
             let first = takingUp ? try core.takeUpTrip(nowMs: now()) : try core.startTrip(nowMs: now())
             begin(first, simulated: false)
             unfinished = nil
@@ -476,7 +481,7 @@ public final class DriveModel {
             var done = false
             await queued { done = await $0.follow(way, insteadOf: before) }
             if done, found.throughAvoided {
-                notice = way.avoidedStreet.map { L("blocked_ways_through", $0) } ?? L("blocked_ways")
+                notice = way.avoidedPlace.map { L("blocked_ways_through", $0) } ?? L("blocked_ways")
             }
             return done ? nil : .noWay
         } catch let trouble as RoadProblem {

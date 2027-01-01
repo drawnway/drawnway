@@ -33,6 +33,8 @@ final class WayBack {
 
     /// Takes what the core answered besides the path.
     @ObservationIgnored var handOn: (Update) -> Void = { _ in }
+    /// Told the names of what the driver avoids that the path goes through all the same.
+    @ObservationIgnored var enters: ([String]) -> Void = { _ in }
     /// Calculates a route again for a driver who left it. Nothing once the trip is on the new one.
     @ObservationIgnored var calculateAgain: () async -> Problem? = { .noWay }
     /// Whether the route is one to calculate again: only the core tells. A drawn line never is.
@@ -43,6 +45,9 @@ final class WayBack {
     @ObservationIgnored private let options: () -> RouteOptions
     /// What the driver avoids.
     @ObservationIgnored private let off: () -> KeptOff
+    @ObservationIgnored private let avoided: () -> [RefusedEntry]
+    /// What was told of already on this way back.
+    @ObservationIgnored private var entered: [String] = []
     /// The driver tapped, before the request under way or during it: they are told how it ends.
     @ObservationIgnored private var awaited = false
     @ObservationIgnored private var work: Task<Void, Never>?
@@ -52,13 +57,14 @@ final class WayBack {
 
     init(
         core: Core, service: RoadService, now: @escaping () -> UInt64, options: @escaping () -> RouteOptions,
-        off: @escaping () -> KeptOff
+        off: @escaping () -> KeptOff, avoided: @escaping () -> [RefusedEntry]
     ) {
         self.core = core
         self.service = service
         self.now = now
         self.options = options
         self.off = off
+        self.avoided = avoided
     }
 
     func ask() { start(tapped: true) }
@@ -75,6 +81,7 @@ final class WayBack {
     func end() {
         work?.cancel()
         path = []
+        entered = []
         asking = false
         awaited = false
         problem = nil
@@ -117,7 +124,10 @@ final class WayBack {
         guard let body = request(past: nil) else { return .failure(Nothing(problem: .noWay)) }
         do {
             let first = try await firstAnswer(body)
-            let better = await withNoLoop(first)
+            let on = await places(on: first)
+            var better = await withNoLoop(first)
+            // A way with no loop is not worth a street the driver avoids.
+            if let other = better, !Set(await places(on: other)).isSubset(of: on) { better = nil }
             try Task.checkCancellation()
             let taken =
                 if let better {
@@ -126,7 +136,11 @@ final class WayBack {
                     try core.takeWayBack(answer: first, nowMs: now())
                 }
             handOn(taken.update)
-            if !taken.path.isEmpty { return .success(taken.path) }
+            if !taken.path.isEmpty {
+                if on != entered, !on.isEmpty { enters(on) }
+                entered = on
+                return .success(taken.path)
+            }
             return .failure(Nothing(problem: request(past: nil) == nil ? nil : .noWay))
         } catch let trouble as RoadProblem {
             // Back on the route, or stopped, while the answer was on its way: nobody waits for it.
@@ -144,6 +158,32 @@ final class WayBack {
         } catch let trouble as RoadProblem where trouble == .noWay || trouble == .noRoad {
             guard let through = request(past: nil, through: true), through != body else { throw trouble }
             return try await service.route(through)
+        }
+    }
+
+    /// What the driver avoids along a path. The router is given points to keep off, and can come by a street
+    /// between two of them.
+    private func places(on answer: Data) async -> [String] {
+        let entries = avoided()
+        guard !entries.isEmpty else { return [] }
+        let found = try? await Task.detached {
+            let path = try roadLeg(answer: answer).map { "<trkpt lat=\"\($0.lat)\" lon=\"\($0.lng)\"/>" }.joined()
+            let file = Data("<gpx version=\"1.1\"><trk><trkseg>\(path)</trkseg></trk></gpx>".utf8)
+            return try routeCheckKept(bytes: file, reversed: false, limits: nil, refused: entries).problems
+        }.value
+        var names: [String] = []
+        for problem in found ?? [] where problem.refused != nil {
+            let name = entries.first { $0.id == problem.refused }?.name ?? problem.road ?? Self.unnamed(problem.kind)
+            if !names.contains(name) { names.append(name) }
+        }
+        return names
+    }
+
+    private static func unnamed(_ kind: ProblemKind) -> String {
+        switch kind {
+        case .refusedStreet: L("avoided_unnamed_street")
+        case .refusedArea: L("avoided_unnamed_area")
+        default: L("avoided_unnamed_spot")
         }
     }
 

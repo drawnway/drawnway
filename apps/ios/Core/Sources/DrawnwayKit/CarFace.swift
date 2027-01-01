@@ -156,6 +156,13 @@ extension DriveModel {
             wayBack.dismiss()
         }
         if let trouble = problem ?? wayBack.problem?.text { return trouble }
+        return carNotice()
+    }
+
+    public var hasCarNotice: Bool { driving && notice != nil }
+
+    /// What came up on the road by itself, told once: here, when the car is connected.
+    public func carNotice() -> String? {
         guard driving, let notice else { return nil }
         self.notice = nil
         return notice

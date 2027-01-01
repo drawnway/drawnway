@@ -37,9 +37,16 @@ public final class DriveModel {
     var wanted: Plan?
     /// Counts what was asked for, to tell whether an answer is still wanted.
     @ObservationIgnored private(set) var request = 0
+    /// What was asked for when the route being opened was.
+    @ObservationIgnored private var opening = 0
     var loading: Bool { opens > 0 }
     var calculating: Bool { wanted != nil }
-    var busy: Bool { loading || calculating }
+    var busy: Bool { loading || calculating || owed || edits > 0 }
+    /// A street was put on the list, and the routes are still to be calculated again.
+    var owed = false
+    var edits = 0
+    /// The route on the screen was calculated before the last thing to avoid was put on the list.
+    @ObservationIgnored var unmet = false
     private(set) var paused = false
     private(set) var signalLost = false
     private(set) var arrived: TripTotals?
@@ -90,7 +97,13 @@ public final class DriveModel {
     private static let marksTries = 45
 
     public convenience init(settings: Settings) throws {
-        let support = URL.applicationSupportDirectory.appending(path: "Drawnway")
+        var support = URL.applicationSupportDirectory.appending(path: "Drawnway")
+        #if DEBUG
+            // A screen test begins with nothing kept by the one before.
+            if ProcessInfo.processInfo.environment["DW_FRESH"] != nil {
+                support = .temporaryDirectory.appending(path: UUID().uuidString)
+            }
+        #endif
         let caches = URL.cachesDirectory.appending(path: "roadside")
         try self.init(
             settings: settings, shelf: RouteShelf(folder: support), roadside: Roadside(folder: caches),
@@ -122,9 +135,14 @@ public final class DriveModel {
             settings.routeOptions
         } off: {
             KeptOff(points: avoided.spots, streets: avoided.streets)
+        } avoided: {
+            avoided.entries
         }
         limits = RoadLimits(core: core, service: service, shelf: shelf, now: now)
         wayBack.handOn = { [weak self] in self?.take($0) }
+        wayBack.enters = { [weak self] places in
+            self?.notice = places.map { L("route_still_enters", $0) }.joined(separator: "\n")
+        }
         wayBack.reroutes = { [weak self] in self?.drive?.reroutes == true }
         wayBack.calculateAgain = { [weak self] in await self?.calculateAgain() }
         voice.finished = { [weak self] id, said in
@@ -208,7 +226,11 @@ public final class DriveModel {
     /// so that has to be the one on the screen: a trip on another line would be the worst of errors.
     private func inTurn(_ work: @escaping @MainActor (DriveModel) async -> Void) async {
         guard !driving else { return }
-        await queued(work)
+        let mine = request
+        await queued { model in
+            model.opening = mine
+            await work(model)
+        }
     }
 
     /// Ends when nothing is being opened.
@@ -238,6 +260,8 @@ public final class DriveModel {
     ) async {
         do {
             let info = try await Self.load(core, bytes, reversed: reversed)
+            // Closed meanwhile, or another one was opened. The core goes back to what is on the screen.
+            guard opening == request else { return await loadAgain() }
             let called = info.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let title = kept?.name ?? (called.isEmpty ? name : called)
             var entry = kept
@@ -268,6 +292,7 @@ public final class DriveModel {
         limitsWork?.cancel()
         limiting = nil
         route = nil
+        unmet = false
         marks = nil
         arrived = nil
     }

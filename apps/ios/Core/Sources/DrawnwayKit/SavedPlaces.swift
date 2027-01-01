@@ -64,14 +64,14 @@ final class SavedPlaces {
     /// Saves a place. The one that had the same mark stays, without it.
     func keep(_ place: FoundPlace, as mark: PlaceMark? = nil) throws(PlaceTrouble) {
         var places = all
+        let name = String(place.name.prefix(Self.longestName))
         if let mark {
             if let before = places.firstIndex(where: { $0.mark == mark }) { places[before].mark = nil }
             places.removeAll { $0.mark == nil && $0.point == place.point }
-        } else if places.contains(where: { $0.mark == nil && $0.point == place.point && $0.name == place.name }) {
+        } else if places.contains(where: { $0.mark == nil && $0.point == place.point && $0.name == name }) {
             return
         }
         guard places.count < Self.most else { throw .full }
-        let name = String(place.name.prefix(Self.longestName))
         places.insert(SavedPlace(id: UUID(), name: name, lat: place.point.lat, lng: place.point.lng, mark: mark), at: 0)
         try write(places)
     }

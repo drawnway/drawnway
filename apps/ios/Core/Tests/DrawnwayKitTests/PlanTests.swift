@@ -297,6 +297,75 @@ struct PlanTests {
         #expect(model.route == nil && model.planner.ways.isEmpty)
     }
 
+    @Test(.timeLimit(.minutes(1))) func aTripDoesNotStartWhileTheStreetToAvoidIsLookedUp() async throws {
+        let services = Services()
+        let model = try model(services.service)
+        await model.routes(to: museum)
+        let (opens, open) = AsyncStream.makeStream(of: Void.self)
+        let gate = Task { for await _ in opens { break } }
+        await services.before { _ in await gate.value }
+        var street = place("High Street", 48.86)
+        street.isStreet = true
+        let keeping = Task { [street] in await model.keepOff(street: street) }
+        try await asked(services, 2)
+        await model.go()
+        #expect(!model.driving)
+        open.yield()
+        #expect(await keeping.value)
+        // The routes are still those of before.
+        await model.go()
+        #expect(!model.driving)
+        await model.offerAgain(avoidsMore: true)
+        #expect(!model.busy)
+    }
+
+    /// The last change may be another one: the route still goes through the spot.
+    @Test(.timeLimit(.minutes(1))) func aRouteThroughANewSpotIsNotOfferedAfterAnotherChangeFails() async throws {
+        let services = Services()
+        let model = try model(services.service)
+        await model.avoid(spot: Point(lat: 48.9, lng: 2.4))
+        let other = try #require(model.avoided.entries.first)
+        await model.routes(to: museum)
+        let letGo = await held(services)
+        let avoiding = Task { await model.avoid(spot: Point(lat: 48.86, lng: 2.35)) }
+        try await asked(services, 2)
+        let changing = Task { await model.setAvoided(other, on: false) }
+        while model.avoided.entries.contains(where: { $0.id == other.id && $0.enabled }) {
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        await services.send("?")
+        letGo()
+        await avoiding.value
+        await changing.value
+        #expect(model.route == nil)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aRouteClosedWhileItOpensStaysClosed() async throws {
+        let model = try model(Town().service)
+        let file = try corner.file()
+        let opening = Task { await model.open(file: file) }
+        while !model.loading { await Task.yield() }
+        model.closeRoute()
+        await opening.value
+        #expect(model.route == nil)
+    }
+
+    @Test func aStreetWhosePointsComeInAnotherOrderIsTheSame() throws {
+        let model = try model(Town().service)
+        let (one, other) = (Point(lat: 48.85, lng: 2.35), Point(lat: 48.86, lng: 2.35))
+        try model.avoided.add(.street(points: [one, other], stretch: nil, oneWay: false), name: "High Street")
+        #expect(throws: AvoidTrouble.already) {
+            try model.avoided.add(.street(points: [other, one], stretch: nil, oneWay: false), name: "High Street")
+        }
+    }
+
+    @Test func aPlaceWithALongNameIsSavedOnce() throws {
+        let model = try model(Town().service)
+        let long = place(String(repeating: "a", count: 100), 48.86)
+        #expect(model.save(long) && model.save(long))
+        #expect(model.saved.others.count == 1)
+    }
+
     @Test func aListThatCannotBeReadIsNotWrittenOver() async throws {
         // A folder in its place: it is there, and no file.
         let file = corner.folder.appending(path: "shelf/places.json")

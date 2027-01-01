@@ -38,8 +38,11 @@ extension DriveModel {
         wanted = nil
         guard trouble == nil, let way = planner.way else {
             problem = trouble ?? L("error_no_road")
+            // The route on the screen goes through what the driver asked to avoid since it was calculated.
+            if unmet, route?.calculated == true { closeRoute() }
             return .failed
         }
+        unmet = false
         await show(way)
         return .shown
     }
@@ -110,9 +113,14 @@ extension DriveModel {
     /// Puts a street on the list. `offerAgain` is then due. Returns whether it is there: not when it was
     /// called off meanwhile.
     func keepOff(street: FoundPlace) async -> Bool {
+        // No trip begins on a route that is about to change.
+        owed = true
         let whole = await planner.whole(street)
-        guard !Task.isCancelled else { return false }
-        return changing { () throws(AvoidTrouble) in try avoided.add(whole, name: street.name) }
+        let kept =
+            !Task.isCancelled
+            && changing { () throws(AvoidTrouble) in try avoided.add(whole, name: street.name) }
+        owed = kept
+        return kept
     }
 
     func avoid(spot: Point) async {
@@ -146,9 +154,14 @@ extension DriveModel {
     /// The routes on offer, or on their way, are of the list as it was: they are calculated again. When
     /// that fails and there is more to avoid, the one of before is not offered any more.
     func offerAgain(avoidsMore: Bool) async {
+        owed = false
+        edits += 1
+        defer { edits -= 1 }
         await opened()
         guard let plan, !driving else { return }
-        if await routes(of: plan) == .failed, avoidsMore, route?.calculated == true { closeRoute() }
+        // Until a route without it is shown, whatever else is asked for meanwhile.
+        if avoidsMore { unmet = true }
+        await routes(of: plan)
     }
 
     func choose(_ way: Way) async {

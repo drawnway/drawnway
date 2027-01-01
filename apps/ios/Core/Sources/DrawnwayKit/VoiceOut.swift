@@ -85,7 +85,10 @@ final class VoiceOut: NSObject {
     var find: @Sendable (_ chosen: String?, _ language: String) async -> AVSpeechSynthesisVoice? = PhoneVoices.find
     /// Those found, by what was chosen and the language.
     private var found: [[String?]: AVSpeechSynthesisVoice] = [:]
-    /// A turn told late is of no use: the phone then says it with the voice it takes by itself.
+    /// Those looked for now, each only once.
+    private var looked: [[String?]: Task<AVSpeechSynthesisVoice?, Never>] = [:]
+    /// A turn told late is of no use. Without its voice the synthesizer looks for one by itself, and holds the
+    /// screen while it does: such a sentence is left out.
     var patience = Duration.seconds(2)
     /// Opens a recording. `played` is then told of its end.
     lazy var open: (URL) throws -> any Clip = { [weak self] file in
@@ -195,7 +198,7 @@ final class VoiceOut: NSObject {
         Task { speak(sentence, number, with: await voice(for: sentence.language)) }
         Task {
             try? await Task.sleep(for: patience)
-            speak(sentence, number, with: nil)
+            leaveOut(sentence, number)
         }
     }
 
@@ -207,9 +210,22 @@ final class VoiceOut: NSObject {
 
     private func voice(for language: String) async -> AVSpeechSynthesisVoice? {
         let key = [chosen, language]
-        let voice = await find(chosen, language)
+        if let under = looked[key] { return await under.value }
+        let task = Task { [find, chosen] in await find(chosen, language) }
+        looked[key] = task
+        let voice = await task.value
+        looked[key] = nil
         found[key] = voice
         return voice
+    }
+
+    /// Its voice did not come in time. What is recorded of it is still said.
+    private func leaveOut(_ sentence: Sentence, _ number: Int) {
+        guard saying?.number == number else { return }
+        if let recorded = sentence.recorded, !recorded.whole, play(recorded.files, of: sentence) { return }
+        Self.log.error("The voice of the phone was not found in time")
+        begin(sentence)
+        ended(said: false)
     }
 
     /// Nothing when the sentence was stopped, or is said already.

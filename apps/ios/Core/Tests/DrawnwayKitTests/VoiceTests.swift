@@ -492,6 +492,27 @@ private func tone(_ count: Int, _ level: Int16 = 5_000) -> [Int16] { [Int16](rep
         #expect(clip.plays == 1 && out.talking)
     }
 
+    /// The synthesizer would look for the voice by itself then, and hold the screen for as long.
+    @Test func aSentenceWithNoVoiceInTimeIsLeftOut() async throws {
+        let out = VoiceOut()
+        let (held, asked) = (Gate(), OSAllocatedUnfairLock(initialState: 0))
+        await held.close()
+        out.patience = .milliseconds(20)
+        out.find = { _, _ in
+            asked.withLock { $0 += 1 }
+            await held.pass()
+            return nil
+        }
+        var ended: [UInt64: Bool] = [:]
+        out.finished = { ended[$0] = $1 }
+        out.say("", language: "en", id: 1)
+        out.say("", language: "en", id: 2)
+        for _ in 0..<100 where ended.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(ended == [1: false, 2: false] && !out.talking)
+        #expect(asked.withLock { $0 } == 1)
+        await held.open()
+    }
+
     @Test func aSentenceStoppedWhileItsVoiceIsLookedForIsNotSaid() async throws {
         let out = VoiceOut()
         let (clip, held) = (FakeClip(), Gate())

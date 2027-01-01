@@ -29,15 +29,15 @@ struct GuidanceTests {
     }
 
     private func give(_ place: Point, heading: Double) async throws {
-        positions.give(place, speedMps: 10, bearingDeg: heading)
-        // A second of the trip.
+        positions.give(place, speedMps: 10, bearingDeg: heading, at: corner.clock.step())
         try await Task.sleep(for: .milliseconds(1))
     }
 
     /// Stays at the end of the street until something is as expected, or the test runs out of time.
     private func wait(_ model: DriveModel, until done: () async -> Bool) async throws {
+        corner.clock.run()
         while await !done() {
-            positions.give(away, speedMps: 0, bearingDeg: 90)
+            positions.give(away, speedMps: 0, bearingDeg: 90, at: corner.clock.nowMs)
             try await Task.sleep(for: .milliseconds(5))
         }
     }

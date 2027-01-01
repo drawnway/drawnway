@@ -24,6 +24,36 @@ public struct MapScene: Equatable {
     public var coveredLeading = 0.0
 
     public init() {}
+
+    /// What is the same on every screen.
+    @MainActor init(model: DriveModel, night: Bool) {
+        self.night = night
+        route = model.route?.info
+        drive = model.drive
+        marks = model.marks
+        if !model.driving {
+            others = model.planner.ways.filter { $0.id != model.planner.chosen }.map(\.choice.line)
+        }
+        if model.drive?.wayBack == true { wayBack = model.wayBack.path }
+        showsHere = model.locationAllowed
+        hereAsked = model.hereAsked
+        northUp = model.settings.northUp
+    }
+}
+
+extension DriveModel {
+    /// By daylight: dark when it is night where the vehicle or the route is. Nothing open: as the phone.
+    var chosenScheme: ColorScheme? {
+        switch settings.look {
+        case .light: .light
+        case .dark: .dark
+        case .daylight:
+            (drive?.position ?? route?.info.geometry.first).map { place in
+                let now = Int64(Date().timeIntervalSince1970 * 1000)
+                return isNight(lat: place.lat, lng: place.lng, unixMs: now) ? .dark : .light
+            }
+        }
+    }
 }
 
 /// The one screen of the app: the map, and over it what there is to do now.
@@ -50,8 +80,8 @@ public struct RootView<Map: View>: View {
 
     public var body: some View {
         content
-            .preferredColorScheme(chosenScheme)
-            .tint(Palette.tint(chosenScheme ?? systemScheme))
+            .preferredColorScheme(model.chosenScheme)
+            .tint(Palette.tint(model.chosenScheme ?? systemScheme))
             .task { await model.start() }
             .onOpenURL { file in
                 if model.settings.hasAgreed { open(file) } else { waiting = file }
@@ -218,35 +248,11 @@ public struct RootView<Map: View>: View {
     }
 
     private var scene: MapScene {
-        var scene = MapScene()
-        scene.route = model.route?.info
-        scene.drive = model.drive
-        scene.marks = model.marks
-        if !model.driving {
-            scene.others = model.planner.ways.filter { $0.id != model.planner.chosen }.map(\.choice.line)
-        }
-        if model.drive?.wayBack == true { scene.wayBack = model.wayBack.path }
-        scene.night = (chosenScheme ?? systemScheme) == .dark
-        scene.showsHere = model.locationAllowed
-        scene.hereAsked = model.hereAsked
-        scene.northUp = model.settings.northUp
+        var scene = MapScene(model: model, night: (model.chosenScheme ?? systemScheme) == .dark)
         scene.coveredTop = model.driving && !beside ? top : 0
         scene.coveredBottom = beside ? 0 : bottom
         scene.coveredLeading = beside ? besideWidth : 0
         return scene
-    }
-
-    /// By daylight: dark when it is night where the vehicle or the route is. Nothing open: as the phone.
-    private var chosenScheme: ColorScheme? {
-        switch model.settings.look {
-        case .light: .light
-        case .dark: .dark
-        case .daylight:
-            (model.drive?.position ?? model.route?.info.geometry.first).map { place in
-                let now = Int64(Date().timeIntervalSince1970 * 1000)
-                return isNight(lat: place.lat, lng: place.lng, unixMs: now) ? .dark : .light
-            }
-        }
     }
 
     private var asksLookups: Bool {

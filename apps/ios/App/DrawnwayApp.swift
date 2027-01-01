@@ -3,11 +3,12 @@ import SwiftUI
 
 @main
 struct DrawnwayApp: App {
-    @State private var model = Self.makeModel()
+    /// One for the phone and the car, which may open without the phone.
+    static let model = makeModel()
 
     var body: some Scene {
         WindowGroup {
-            RootView(model: model) { scene, following in
+            RootView(model: Self.model) { scene, following in
                 MapView(scene: scene, following: following)
             }
         }

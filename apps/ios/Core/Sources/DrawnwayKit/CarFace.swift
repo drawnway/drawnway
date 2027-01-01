@@ -1,0 +1,188 @@
+import DrawnwayCore
+import Foundation
+import SwiftUI
+
+/// What the screen of the car shows now, in the words of the driver's language. The app puts it in
+/// the templates of CarPlay, and decides nothing of it.
+public enum CarFace: Equatable {
+    /// Something has to be done on the phone first, as agreeing to the Terms.
+    case setup(title: String, text: String)
+    case home
+    case busy
+    case offer(CarOffer)
+    case driving(CarTrip)
+    case arrived(title: String, text: String)
+}
+
+/// A route shown before the trip, with the other ways to the same place.
+public struct CarOffer: Equatable {
+    public struct Option: Equatable, Identifiable {
+        public let id: Int
+        public let summary: String
+        public let facts: String
+    }
+
+    public let name: String
+    public let options: [Option]
+    public let chosen: Int
+    public let length: CarLength
+}
+
+public struct CarTrip: Equatable {
+    public let name: String
+    /// What to do next, or what keeps that from being told.
+    public let step: CarStep
+    public let left: CarLength
+    public let secondsLeft: Double?
+    public let muted: Bool
+    public let offersWayBack: Bool
+}
+
+public struct CarStep: Equatable {
+    public let symbol: String
+    public let text: String
+    /// Nothing for what is not at a place, as a lost signal.
+    public let away: CarLength?
+}
+
+/// A distance as the core rounds it, for the car to write.
+public struct CarLength: Equatable {
+    public let amount: Double
+    public let unit: UnitLength
+
+    init(_ meters: Double, _ units: Units) {
+        let shown = shownDistance(meters: meters, units: units)
+        amount = shown.amount
+        unit =
+            switch shown.unit {
+            case .meters: .meters
+            case .kilometers: .kilometers
+            case .feet: .feet
+            case .miles: .miles
+            }
+    }
+
+    public var measurement: Measurement<UnitLength> { Measurement(value: amount, unit: unit) }
+}
+
+public struct CarRoute: Identifiable, Equatable {
+    public let id: UUID
+    public let name: String
+    public let facts: String
+}
+
+/// The words on the buttons of the car.
+public enum CarWords {
+    public static var routes: String { L("car_routes") }
+    public static var noRoutes: String { L("car_no_routes") }
+    public static var start: String { L("start") }
+    public static var stop: String { L("stop") }
+    public static var close: String { L("close") }
+    public static var wayBack: String { L("way_back") }
+    public static var otherRoutes: String { L("car_next_route") }
+}
+
+extension DriveModel {
+    public var carFace: CarFace {
+        guard settings.hasAgreed else { return .setup(title: L("car_setup_title"), text: L("car_setup_text")) }
+        if driving { return .driving(carTrip) }
+        if let totals = arrived {
+            let text = "\(Shown.distance(totals.distanceM, settings.units)) · \(Shown.duration(totals.durationS))"
+            return .arrived(title: L("arrived"), text: text)
+        }
+        // Another way being read leaves the offer where it is, or it would blink at each choice.
+        if busy, route == nil || planner.calculating { return .busy }
+        if let route { return .offer(carOffer(route)) }
+        return .home
+    }
+
+    /// The kept routes, as many as a driver looks through.
+    public var carRoutes: [CarRoute] {
+        routes.map { kept in
+            CarRoute(id: kept.id, name: kept.name, facts: Shown.distance(kept.lengthM, settings.units))
+        }
+    }
+
+    public func carOpen(_ id: UUID) async {
+        guard let kept = routes.first(where: { $0.id == id }) else { return }
+        await open(kept)
+    }
+
+    public func carChoose(_ id: Int) async {
+        if let way = planner.ways.first(where: { $0.id == id }) { await choose(way) }
+    }
+
+    public func carStart() async { await go() }
+    public func carStop() { stop() }
+    public func carClose() { if arrived != nil { closeArrival() } else { closeRoute() } }
+    public func carMute() { settings.muted.toggle() }
+    public func carWayBack() { wayBack.ask() }
+
+    /// What went wrong, told once: on the car when it was asked for there.
+    public func carProblem() -> String? {
+        defer { problem = nil }
+        return problem
+    }
+
+    private func carOffer(_ route: OpenRoute) -> CarOffer {
+        let units = settings.units
+        let ways = planner.ways.map { way in
+            let facts = "\(Shown.duration(way.choice.timeS)) · \(Shown.distance(way.choice.lengthM, units))"
+            return CarOffer.Option(id: way.id, summary: way.reason?.text ?? L("reason_other"), facts: facts)
+        }
+        let only = CarOffer.Option(id: 0, summary: route.name, facts: Shown.distance(route.info.lengthM, units))
+        return CarOffer(
+            name: route.name, options: ways.isEmpty ? [only] : ways, chosen: planner.chosen ?? 0,
+            length: CarLength(route.info.lengthM, units))
+    }
+
+    private var carTrip: CarTrip {
+        CarTrip(
+            name: route?.name ?? L("unnamed_route"), step: carStep,
+            left: CarLength(drive?.remainingM ?? route?.info.lengthM ?? 0, settings.units),
+            secondsLeft: drive?.timeLeftS, muted: settings.muted, offersWayBack: drive?.wayBackOffered == true)
+    }
+
+    private var carStep: CarStep {
+        if signalLost { return CarStep(symbol: "location.slash", text: L("signal_lost_title"), away: nil) }
+        guard let drive else { return CarStep(symbol: "location", text: L("waiting_for_gps"), away: nil) }
+        if drive.offRoute, !drive.wayBack {
+            let away = drive.offRouteByM.map { CarLength($0, settings.units) }
+            return CarStep(symbol: "exclamationmark.triangle.fill", text: L("off_route"), away: away)
+        }
+        guard let next = drive.next else { return CarStep(symbol: "location", text: L("waiting_for_gps"), away: nil) }
+        let street = next.street ?? next.toward.map { L("banner_toward", $0) }
+        let text = [next.sign.text, street ?? (drive.wayBack ? L("back_to_route") : nil)].compactMap(\.self)
+        return CarStep(
+            symbol: next.sign.symbol, text: text.joined(separator: " · "),
+            away: CarLength(next.distanceM, settings.units))
+    }
+}
+
+/// The map on the screen of the car: nothing else may be drawn there.
+public struct CarMap<Map: View>: View {
+    private let model: DriveModel
+    private let map: (MapScene, Binding<Bool>) -> Map
+    @Environment(\.colorScheme) private var carScheme
+
+    public init(model: DriveModel, @ViewBuilder map: @escaping (MapScene, Binding<Bool>) -> Map) {
+        self.model = model
+        self.map = map
+    }
+
+    public var body: some View {
+        // Before the yes nothing is asked of any server, and the map asks for its tiles.
+        if model.settings.hasAgreed {
+            map(scene, .constant(true)).ignoresSafeArea()
+        } else {
+            Palette.navy.ignoresSafeArea()
+        }
+    }
+
+    private var scene: MapScene {
+        var scene = MapScene(model: model, night: (model.chosenScheme ?? carScheme) == .dark)
+        // The car puts the next turn beside the map, and says so in its safe area.
+        scene.coveredLeading = 1
+        return scene
+    }
+}

@@ -183,6 +183,8 @@ public final class Settings {
     var speedAlert: Int? { didSet { keep(speedAlert, "speedAlert") } }
     /// How far over either of them the warning starts.
     var speedMargin: SpeedMargin { didSet { keep(speedMargin.kept, "speedMargin") } }
+    /// Whether the events of the phone's calendar are offered to plan a drive to.
+    var calendarDrives: Bool { didSet { keep(calendarDrives, "calendarDrives") } }
     var camerasOnlyOver: Bool { didSet { keep(camerasOnlyOver, "camerasOnlyOver") } }
     private var silenced: Set<Warning> { didSet { keep(silenced.map(\.rawValue).sorted(), "silenced") } }
     /// Whether the driver was shown what this app does and others do not.
@@ -239,6 +241,7 @@ public final class Settings {
         speedSound = store.bool(forKey: "speedSound")
         speedAlert = (store.object(forKey: "speedAlert") as? Int).flatMap { Self.alertSpeeds.contains($0) ? $0 : nil }
         speedMargin = store.string(forKey: "speedMargin").flatMap(SpeedMargin.init(kept:)) ?? .speed(3)
+        calendarDrives = store.bool(forKey: "calendarDrives")
         camerasOnlyOver = store.object(forKey: "camerasOnlyOver") as? Bool ?? true
         silenced = Set((store.stringArray(forKey: "silenced") ?? []).compactMap(Warning.init))
         toured = store.bool(forKey: "toured")
@@ -260,7 +263,7 @@ public final class Settings {
     var wantsRoads: Bool { lookups == true }
 
     static let firstAlert = 80
-    private static let alertSpeeds = 20...200
+    static let alertSpeeds = 20...200
     var speedIsHeard: Bool { speedSound && !muted }
     var warnsOfSpeed: Bool { speedAlert != nil || (roadLimits && signWarning) }
 

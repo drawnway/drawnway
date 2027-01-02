@@ -17,11 +17,13 @@ IOS = pathlib.Path(__file__).resolve().parent.parent
 MAIN = IOS.parent / "android/app/src/main"
 SOURCES = IOS / "Core/Sources/DrawnwayKit"
 SHARED = SOURCES / "Shared"
+WIDGET = IOS / "Core/Sources/DrawnwayWidget"
 APP = IOS / "App"
 LANGUAGES = {"en": "values", "pt-BR": "values-pt-rBR", "es": "values-es", "zh-Hans": "values-zh-rCN"}
 # What iOS itself shows when it asks, and the text of each in the Android app.
 ASKED_BY_IOS = {
     "NSLocationWhenInUseUsageDescription": "permission_location_body",
+    "NSCalendarsFullAccessUsageDescription": "calendar_explain",
     "NSMicrophoneUsageDescription": "permission_microphone_body",
     "NSSpeechRecognitionUsageDescription": "permission_speech_body",
 }
@@ -77,26 +79,33 @@ def write(path: pathlib.Path, content: dict) -> None:
     path.write_bytes(plistlib.dumps(content, sort_keys=True))
 
 
+def code_of(folder: pathlib.Path) -> str:
+    return "\n".join(f.read_text("utf-8") for f in sorted(folder.glob("**/*.swift")))
+
+
 def main() -> int:
-    code = "\n".join(f.read_text("utf-8") for f in sorted(SOURCES.glob("**/*.swift")))
+    code = code_of(SOURCES)
     used = set(USED.findall(code)) | set(LISTED.findall(code)) | {name for two in CHOSEN.findall(code) for name in two}
+    on_widget = set(USED.findall(code_of(WIDGET)))
     hidden = [call for call in HIDDEN.findall(code) if not CHOSEN.match(call)]
     if hidden:
         print("Write the name of the text in the call: " + "; ".join(hidden), file=sys.stderr)
         return 1
-    if SHARED.exists():
-        shutil.rmtree(SHARED)
+    for folder in (SHARED, WIDGET / "Shared"):
+        if folder.exists():
+            shutil.rmtree(folder)
     fixed, _ = texts(LANGUAGES["en"], only_fixed=True)
     for language, folder in LANGUAGES.items():
         single, plural = texts(folder)
         single = fixed | single
-        missing = sorted((used | set(ASKED_BY_IOS.values())) - single.keys() - plural.keys())
+        missing = sorted((used | on_widget | set(ASKED_BY_IOS.values())) - single.keys() - plural.keys())
         if missing:
             print(f"No text in {folder} for: {', '.join(missing)}", file=sys.stderr)
             return 1
         home = SHARED / f"{language}.lproj"
         write(home / "Localizable.strings", {k: single[k] for k in used if k in single})
         write(home / "Localizable.stringsdict", {k: counted(plural[k]) for k in used if k in plural})
+        write(WIDGET / f"Shared/{language}.lproj/Localizable.strings", {k: single[k] for k in on_widget})
         write(APP / f"{language}.lproj/InfoPlist.strings", {k: single[v] for k, v in ASKED_BY_IOS.items()})
     for folder in ("styles", "samples", "licenses"):
         shutil.copytree(MAIN / "assets" / folder, SHARED / folder)

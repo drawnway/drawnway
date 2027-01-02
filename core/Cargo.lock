@@ -427,11 +427,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "dw-backup"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "thiserror",
+ "zip",
+]
+
+[[package]]
 name = "dw-ffi"
 version = "0.1.0"
 dependencies = [
  "criterion",
  "dw-app",
+ "dw-backup",
  "dw-geo",
  "dw-nav",
  "dw-route",

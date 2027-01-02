@@ -136,6 +136,8 @@ struct SettingsSheet: View {
                         }
                     }
                 }
+                Section { NavigationLink(L("tracker_title")) { TrackerPage(model: model) { dismiss() } } }
+                Section { NavigationLink(L("backup_group")) { BackupPage(backups: model.backups) } }
                 Section(L("about")) {
                     NavigationLink(L("howto_how")) {
                         HowToPage {
@@ -147,6 +149,7 @@ struct SettingsSheet: View {
                     NavigationLink(L("terms_heading")) { LegalPage(text: .terms) }
                     NavigationLink(L("privacy_heading")) { LegalPage(text: .privacy) }
                     NavigationLink(L("about_licenses")) { LicensesPage() }
+                    NavigationLink(L("bug_report")) { BugReportPage() }
                     Text(L("map_credit")).foregroundStyle(.secondary)
                 }
             }
@@ -265,7 +268,7 @@ enum LegalText {
                 "privacy_row_overpass", "privacy_row_lists", "privacy_row_tolls", "privacy_row_heights",
                 "privacy_row_chargers",
                 "privacy_row_rest", "privacy_row_weather",
-                "privacy_row_planned",
+                "privacy_row_planned", "privacy_row_calendar", "privacy_row_tracker", "privacy_row_cloud",
                 "privacy_row_share", "privacy_row_recorded", "privacy_cameras_alone", "privacy_stays",
                 "privacy_microphone_iphone", "privacy_speech",
                 "privacy_basis",

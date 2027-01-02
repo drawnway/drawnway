@@ -18,6 +18,7 @@ struct HomePanel: View {
             Button(action: whereTo) { Label(L("search_where"), systemImage: "magnifyingglass") }
                 .buttonStyle(SideButton())
             if model.trips.parked != nil { ParkedRow(model: model) }
+            if model.tracker.ready { TrackedCar(model: model) }
             QuickPlaces(model: model, set: setPlace, showAll: showPlaces).buttonStyle(.plain)
             Button(action: openFile) { Label(L("open_route"), systemImage: "square.and.arrow.down") }
                 .buttonStyle(MainButton())
@@ -175,6 +176,9 @@ struct RoutePanel: View {
             }
             if model.startsAway {
                 more(L("join_route"), "arrow.triangle.merge") { Task { joining = await model.joining() } }
+            }
+            if let plan = model.plan {
+                CheckOnGoogle(model: model, line: route.info.geometry, stops: plan.stops.map(\.point))
             }
             more(L("route_details"), "list.bullet.rectangle", showDetails)
             WeatherRows(model: model, route: route.info)

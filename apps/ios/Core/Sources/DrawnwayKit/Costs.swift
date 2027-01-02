@@ -187,6 +187,26 @@ struct PaidTolls: Codable, Equatable {
     }
 }
 
+/// The prices in one line of a backup, as the Android app writes them.
+extension PaidTolls {
+    var text: String {
+        paid.map { "\($0.lat),\($0.lng),\($0.amount),\($0.currency),\($0.asOf)" }.joined(separator: ";")
+    }
+
+    /// One that cannot be read is left out.
+    init(text: String) {
+        paid = text.split(separator: ";").compactMap { one -> Paid? in
+            let fields = one.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+            guard fields.count == 5, let lat = Double(fields[0]), let lng = Double(fields[1]),
+                let amount = Double(fields[2]), (-90...90).contains(lat), (-180...180).contains(lng),
+                amount.isFinite, amount > 0
+            else { return nil }
+            return Paid(lat: lat, lng: lng, amount: amount, currency: fields[3], asOf: fields[4])
+        }
+        .suffix(Self.most)
+    }
+}
+
 /// What driving a way costs, without the tolls, whose price is not known before the way is chosen.
 struct WayCost: Equatable {
     let running: Decimal

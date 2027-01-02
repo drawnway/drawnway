@@ -1,5 +1,6 @@
 import Combine
 import DrawnwayCore
+import DrawnwayWidget
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -161,13 +162,21 @@ public struct RootView<Map: View>: View {
             .task { await model.start() }
             .onOpenURL { file in
                 // Nor does it take the place of a trip or of what is being drawn.
+                // A touch of the widget is for now: after the trip or the drawing nobody waits for it.
+                if QuickLink(file) != nil, model.driving || model.drawer != nil { return }
                 waiting = file
                 openWaiting()
             }
             .onChange(of: model.due, initial: true) { openWaiting() }
             .onReceive(timeChanges) { _ in model.tellTime() }
             // The driver may be back from allowing the notices.
-            .onChange(of: phase) { if phase == .active { Task { await model.planned.remindAgain() } } }
+            .onChange(of: phase) {
+                if phase == .active {
+                    Task { await model.planned.remindAgain() }
+                    if model.backups.cutShort { Task { await model.backups.sendChanges() } }
+                }
+                if phase == .background { model.sendChanges() }
+            }
     }
 
     @ViewBuilder private var content: some View {
@@ -218,12 +227,15 @@ public struct RootView<Map: View>: View {
             (showsDetails, joining) = (false, nil)
             return
         }
-        if model.route != nil || model.arrived != nil { asksToReplace = true } else { takeWaiting() }
+        // The widget names what the driver wants: there is nothing to ask.
+        let isQuick = waiting.flatMap(QuickLink.init) != nil
+        if !isQuick, model.route != nil || model.arrived != nil { asksToReplace = true } else { takeWaiting() }
     }
 
     private func takeWaiting() {
         if let waiting {
             self.waiting = nil
+            if let quick = QuickLink(waiting) { return go(by: quick) }
             Task {
                 if RouteLinks.isOne(waiting) {
                     await model.open(link: waiting)
@@ -236,6 +248,26 @@ public struct RootView<Map: View>: View {
         } else if let due = model.due {
             model.dueID = nil
             Task { await model.open(due) }
+        }
+    }
+
+    /// The app may have been closed until now: the places are read first.
+    private func go(by quick: QuickLink) {
+        Task {
+            await model.start()
+            // The start may have brought a drawing back.
+            guard !model.driving, model.drawer == nil, !covered else { return }
+            let mark: PlaceMark? =
+                switch quick {
+                case .search: nil
+                case .home: .home
+                case .work: .work
+                }
+            if let mark, let place = model.saved[mark] {
+                await model.routes(to: place.found)
+            } else {
+                looking = mark.map(PlacePurpose.save) ?? .go
+            }
         }
     }
 
@@ -644,6 +676,7 @@ private struct PressedPlace: ViewModifier {
             Button(L("save")) { save(place, nil) }
             Button(L("place_set_home")) { save(place, .home) }
             Button(L("place_set_work")) { save(place, .work) }
+            OtherMapButtons(point: spot)
             Button(L("refused_list_never_here"), role: .destructive) { Task { await model.avoid(spot: spot) } }
             Button(L("refused_list_stretch_here"), role: .destructive) { model.mark(.stretch, at: spot) }
             Button(L("refused_list_area_here"), role: .destructive) { model.mark(.circle, at: spot) }

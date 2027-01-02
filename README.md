@@ -189,6 +189,7 @@ welcome in [discussions](https://github.com/drawnway/drawnway/discussions).
 | [`dw-route`](core/crates/dw-route) | Route model, readers for untrusted route files, turns inferred from the shape of a line, requests to and answers from the route service |
 | [`dw-nav`](core/crates/dw-nav) | Finds the position on the route, announces maneuvers in stages, detects off route, wrong way and arrival |
 | [`dw-voice`](core/crates/dw-voice) | Turns a maneuver into a spoken sentence in four languages, from [Fluent](https://projectfluent.org) files |
+| [`dw-backup`](core/crates/dw-backup) | The archive of a backup, the same on both phones, with every size in it bounded |
 | [`dw-app`](core/crates/dw-app) | The app as one pure function: inputs in, events and effects out, with the speech queue |
 | [`dw-ffi`](core/crates/dw-ffi) | The one interface the apps call, exported to Kotlin with [UniFFI](https://mozilla.github.io/uniffi-rs/) |
 

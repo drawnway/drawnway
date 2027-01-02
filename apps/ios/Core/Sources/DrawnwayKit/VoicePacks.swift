@@ -147,6 +147,13 @@ final class VoicePacks {
         }
     }
 
+    /// Brings back a voice of a backup. One that is here already stays.
+    func restore(_ archive: Data, id: String) async -> Bool {
+        let id = UUID(uuidString: id)?.uuidString ?? UUID().uuidString
+        if self[id] != nil { return true }
+        return (try? await work { try $0.keep(readVoicePack(archive: archive), id: id) }) != nil
+    }
+
     func delete(_ id: String) throws(PackProblem) {
         do { try PackStore(folder: folder).delete(id) } catch { throw PackProblem(error) }
         changes += 1
@@ -205,8 +212,7 @@ struct PackStore: Sendable {
     }
 
     /// Keeps what of a pack this phone can play. All of it or nothing.
-    func keep(_ pack: VoicePack) throws -> RecordedVoice {
-        let id = UUID().uuidString
+    func keep(_ pack: VoicePack, id: String = UUID().uuidString) throws -> RecordedVoice {
         let new = folder.appending(path: Self.unfinished + id)
         defer { try? FileManager.default.removeItem(at: new) }
         try RouteShelf.make(new)

@@ -30,7 +30,7 @@ struct Told: Codable, Equatable, Sendable {
     private static let sameM = 1.0
 
     let kind: String
-    let refused: UInt32?
+    var refused: UInt32?
     let road: String?
     let fromM: Double
     let toM: Double

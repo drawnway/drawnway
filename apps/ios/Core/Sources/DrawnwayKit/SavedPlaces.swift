@@ -41,7 +41,7 @@ struct SavedPlace: Codable, Identifiable, Equatable {
 @MainActor @Observable
 final class SavedPlaces {
     static let most = 200
-    private static let longestName = 80
+    nonisolated static let longestName = 80
 
     private(set) var all: [SavedPlace] = []
     @ObservationIgnored private let file: PrivateFile
@@ -85,6 +85,24 @@ final class SavedPlaces {
     }
 
     func forget(_ id: UUID) throws(PlaceTrouble) { try write(all.filter { $0.id != id }) }
+
+    /// Adds the places of a backup. Those here stay as they are, and keep their marks.
+    func restore(_ more: [SavedPlace]) -> Restored {
+        var places = all
+        for var place in more {
+            if let mark = place.mark, places.contains(where: { $0.mark == mark }) { place.mark = nil }
+            if let here = places.firstIndex(where: {
+                $0.id == place.id || ($0.point == place.point && $0.name == place.name)
+            }) {
+                if places[here].mark == nil { places[here].mark = place.mark }
+            } else {
+                places.append(place)
+            }
+        }
+        let fits = places.count <= Self.most
+        guard (try? write(Array(places.prefix(Self.most)))) != nil else { return .none }
+        return fits ? .all : .some
+    }
 
     private func write(_ places: [SavedPlace]) throws(PlaceTrouble) {
         do {

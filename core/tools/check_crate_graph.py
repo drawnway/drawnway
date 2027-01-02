@@ -10,12 +10,13 @@ import sys
 # Which workspace crates each crate may depend on. A crate missing here is an error.
 ALLOWED: dict[str, set[str]] = {
     "dw-geo": set(),
+    "dw-backup": set(),
     "dw-route": {"dw-geo"},
     "dw-nav": {"dw-geo", "dw-route"},
     "dw-voice": {"dw-geo", "dw-route"},
     "dw-app": {"dw-geo", "dw-route", "dw-nav", "dw-voice"},
     # The composition root: it adapts every core type to the foreign interface.
-    "dw-ffi": {"dw-app", "dw-geo", "dw-nav", "dw-route", "dw-voice"},
+    "dw-ffi": {"dw-app", "dw-backup", "dw-geo", "dw-nav", "dw-route", "dw-voice"},
     "uniffi-bindgen": set(),
 }
 

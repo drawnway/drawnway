@@ -120,6 +120,9 @@ struct PinnedPanel: View {
                 Button(L("stop_add_here")) { Task { await model.stop(at: place) } }.buttonStyle(MainButton())
                     .disabled(model.busy)
             }
+            if let url = OtherMaps.at(place.position) {
+                Link(destination: url) { Label(L("parking_check_google"), systemImage: "map").frame(minHeight: 44) }
+            }
             Button(L("back"), action: showList).buttonStyle(SideButton()).disabled(model.busy)
         }
     }

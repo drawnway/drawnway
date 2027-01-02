@@ -127,6 +127,16 @@ final class TripLog {
         trips = []
     }
 
+    /// Adds the trips of a backup to those here, which are known by when they ended.
+    func restore(_ more: [TripEntry]) -> Restored {
+        func moment(_ trip: TripEntry) -> Int64 { Int64(trip.endedAt.timeIntervalSince1970 * 1000) }
+        var known = Set(trips.map(moment))
+        let new = more.filter { known.insert(moment($0)).inserted }
+        // The oldest go when there are more than are kept, as they do after any trip.
+        let all = (trips + new).sorted { $0.endedAt > $1.endedAt }.prefix(Self.most)
+        return (try? write(Array(all))) == nil ? .none : .all
+    }
+
     private func write(_ entries: [TripEntry]) throws {
         try file.write(JSONEncoder().encode(entries))
         trips = entries

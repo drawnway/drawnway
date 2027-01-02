@@ -85,6 +85,22 @@ final class Avoided {
 
     func remove(_ id: UInt32) throws(AvoidTrouble) { try write(entries.filter { $0.id != id }) }
 
+    /// Adds the places of a backup. Those here stay as they are, and what has no room is left out.
+    func restore(_ more: [RefusedEntry]) -> Restored {
+        let new = more.filter { one in !entries.contains { $0.place == one.place } }.map { one in
+            var one = one
+            one.id = 0
+            return one
+        }
+        if new.isEmpty { return .all }
+        // The core has the limits. The list is short, so the most that fit are found by trying.
+        for count in stride(from: new.count, to: 0, by: -1)
+        where (try? write(entries + new.prefix(count))) != nil {
+            return count == new.count ? .all : .some
+        }
+        return .none
+    }
+
     private func write(_ changed: [RefusedEntry]) throws(AvoidTrouble) {
         do {
             let kept = try writeRefused(entries: changed)

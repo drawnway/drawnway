@@ -68,6 +68,7 @@ struct PlacesSheet: View {
             Button(L("save"), systemImage: "star") { model.save(place) }
             Button(L("place_set_home"), systemImage: "house") { model.save(place, as: .home) }
             Button(L("place_set_work"), systemImage: "briefcase") { model.save(place, as: .work) }
+            OtherMapButtons(point: place.point)
             // Also the way there for who cannot press and hold the map.
             Button(L("refused_list_never_here"), systemImage: "nosign", role: .destructive) {
                 dismiss()

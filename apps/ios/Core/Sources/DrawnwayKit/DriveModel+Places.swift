@@ -6,6 +6,8 @@ extension DriveModel {
     /// Where the phone was last seen, when the driver allowed it. Nothing is asked for it.
     private var lastPlace: Point? { locationAllowed ? positions.last : nil }
 
+    func find(_ text: String) async throws -> [FoundPlace] { try await planner.find(text, near: lastPlace) }
+
     func search() async { await planner.search(near: lastPlace) }
 
     /// Offers the routes to a place, and shows the first. Choosing another or none costs nothing.

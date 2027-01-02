@@ -6,6 +6,7 @@ struct PlannedPage: View {
     let model: DriveModel
     let open: (PlannedDrive) -> Void
     @State private var planning = false
+    @State private var event: CalendarEvent?
 
     var body: some View {
         List {
@@ -33,9 +34,11 @@ struct PlannedPage: View {
                 }
             }
             Button(L("planned_new"), systemImage: "calendar.badge.plus") { planning = true }
+            CalendarRows(model: model, settings: model.settings) { event = $0 }
         }
         .navigationTitle(L("planned_drives"))
         .sheet(isPresented: $planning) { PlanSheet(model: model) }
+        .sheet(item: $event) { EventSheet(model: model, event: $0) }
     }
 }
 
@@ -64,13 +67,19 @@ struct PlanForm: View {
     let target: PlanTarget
     let done: () -> Void
     @State private var arrives = true
-    @State private var time = Date(timeIntervalSinceNow: 3600)
+    @State private var time: Date
     @State private var typed = ""
     @State private var trouble: PlanTrouble?
     /// It is kept, and the phone will not tell of it: notices are off.
     @State private var silent = false
     @State private var saving = false
     @Environment(\.openURL) private var openURL
+
+    /// `at` is when to be there, where that is known.
+    init(model: DriveModel, target: PlanTarget, at: Date? = nil, done: @escaping () -> Void) {
+        (self.model, self.target, self.done) = (model, target, done)
+        _time = State(initialValue: at ?? Date(timeIntervalSinceNow: 3600))
+    }
 
     private var minutes: Int? { Int(typed.trimmingCharacters(in: .whitespaces).withPlainDigits) }
 

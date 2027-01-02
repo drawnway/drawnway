@@ -102,6 +102,9 @@ final class Planner {
         self.language = language
     }
 
+    /// The places of a name, for what is not the search on the screen.
+    func find(_ text: String, near here: Point?) async throws -> [FoundPlace] { try await places(text, here) }
+
     /// Looks for what was typed. `here` ranks the nearest first, and is told to the service only roughly.
     func search(near here: Point?) async {
         let asked = text.trimmingCharacters(in: .whitespacesAndNewlines)

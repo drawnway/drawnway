@@ -177,6 +177,9 @@ public final class DriveModel {
     /// Nothing where there is no map library, as in a test.
     public let maps: OfflineMaps?
     @ObservationIgnored let voice = VoiceOut()
+    @ObservationIgnored var calendars = Calendars.phone
+    let tracker: Tracker
+    @ObservationIgnored private(set) lazy var backups = Backups(model: self, folder: shelf.folder)
     let packs: VoicePacks
     let listening: Listening
     let commands: Commands
@@ -190,7 +193,7 @@ public final class DriveModel {
     @ObservationIgnored private var wake: Task<Void, Never>?
     @ObservationIgnored private var rehearsing: Task<Void, Never>?
     @ObservationIgnored private var marking: Task<Void, Never>?
-    @ObservationIgnored private var started = false
+    @ObservationIgnored private var starting: Task<Void, Never>?
     @ObservationIgnored private var lastOpen: Task<Void, Never>?
 
     private static let log = Logger(subsystem: "app.drawnway", category: "drive")
@@ -226,6 +229,7 @@ public final class DriveModel {
         service: RoadService = RoadService(),
         maps: OfflineMaps? = nil,
         reminders: any Reminding,
+        tracker: Tracker? = nil,
         ear: (any Hearing)? = nil,
         lists: URL = URL.cachesDirectory.appending(path: "nearby")
     ) throws {
@@ -245,6 +249,7 @@ public final class DriveModel {
         self.positions = positions ?? Positions()
         saved = SavedPlaces(folder: shelf.folder)
         trips = TripLog(folder: shelf.folder)
+        self.tracker = tracker ?? Tracker(folder: shelf.folder)
         planned = PlannedDrives(folder: shelf.folder, reminders: reminders)
         let avoided = Avoided(folder: shelf.folder)
         self.avoided = avoided
@@ -312,8 +317,12 @@ public final class DriveModel {
 
     /// Called by each screen that opens. Only the first has something to find.
     public func start() async {
-        guard !started else { return }
-        started = true
+        let task = starting ?? Task { await load() }
+        starting = task
+        await task.value
+    }
+
+    private func load() async {
         locationAllowed = positions.access == .allowed || positions.access == .approximate
         if !saved.load() { tell(L("saved_places_lost")) }
         if !avoided.load() { tell(L("refused_list_lost")) }
@@ -1180,7 +1189,7 @@ public final class DriveModel {
 
     /// Reads a file that may be another app's, or still in the cloud. Waiting for it blocks a thread,
     /// so it has one of its own. A copy the system made for this app alone is removed afterwards.
-    nonisolated static func read(_ file: URL) async throws -> Data {
+    nonisolated static func read(_ file: URL, most: Int = RouteShelf.mostBytes) async throws -> Data {
         try await withCheckedThrowingContinuation { answer in
             DispatchQueue.global(qos: .userInitiated).async {
                 let lent = file.startAccessingSecurityScopedResource()
@@ -1188,7 +1197,7 @@ public final class DriveModel {
                 var refused: NSError?
                 var read: Result<Data, any Error> = .failure(CocoaError(.fileReadUnknown))
                 NSFileCoordinator().coordinate(readingItemAt: file, options: [], error: &refused) { place in
-                    read = Result { try whole(place) }
+                    read = Result { try whole(place, most: most) }
                 }
                 if let refused { read = .failure(refused) }
                 if case .success = read, isOurCopy(file) { try? FileManager.default.removeItem(at: file) }
@@ -1204,9 +1213,9 @@ public final class DriveModel {
         return file.deletingLastPathComponent().resolvingSymlinksInPath().path == inbox.path
     }
 
-    nonisolated private static func whole(_ file: URL) throws -> Data {
+    nonisolated private static func whole(_ file: URL, most: Int) throws -> Data {
         let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-        if size > RouteShelf.mostBytes {
+        if size > most {
             throw CoreError.BadRouteFile(problem: .tooLarge, reason: "\(size) bytes")
         }
         return try Data(contentsOf: file)
